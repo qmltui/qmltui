@@ -48,43 +48,45 @@ qmltui_set_library_version(QmlTuiControls)
 qmltui_set_install_rpath(QmlTuiControls "${CMAKE_INSTALL_LIBDIR}")
 qmltui_set_install_rpath(QmlTuiControlsplugin "${QMLTUI_INSTALL_QMLDIR}/QmlTui/Controls")
 
-install(TARGETS QmlTuiControls
-    EXPORT QmlTuiControlsTargets
-    LIBRARY DESTINATION "${CMAKE_INSTALL_LIBDIR}"
-    RUNTIME DESTINATION "${CMAKE_INSTALL_BINDIR}"
-    ARCHIVE DESTINATION "${CMAKE_INSTALL_LIBDIR}"
-)
-install(TARGETS QmlTuiControlsplugin
-    EXPORT QmlTuiControlsTargets
-    LIBRARY DESTINATION "${QMLTUI_INSTALL_QMLDIR}/QmlTui/Controls"
-    RUNTIME DESTINATION "${QMLTUI_INSTALL_QMLDIR}/QmlTui/Controls"
-    ARCHIVE DESTINATION "${QMLTUI_INSTALL_QMLDIR}/QmlTui/Controls"
-)
-if(qmltui_controls_output_targets)   # static builds only, see Core
-    install(TARGETS ${qmltui_controls_output_targets}
+if(QMLTUI_INSTALL)
+    install(TARGETS QmlTuiControls
         EXPORT QmlTuiControlsTargets
         LIBRARY DESTINATION "${CMAKE_INSTALL_LIBDIR}"
+        RUNTIME DESTINATION "${CMAKE_INSTALL_BINDIR}"
         ARCHIVE DESTINATION "${CMAKE_INSTALL_LIBDIR}"
-        OBJECTS DESTINATION "${CMAKE_INSTALL_LIBDIR}"
+    )
+    install(TARGETS QmlTuiControlsplugin
+        EXPORT QmlTuiControlsTargets
+        LIBRARY DESTINATION "${QMLTUI_INSTALL_QMLDIR}/QmlTui/Controls"
+        RUNTIME DESTINATION "${QMLTUI_INSTALL_QMLDIR}/QmlTui/Controls"
+        ARCHIVE DESTINATION "${QMLTUI_INSTALL_QMLDIR}/QmlTui/Controls"
+    )
+    if(qmltui_controls_output_targets)   # static builds only, see Core
+        install(TARGETS ${qmltui_controls_output_targets}
+            EXPORT QmlTuiControlsTargets
+            LIBRARY DESTINATION "${CMAKE_INSTALL_LIBDIR}"
+            ARCHIVE DESTINATION "${CMAKE_INSTALL_LIBDIR}"
+            OBJECTS DESTINATION "${CMAKE_INSTALL_LIBDIR}"
+        )
+    endif()
+
+    install(FILES
+        "${QT_QML_OUTPUT_DIRECTORY}/QmlTui/Controls/qmldir"
+        "${QT_QML_OUTPUT_DIRECTORY}/QmlTui/Controls/QmlTuiControls.qmltypes"
+        ${CMAKE_CURRENT_SOURCE_DIR}/AbstractButton.qml
+        ${CMAKE_CURRENT_SOURCE_DIR}/Button.qml
+        ${CMAKE_CURRENT_SOURCE_DIR}/ButtonGroup.qml
+        ${CMAKE_CURRENT_SOURCE_DIR}/CheckBox.qml
+        ${CMAKE_CURRENT_SOURCE_DIR}/ComboBox.qml
+        ${CMAKE_CURRENT_SOURCE_DIR}/Dialog.qml
+        ${CMAKE_CURRENT_SOURCE_DIR}/Panel.qml
+        ${CMAKE_CURRENT_SOURCE_DIR}/ProgressBar.qml
+        ${CMAKE_CURRENT_SOURCE_DIR}/RadioButton.qml
+        ${CMAKE_CURRENT_SOURCE_DIR}/Slider.qml
+        ${CMAKE_CURRENT_SOURCE_DIR}/SpinBox.qml
+        ${CMAKE_CURRENT_SOURCE_DIR}/BusyIndicator.qml
+        ${CMAKE_CURRENT_SOURCE_DIR}/StackView.qml
+        DESTINATION "${QMLTUI_INSTALL_QMLDIR}/QmlTui/Controls"
     )
 endif()
-
-install(FILES
-    "${QT_QML_OUTPUT_DIRECTORY}/QmlTui/Controls/qmldir"
-    "${QT_QML_OUTPUT_DIRECTORY}/QmlTui/Controls/QmlTuiControls.qmltypes"
-    ${CMAKE_CURRENT_SOURCE_DIR}/AbstractButton.qml
-    ${CMAKE_CURRENT_SOURCE_DIR}/Button.qml
-    ${CMAKE_CURRENT_SOURCE_DIR}/ButtonGroup.qml
-    ${CMAKE_CURRENT_SOURCE_DIR}/CheckBox.qml
-    ${CMAKE_CURRENT_SOURCE_DIR}/ComboBox.qml
-    ${CMAKE_CURRENT_SOURCE_DIR}/Dialog.qml
-    ${CMAKE_CURRENT_SOURCE_DIR}/Panel.qml
-    ${CMAKE_CURRENT_SOURCE_DIR}/ProgressBar.qml
-    ${CMAKE_CURRENT_SOURCE_DIR}/RadioButton.qml
-    ${CMAKE_CURRENT_SOURCE_DIR}/Slider.qml
-    ${CMAKE_CURRENT_SOURCE_DIR}/SpinBox.qml
-    ${CMAKE_CURRENT_SOURCE_DIR}/BusyIndicator.qml
-    ${CMAKE_CURRENT_SOURCE_DIR}/StackView.qml
-    DESTINATION "${QMLTUI_INSTALL_QMLDIR}/QmlTui/Controls"
-)
 qmltui_install_headers(QmlTui/Controls FILES Sparkline.h TabBar.h ToolTip.h)

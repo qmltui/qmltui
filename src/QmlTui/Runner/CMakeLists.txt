@@ -68,15 +68,17 @@ elseif(CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
 endif()
 
 if(QMLTUI_ENABLE_RUNNER)
-    install(TARGETS QmlTuiRunner
-        EXPORT QmlTuiRunnerTargets
-        LIBRARY DESTINATION "${CMAKE_INSTALL_LIBDIR}"
-        RUNTIME DESTINATION "${CMAKE_INSTALL_BINDIR}"
-        ARCHIVE DESTINATION "${CMAKE_INSTALL_LIBDIR}"
-    )
+    if(QMLTUI_INSTALL)
+        install(TARGETS QmlTuiRunner
+            EXPORT QmlTuiRunnerTargets
+            LIBRARY DESTINATION "${CMAKE_INSTALL_LIBDIR}"
+            RUNTIME DESTINATION "${CMAKE_INSTALL_BINDIR}"
+            ARCHIVE DESTINATION "${CMAKE_INSTALL_LIBDIR}"
+        )
+        # Editor completion for scenario authors: referenced from a jsconfig.json,
+        # not compiled, so it is not part of the public-header check.
+        install(FILES qmltui-runner.d.ts
+            DESTINATION "${CMAKE_INSTALL_INCLUDEDIR}/QmlTui/Runner")
+    endif()
     qmltui_install_headers(QmlTui/Runner FILES Runner.h MemoryTerminalBackend.h)
-    # Editor completion for scenario authors: referenced from a jsconfig.json,
-    # not compiled, so it is not part of the public-header check.
-    install(FILES qmltui-runner.d.ts
-        DESTINATION "${CMAKE_INSTALL_INCLUDEDIR}/QmlTui/Runner")
 endif()

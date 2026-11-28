@@ -7,6 +7,18 @@
 # nested package configuration file overwrites it with its own prefix.
 set(_qmltui_includedir "@PACKAGE_CMAKE_INSTALL_INCLUDEDIR@")
 set(QmlTui_QML_IMPORT_PATH "@PACKAGE_QMLTUI_INSTALL_QMLDIR@")
+set(QmlTui_DOC_DIR "@PACKAGE_QMLTUI_INSTALL_DOCDIR@")
+set(QmlTui_LICENSE_FILES)
+foreach(_qmltui_license_file
+        "${QmlTui_DOC_DIR}/LICENSE.md"
+        "${QmlTui_DOC_DIR}/THIRD-PARTY.md"
+        "${QmlTui_DOC_DIR}/LGPL-3.0-only.txt"
+        "${QmlTui_DOC_DIR}/third-party/utf8proc-LICENSE")
+    if(EXISTS "${_qmltui_license_file}")
+        list(APPEND QmlTui_LICENSE_FILES "${_qmltui_license_file}")
+    endif()
+endforeach()
+unset(_qmltui_license_file)
 set(_qmltui_qml_import_paths $CACHE{QML_IMPORT_PATH} ${QML_IMPORT_PATH})
 list(REMOVE_DUPLICATES _qmltui_qml_import_paths)
 if(NOT "${QmlTui_QML_IMPORT_PATH}" IN_LIST _qmltui_qml_import_paths)

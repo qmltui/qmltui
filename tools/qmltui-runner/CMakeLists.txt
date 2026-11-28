@@ -40,7 +40,7 @@ target_compile_definitions(qmltui-runner PRIVATE QMLTUI_VERSION="${PROJECT_VERSI
 add_executable(QmlTui::qmltui-runner ALIAS qmltui-runner)
 set_target_properties(qmltui-runner PROPERTIES EXPORT_NAME qmltui-runner)
 qmltui_set_install_rpath(qmltui-runner "${CMAKE_INSTALL_BINDIR}")
-if(QMLTUI_ENABLE_RUNNER)
+if(QMLTUI_INSTALL AND QMLTUI_ENABLE_RUNNER)
     install(TARGETS qmltui-runner
         EXPORT QmlTuiRunnerTargets
         RUNTIME DESTINATION "${CMAKE_INSTALL_BINDIR}"

@@ -202,7 +202,7 @@ get_target_property(qmltui_core_library_type QmlTuiCore TYPE)
 if(qmltui_core_library_type STREQUAL "STATIC_LIBRARY")
     target_compile_definitions(QmlTuiCore PUBLIC QMLTUI_CORE_STATIC)
     target_link_libraries(QmlTuiCore INTERFACE QmlTuiCoreplugin)
-    if(NOT QMLTUI_USE_SYSTEM_UTF8PROC)
+    if(QMLTUI_INSTALL AND NOT QMLTUI_USE_SYSTEM_UTF8PROC)
         install(TARGETS utf8proc
             EXPORT QmlTuiCoreTargets
             ARCHIVE DESTINATION "${CMAKE_INSTALL_LIBDIR}"
@@ -222,35 +222,37 @@ set_target_properties(QmlTuiCoreplugin PROPERTIES EXPORT_NAME CorePlugin)
 qmltui_set_library_version(QmlTuiCore)
 qmltui_set_install_rpath(QmlTuiCore "${CMAKE_INSTALL_LIBDIR}")
 qmltui_set_install_rpath(QmlTuiCoreplugin "${QMLTUI_INSTALL_QMLDIR}/QmlTui")
-install(TARGETS QmlTuiCore
-    EXPORT QmlTuiCoreTargets
-    LIBRARY DESTINATION "${CMAKE_INSTALL_LIBDIR}"
-    RUNTIME DESTINATION "${CMAKE_INSTALL_BINDIR}"
-    ARCHIVE DESTINATION "${CMAKE_INSTALL_LIBDIR}"
-)
-install(TARGETS QmlTuiCoreplugin
-    EXPORT QmlTuiCoreTargets
-    LIBRARY DESTINATION "${QMLTUI_INSTALL_QMLDIR}/QmlTui"
-    RUNTIME DESTINATION "${QMLTUI_INSTALL_QMLDIR}/QmlTui"
-    ARCHIVE DESTINATION "${QMLTUI_INSTALL_QMLDIR}/QmlTui"
-)
-# Static builds (WebAssembly) add resource and plugin-init object libraries to
-# the module's link interface; the export set must carry them too. Empty on
-# shared builds.
-if(qmltui_core_output_targets)
-    install(TARGETS ${qmltui_core_output_targets}
+if(QMLTUI_INSTALL)
+    install(TARGETS QmlTuiCore
         EXPORT QmlTuiCoreTargets
         LIBRARY DESTINATION "${CMAKE_INSTALL_LIBDIR}"
+        RUNTIME DESTINATION "${CMAKE_INSTALL_BINDIR}"
         ARCHIVE DESTINATION "${CMAKE_INSTALL_LIBDIR}"
-        OBJECTS DESTINATION "${CMAKE_INSTALL_LIBDIR}"
+    )
+    install(TARGETS QmlTuiCoreplugin
+        EXPORT QmlTuiCoreTargets
+        LIBRARY DESTINATION "${QMLTUI_INSTALL_QMLDIR}/QmlTui"
+        RUNTIME DESTINATION "${QMLTUI_INSTALL_QMLDIR}/QmlTui"
+        ARCHIVE DESTINATION "${QMLTUI_INSTALL_QMLDIR}/QmlTui"
+    )
+    # Static builds (WebAssembly) add resource and plugin-init object libraries to
+    # the module's link interface; the export set must carry them too. Empty on
+    # shared builds.
+    if(qmltui_core_output_targets)
+        install(TARGETS ${qmltui_core_output_targets}
+            EXPORT QmlTuiCoreTargets
+            LIBRARY DESTINATION "${CMAKE_INSTALL_LIBDIR}"
+            ARCHIVE DESTINATION "${CMAKE_INSTALL_LIBDIR}"
+            OBJECTS DESTINATION "${CMAKE_INSTALL_LIBDIR}"
+        )
+    endif()
+
+    install(FILES
+        "${QT_QML_OUTPUT_DIRECTORY}/QmlTui/qmldir"
+        "${QT_QML_OUTPUT_DIRECTORY}/QmlTui/QmlTuiCore.qmltypes"
+        DESTINATION "${QMLTUI_INSTALL_QMLDIR}/QmlTui"
     )
 endif()
-
-install(FILES
-    "${QT_QML_OUTPUT_DIRECTORY}/QmlTui/qmldir"
-    "${QT_QML_OUTPUT_DIRECTORY}/QmlTui/QmlTuiCore.qmltypes"
-    DESTINATION "${QMLTUI_INSTALL_QMLDIR}/QmlTui"
-)
 # The public C++ surface. Everything a listed header includes must be listed
 # too; qmltui_check_public_headers() enforces it at configure time.
 qmltui_install_headers(QmlTui/Core/Items FILES
@@ -276,8 +278,8 @@ qmltui_install_headers(QmlTui/Core/Engine FILES
     Engine/QtMessageRouting.h Engine/Shortcut.h
     Engine/State.h Engine/StateGroup.h Engine/Transition.h
 )
-if(NOT QMLTUI_USE_SYSTEM_UTF8PROC)
+if(QMLTUI_INSTALL AND NOT QMLTUI_USE_SYSTEM_UTF8PROC)
     install(FILES "${PROJECT_SOURCE_DIR}/docs/third-party/utf8proc-LICENSE"
-        DESTINATION "${CMAKE_INSTALL_DATADIR}/doc/QmlTui/third-party"
+        DESTINATION "${QMLTUI_INSTALL_DOCDIR}/third-party"
     )
 endif()

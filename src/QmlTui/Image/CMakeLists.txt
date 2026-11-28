@@ -39,29 +39,31 @@ qmltui_set_library_version(QmlTuiImage)
 qmltui_set_install_rpath(QmlTuiImage "${CMAKE_INSTALL_LIBDIR}")
 qmltui_set_install_rpath(QmlTuiImageplugin "${QMLTUI_INSTALL_QMLDIR}/QmlTui/Image")
 
-install(TARGETS QmlTuiImage
-    EXPORT QmlTuiImageTargets
-    LIBRARY DESTINATION "${CMAKE_INSTALL_LIBDIR}"
-    RUNTIME DESTINATION "${CMAKE_INSTALL_BINDIR}"
-    ARCHIVE DESTINATION "${CMAKE_INSTALL_LIBDIR}"
-)
-install(TARGETS QmlTuiImageplugin
-    EXPORT QmlTuiImageTargets
-    LIBRARY DESTINATION "${QMLTUI_INSTALL_QMLDIR}/QmlTui/Image"
-    RUNTIME DESTINATION "${QMLTUI_INSTALL_QMLDIR}/QmlTui/Image"
-    ARCHIVE DESTINATION "${QMLTUI_INSTALL_QMLDIR}/QmlTui/Image"
-)
-if(qmltui_image_output_targets)   # static builds only, see Core
-    install(TARGETS ${qmltui_image_output_targets}
+if(QMLTUI_INSTALL)
+    install(TARGETS QmlTuiImage
         EXPORT QmlTuiImageTargets
         LIBRARY DESTINATION "${CMAKE_INSTALL_LIBDIR}"
+        RUNTIME DESTINATION "${CMAKE_INSTALL_BINDIR}"
         ARCHIVE DESTINATION "${CMAKE_INSTALL_LIBDIR}"
-        OBJECTS DESTINATION "${CMAKE_INSTALL_LIBDIR}"
+    )
+    install(TARGETS QmlTuiImageplugin
+        EXPORT QmlTuiImageTargets
+        LIBRARY DESTINATION "${QMLTUI_INSTALL_QMLDIR}/QmlTui/Image"
+        RUNTIME DESTINATION "${QMLTUI_INSTALL_QMLDIR}/QmlTui/Image"
+        ARCHIVE DESTINATION "${QMLTUI_INSTALL_QMLDIR}/QmlTui/Image"
+    )
+    if(qmltui_image_output_targets)   # static builds only, see Core
+        install(TARGETS ${qmltui_image_output_targets}
+            EXPORT QmlTuiImageTargets
+            LIBRARY DESTINATION "${CMAKE_INSTALL_LIBDIR}"
+            ARCHIVE DESTINATION "${CMAKE_INSTALL_LIBDIR}"
+            OBJECTS DESTINATION "${CMAKE_INSTALL_LIBDIR}"
+        )
+    endif()
+    install(FILES
+        "${QT_QML_OUTPUT_DIRECTORY}/QmlTui/Image/qmldir"
+        "${QT_QML_OUTPUT_DIRECTORY}/QmlTui/Image/QmlTuiImage.qmltypes"
+        DESTINATION "${QMLTUI_INSTALL_QMLDIR}/QmlTui/Image"
     )
 endif()
-install(FILES
-    "${QT_QML_OUTPUT_DIRECTORY}/QmlTui/Image/qmldir"
-    "${QT_QML_OUTPUT_DIRECTORY}/QmlTui/Image/QmlTuiImage.qmltypes"
-    DESTINATION "${QMLTUI_INSTALL_QMLDIR}/QmlTui/Image"
-)
 qmltui_install_headers(QmlTui/Image FILES AnimatedSprite.h Image.h ImageProvider.h)

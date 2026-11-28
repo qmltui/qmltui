@@ -212,7 +212,7 @@ See [Testing with Runner](docs/guides/testing.md) and [Agentic Development Loop]
 ## Documentation
 
 - **[Getting Started](docs/getting-started.md)** · **[Build & CMake](docs/build-configuration.md)** · **[Architecture](docs/guides/architecture.md)** · **[Editor Setup](docs/guides/editor-setup.md)**
-- **[Guides](docs/guides/index.md)** · **[Inline Mode](docs/guides/inline-mode.md)** · **[Testing with Runner](docs/guides/testing.md)** · **[Agentic Loop](docs/guides/agentic-development.md)**
+- **[Guides](docs/guides/index.md)** · **[Inline Mode](docs/guides/inline-mode.md)** · **[Testing with Runner](docs/guides/testing.md)** · **[Deployment & LGPL](docs/guides/deployment.md)** · **[Agentic Loop](docs/guides/agentic-development.md)**
 - **[Examples & Recipes](docs/examples.md)** ([qmltui/apps](https://github.com/qmltui/apps)) · **[QML Types Reference](docs/qml-types/index.md)** · **[C++ Classes Reference](docs/cpp-classes/index.md)**
 - **[Changelog](docs/changes/changelog.md)** · **[Contributing](CONTRIBUTING.md)**
 

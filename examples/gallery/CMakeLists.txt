@@ -57,6 +57,14 @@ endfunction()
 
 gallery_add_executable(qmltui_gallery Gallery main.cpp)
 
+if(QMLTUI_INSTALL AND NOT EMSCRIPTEN)
+    qmltui_set_install_rpath(qmltui_gallery "${CMAKE_INSTALL_BINDIR}")
+    install(TARGETS qmltui_gallery
+        RUNTIME DESTINATION "${CMAKE_INSTALL_BINDIR}"
+        COMPONENT examples
+    )
+endif()
+
 if(COMMAND qmltui_wasm_app)   # browser build, see docs/guides/webassembly.md
     qmltui_wasm_app(qmltui_gallery)
 endif()

@@ -100,7 +100,7 @@ QML_IMPORT_PATH=/your/prefix/lib/qml ./build/hello_qmltui
   ```
 
 - **Exported targets and `COMPONENTS` isolation**: Both source and installed builds provide `QmlTui::Core`, `QmlTui::Controls`, `QmlTui::Image`, and `QmlTui::Runner` (plus the `QmlTui::qmltui-runner` CLI target when `Runner` is enabled), with `find_package(QmlTui COMPONENTS Core Controls ...)` matching component names directly. Installed packages split export sets per module (`QmlTuiCoreTargets`, `QmlTuiControlsTargets`, `QmlTuiImageTargets`, `QmlTuiRunnerTargets`), so requesting `find_package(QmlTui 0.6 REQUIRED COMPONENTS Core Controls)` never pulls `Qt6::Gui` or `Qt6::Network`—even when `QmlTui.Image` is installed into the same prefix. Calling `find_package(QmlTui 0.6 REQUIRED)` without `COMPONENTS` loads all installed modules.
-- **Windows DLL lookup**: For `FetchContent` shared builds, set `set(CMAKE_RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/bin")` before `FetchContent_MakeAvailable(QmlTui)` so `QmlTui*.dll` land next to your `.exe`. For installed `find_package(QmlTui)` shared builds, add `<prefix>\bin` (alongside your Qt kit's `bin` directory) to `PATH` and set `QML_IMPORT_PATH=<prefix>\lib\qml` at runtime, or bundle dependencies with `windeployqt`.
+- **Windows DLL lookup**: For `FetchContent` shared builds, set `set(CMAKE_RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/bin")` before `FetchContent_MakeAvailable(QmlTui)` so `QmlTui*.dll` land next to your `.exe`. For installed `find_package(QmlTui)` shared builds, add `<prefix>\bin` (alongside your Qt kit's `bin` directory) to `PATH` and set `QML_IMPORT_PATH=<prefix>\lib\qml` at runtime, or package a relocatable bundle using `qt_generate_deploy_qml_app_script()` (see [Deployment and LGPL-3.0 Compliance](guides/deployment.md)).
 
 ### Static Builds (`BUILD_SHARED_LIBS=OFF`)
 
@@ -168,7 +168,9 @@ cmake --build build-release
 | `QMLTUI_ENABLE_IMAGE` | `OFF` | Build `QmlTui.Image` (`Qt6::Gui`, `Qt6::Network`) |
 | `QMLTUI_ENABLE_RUNNER` | `ON` (top-level or `BUILD_TESTING=ON`) | Build and install `QmlTui::Runner` and `qmltui-runner` (pass `-DQMLTUI_ENABLE_RUNNER=OFF` on top-level release installs if unneeded) |
 | `QMLTUI_ENABLE_COVERAGE` | `OFF` | Instrument targets for Clang source-based coverage |
+| `QMLTUI_INSTALL` | `ON` (top-level only) | Generate `cmake --install` rules for QmlTui (`OFF` automatically when consumed via `FetchContent` / `add_subdirectory` so app installs do not include QmlTui development headers) |
 | `QMLTUI_INSTALL_QMLDIR` | `${CMAKE_INSTALL_LIBDIR}/qml` | Install path for QmlTui QML modules |
+| `QMLTUI_INSTALL_DOCDIR` | `${CMAKE_INSTALL_DATADIR}/doc/QmlTui` | Install path for QmlTui license and third-party notices (exposed to consumers as `QmlTui_DOC_DIR` and `QmlTui_LICENSE_FILES`) |
 | `QMLTUI_USE_SYSTEM_UTF8PROC` | `OFF` | Link system `utf8proc` (`find_package(utf8proc CONFIG)` first, then `pkg-config` `libutf8proc`) instead of `FetchContent` |
 | `QMLTUI_WASM_INITIAL_MEMORY` | `""` (Qt default: `50MB`) | Optional Emscripten `INITIAL_MEMORY` override (for example `96MB`) applied by `qmltui_wasm_app()` |
 | `QMLTUI_BUILD_WIDGETS_REFERENCE` | `ON` (when examples enabled & `Qt6::Widgets` found) | Build `qmltui_standard_item_delegate_widgets` side-by-side Qt Widgets comparison target |

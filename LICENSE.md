@@ -23,7 +23,12 @@ Under **LGPL-3.0-only**, you may link QmlTui as shared libraries (or provide rel
 mechanisms for static binaries) while keeping your application code under your
 own terms, provided modifications to QmlTui itself remain available under
 LGPL-3.0-only. Because LGPLv3 is a set of additional permissions on top of GPLv3, you
-may also combine QmlTui with GPLv3 works under the terms of GPLv3.
+may also combine QmlTui with GPLv3 works under the terms of GPLv3. Note that
+[`LICENSES/LGPL-3.0-only.txt`](LICENSES/LGPL-3.0-only.txt) already includes both the
+GNU LGPL v3 and the complete GNU GPL v3 license texts.
+
+If your project requires different licensing terms, please reach out via
+[GitHub](https://github.com/qmltui/qmltui) (or via the maintainer contact listed on GitHub).
 
 ## Dependencies and WebAssembly
 

@@ -134,8 +134,10 @@ cmake -S . -B build-release -G Ninja \
   -DBUILD_TESTING=OFF \
   -DCMAKE_PREFIX_PATH=/path/to/Qt/6.8.x/gcc_64
 cmake --build build-release --parallel
-cmake --install build-release --prefix dist
+cmake --install build-release --prefix "$PWD/dist"
 ```
+
+*(Always pass an absolute `--prefix` path such as `"$PWD/dist"` on POSIX or `"$PWD\dist"` in PowerShell; Qt 6.8's `qt_deploy_qt_conf()` rejects relative prefixes.)*
 
 Why those flags matter:
 - **`NO_PLUGINS` (Qt 6.10+, important for headless TUIs)**: Skips Qt's C++ plugin types while still deploying QmlTui and QtQml QML modules via `qt_deploy_qml_imports()`. Without `NO_PLUGINS` (or `EXCLUDE_PLUGIN_TYPES qmltooling`) on Qt 6.10+, Qt's QML debugger/profiler plugins (`libqmldbg_quickprofiler`, `libqmldbg_quick3dprofiler`) transitively drag `Qt6::Gui`, `Qt6::Quick`, and display-server plugins into a headless terminal bundle. Guarding it on `Qt6_VERSION >= 6.10.0` keeps compatibility with Qt 6.8–6.9. If your app enables `QmlTui::Image` or HTTPS TLS on Qt 6.10+, replace `NO_PLUGINS` with `EXCLUDE_PLUGIN_TYPES qmltooling`.

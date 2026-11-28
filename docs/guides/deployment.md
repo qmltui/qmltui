@@ -98,6 +98,15 @@ if(NOT EMSCRIPTEN)
             # like QmlTui are still deployed). If using QmlTui::Image or HTTPS
             # TLS, use EXCLUDE_PLUGIN_TYPES qmltooling instead of NO_PLUGINS.
             list(APPEND _my_app_deploy_extra_args NO_PLUGINS)
+        elseif(WIN32)
+            # Qt 6.8-6.9 lacks NO_PLUGINS on qt_generate_deploy_qml_app_script();
+            # forward --no-plugins to windeployqt directly.
+            list(APPEND _my_app_deploy_extra_args
+                DEPLOY_TOOL_OPTIONS
+                    --no-plugins
+                    --no-opengl-sw
+                    --no-system-d3d-compiler
+            )
         endif()
         if(UNIX AND NOT APPLE)
             list(APPEND _my_app_deploy_extra_args

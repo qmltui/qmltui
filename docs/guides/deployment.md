@@ -92,6 +92,13 @@ if(NOT EMSCRIPTEN)
 
     if(MY_APP_DEPLOY_RUNTIME)
         set(_my_app_deploy_extra_args)
+        if(Qt6_VERSION VERSION_GREATER_EQUAL "6.10.0")
+            # NO_PLUGINS (Qt 6.10+) avoids Qt's qmltooling plugins pulling
+            # Qt6::Gui/Qt6::Quick into headless terminal bundles (QML modules
+            # like QmlTui are still deployed). If using QmlTui::Image or HTTPS
+            # TLS, use EXCLUDE_PLUGIN_TYPES qmltooling instead of NO_PLUGINS.
+            list(APPEND _my_app_deploy_extra_args NO_PLUGINS)
+        endif()
         if(UNIX AND NOT APPLE)
             list(APPEND _my_app_deploy_extra_args
                 PRE_EXCLUDE_REGEXES
@@ -105,14 +112,9 @@ if(NOT EMSCRIPTEN)
             )
         endif()
 
-        # NO_PLUGINS avoids Qt's qmltooling plugins pulling Qt6::Gui/Qt6::Quick
-        # into headless terminal bundles (QML modules like QmlTui are still
-        # deployed). If using QmlTui::Image or HTTPS TLS, use
-        # EXCLUDE_PLUGIN_TYPES qmltooling instead of NO_PLUGINS.
         qt_generate_deploy_qml_app_script(
             TARGET my_app
             OUTPUT_SCRIPT deploy_script
-            NO_PLUGINS
             NO_TRANSLATIONS
             NO_UNSUPPORTED_PLATFORM_ERROR
             DEPLOY_USER_QML_MODULES_ON_UNSUPPORTED_PLATFORM
@@ -136,7 +138,7 @@ cmake --install build-release --prefix dist
 ```
 
 Why those flags matter:
-- **`NO_PLUGINS`** (important for headless TUIs): Skips Qt's C++ plugin types while still deploying QmlTui and QtQml QML modules via `qt_deploy_qml_imports()`. Without `NO_PLUGINS` (or `EXCLUDE_PLUGIN_TYPES qmltooling`), Qt's QML debugger/profiler plugins (`libqmldbg_quickprofiler`, `libqmldbg_quick3dprofiler`) transitively drag `Qt6::Gui`, `Qt6::Quick`, and display-server plugins into a headless terminal bundle. If your app enables `QmlTui::Image` or HTTPS TLS, replace `NO_PLUGINS` with `EXCLUDE_PLUGIN_TYPES qmltooling`.
+- **`NO_PLUGINS` (Qt 6.10+, important for headless TUIs)**: Skips Qt's C++ plugin types while still deploying QmlTui and QtQml QML modules via `qt_deploy_qml_imports()`. Without `NO_PLUGINS` (or `EXCLUDE_PLUGIN_TYPES qmltooling`) on Qt 6.10+, Qt's QML debugger/profiler plugins (`libqmldbg_quickprofiler`, `libqmldbg_quick3dprofiler`) transitively drag `Qt6::Gui`, `Qt6::Quick`, and display-server plugins into a headless terminal bundle. Guarding it on `Qt6_VERSION >= 6.10.0` keeps compatibility with Qt 6.8–6.9. If your app enables `QmlTui::Image` or HTTPS TLS on Qt 6.10+, replace `NO_PLUGINS` with `EXCLUDE_PLUGIN_TYPES qmltooling`.
 - **`PRE_EXCLUDE_REGEXES` (Linux)**: When deploying against distro-installed Qt under `/usr`, Qt's deploy script cannot ignore `/usr/lib`; excluding `ld-linux` and core glibc libraries (`libc`, `libm`, `libdl`, `libpthread`, `librt`, `libresolv`) prevents non-portable host C runtime libraries from being bundled into `dist/lib/`.
 - **`NO_TRANSLATIONS`**: Terminal apps rarely ship Qt's GUI widget translation catalogs; omitting them keeps bundles smaller.
 - **`NO_UNSUPPORTED_PLATFORM_ERROR`**: Prevents configure failures on non-bundle macOS CLI executables, static Qt builds, and cross-compiled targets (like Yocto).
@@ -265,7 +267,7 @@ $env:PATH = (($env:PATH -split ';') | Where-Object { $_ -and $_ -notlike '*\Qt\*
 For embedded Linux devices built with the Yocto Project and `meta-qt6` (Qt 6.8+), use the official **[`qmltui/meta-qmltui`](https://github.com/qmltui/meta-qmltui)** layer (compatible with **Scarthgap 5.0 LTS** and **Wrynose 6.0 LTS**):
 
 - Installs `libQmlTuiCore.so`, `libQmlTuiControls.so`, and `${QT6_INSTALL_QMLDIR}/QmlTui` directly into the target rootfs (no `QML_IMPORT_PATH` or `qt.conf` needed on the device).
-- Uses `meta-oe`'s system `utf8proc` (`-DQMLTUI_USE_SYSTEM_UTF8PROC=ON`) for offline BitBake builds and distro CVE tracking.
+- Ships a standalone `utf8proc` recipe (`MIT & Unicode-DFS-2015`) and builds `qmltui` with `-DQMLTUI_USE_SYSTEM_UTF8PROC=ON` for offline BitBake builds and clean per-recipe SPDX tracking.
 - Provides an opt-in headless Qt 6 fragment (`conf/distro/include/qmltui-headless-qt6.inc`) for GPU-less boards without mutating `qtbase` for images that also run a Qt Quick display.
 - Integrates directly with Yocto's `INHERIT += "create-spdx"` and `COPY_LIC_MANIFEST = "1"` for automated LGPL-3.0 SBOM and license manifests.
 

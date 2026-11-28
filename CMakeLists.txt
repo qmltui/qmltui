@@ -28,9 +28,9 @@ option(QMLTUI_INSTALL "Generate install rules for QmlTui" ${PROJECT_IS_TOP_LEVEL
 include(GNUInstallDirs)
 include(CMakePackageConfigHelpers)
 
-set(QMLTUI_INSTALL_QMLDIR "${CMAKE_INSTALL_LIBDIR}/qml" CACHE PATH
+set(QMLTUI_INSTALL_QMLDIR "${CMAKE_INSTALL_LIBDIR}/qml" CACHE STRING
     "Install location for QmlTui QML modules")
-set(QMLTUI_INSTALL_DOCDIR "${CMAKE_INSTALL_DATADIR}/doc/QmlTui" CACHE PATH
+set(QMLTUI_INSTALL_DOCDIR "${CMAKE_INSTALL_DATADIR}/doc/QmlTui" CACHE STRING
     "Install location for QmlTui documentation and license notices")
 set(QT_QML_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/qml" CACHE PATH
     "Build-tree location for generated QML modules")

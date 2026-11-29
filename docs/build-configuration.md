@@ -12,7 +12,6 @@ This reference covers QmlTui module targets, consuming an installed package with
 | `import QmlTui.Controls` | `QmlTui::Controls` | Always built | `QmlTui::Core` | [QML Types](qml-types/index.md) |
 | `import QmlTui.Image` | `QmlTui::Image` | `-DQMLTUI_ENABLE_IMAGE=ON` (default `OFF`) | `QmlTui::Core`, `Qt6::Gui`, `Qt6::Network` | [Image](qml-types/image.md), [AnimatedSprite](qml-types/animatedsprite.md) |
 | `Runner` & `qmltui-runner` | `QmlTui::Runner` | `-DQMLTUI_ENABLE_RUNNER=ON` (default `ON` top-level or when `BUILD_TESTING=ON`) | `QmlTui::Core` | [Testing with Runner](guides/testing.md), [Runner](cpp-classes/runner.md) |
-| `qmltui_wasm_app(<target>)` | *(CMake helper)* | Automatic under Emscripten (`EMSCRIPTEN`) | Qt for WebAssembly `wasm_singlethread` | [Qt for WebAssembly](guides/webassembly.md) |
 
 For standalone `BSD-3-Clause` add-on modules (`QmlTui.TVision`, `QmlTui.Markdown`, `QmlTui.Charts`, and `QmlTui.PtyView`), see [Official Add-on Modules](addons.md).
 
@@ -106,7 +105,7 @@ QML_IMPORT_PATH=/your/prefix/lib/qml ./build/hello_qmltui
 
 ### Static Builds (`BUILD_SHARED_LIBS=OFF`)
 
-Pass `-DBUILD_SHARED_LIBS=OFF` to build `QmlTuiCore`, `QmlTuiControls`, and optional modules as static libraries and static QML modules (WebAssembly always forces static QML modules automatically). Static QML plugins are linked automatically through `QmlTui::Core` / `QmlTui::Controls` via Qt's `qt_add_qml_module(... STATIC)` integration, so your application links the same `QmlTui::*` targets without manually referencing `*plugin` targets or setting `QML_IMPORT_PATH` at runtime. When installing a static build with `QMLTUI_USE_SYSTEM_UTF8PROC=ON`, ensure the consumer environment can resolve `utf8proc` (via `find_package(utf8proc CONFIG)` or `pkg-config` `libutf8proc`, matching whichever backend was used at build time).
+Pass `-DBUILD_SHARED_LIBS=OFF` to build `QmlTuiCore`, `QmlTuiControls`, and optional modules as static libraries and static QML modules. Static QML plugins are linked automatically through `QmlTui::Core` / `QmlTui::Controls` via Qt's `qt_add_qml_module(... STATIC)` integration, so your application links the same `QmlTui::*` targets without manually referencing `*plugin` targets or setting `QML_IMPORT_PATH` at runtime. When installing a static build with `QMLTUI_USE_SYSTEM_UTF8PROC=ON`, ensure the consumer environment can resolve `utf8proc` (via `find_package(utf8proc CONFIG)` or `pkg-config` `libutf8proc`, matching whichever backend was used at build time).
 
 ### Multi-File QML Modules and Singletons
 
@@ -163,9 +162,9 @@ cmake --build build-release
 
 | Option | Default | Description |
 | :--- | :--- | :--- |
-| `QMLTUI_BUILD_EXAMPLES` | `ON` (top-level, non-Emscripten) | Build gallery and recipe executables (`OFF` by default under `EMSCRIPTEN` or when consumed via `FetchContent`) |
-| `QMLTUI_BUILD_TESTS` | `ON` (top-level, non-Emscripten) | Build unit tests (`Qt6::Test`) and enable `Runner` scenarios (`OFF` under `EMSCRIPTEN` / `FetchContent`) |
-| `QMLTUI_BUILD_BENCHMARKS` | `ON` (top-level, non-Emscripten) | Build performance benchmark executables (`OFF` under `EMSCRIPTEN` / `FetchContent`) |
+| `QMLTUI_BUILD_EXAMPLES` | `ON` (top-level) | Build gallery and recipe executables (`OFF` when consumed via `FetchContent` or under Emscripten) |
+| `QMLTUI_BUILD_TESTS` | `ON` (top-level) | Build unit tests (`Qt6::Test`) and enable `Runner` scenarios (`OFF` under `FetchContent` or Emscripten) |
+| `QMLTUI_BUILD_BENCHMARKS` | `ON` (top-level) | Build performance benchmark executables (`OFF` under `FetchContent` or Emscripten) |
 | `QMLTUI_ENABLE_PRIVATE_QT` | `ON` (auto) | Enable `Behavior` and binding-aware `PropertyChanges` via `Qt6::QmlPrivate` (warns if missing unless `OFF`) |
 | `QMLTUI_ENABLE_IMAGE` | `OFF` | Build `QmlTui.Image` (`Qt6::Gui`, `Qt6::Network`) |
 | `QMLTUI_ENABLE_RUNNER` | `ON` (top-level or `BUILD_TESTING=ON`) | Build and install `QmlTui::Runner` and `qmltui-runner` (pass `-DQMLTUI_ENABLE_RUNNER=OFF` on top-level release installs if unneeded) |
@@ -174,7 +173,7 @@ cmake --build build-release
 | `QMLTUI_INSTALL_QMLDIR` | `${CMAKE_INSTALL_LIBDIR}/qml` | Install path for QmlTui QML modules |
 | `QMLTUI_INSTALL_DOCDIR` | `${CMAKE_INSTALL_DATADIR}/doc/QmlTui` | Install path for QmlTui license and third-party notices (exposed to consumers as `QmlTui_DOC_DIR` and `QmlTui_LICENSE_FILES`) |
 | `QMLTUI_USE_SYSTEM_UTF8PROC` | `OFF` | Link system `utf8proc` (`find_package(utf8proc CONFIG)` first, then `pkg-config` `libutf8proc`) instead of `FetchContent` |
-| `QMLTUI_WASM_INITIAL_MEMORY` | `""` (Qt default: `50MB`) | Optional Emscripten `INITIAL_MEMORY` override (for example `96MB`) applied by `qmltui_wasm_app()` |
+| `QMLTUI_WASM_INITIAL_MEMORY` | `""` (Qt default: `50MB`) | Optional Emscripten `INITIAL_MEMORY` override for [browser demo builds](guides/webassembly.md) (`qmltui_wasm_app()`) |
 | `QMLTUI_BUILD_WIDGETS_REFERENCE` | `ON` (when examples enabled & `Qt6::Widgets` found) | Build `qmltui_standard_item_delegate_widgets` side-by-side Qt Widgets comparison target |
 
 ### Runtime Environment Variables

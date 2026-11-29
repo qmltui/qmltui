@@ -35,6 +35,6 @@ QmlTui exposes C++ classes for bootstrapping terminal sessions, writing custom v
 
 ## Platform & Protocol Internals
 
-- [TerminalBackend](terminalbackend.md): Public platform seam isolating POSIX `termios`, Windows Console VT, WebAssembly, and custom application terminal I/O behind a common interface.
+- [TerminalBackend](terminalbackend.md): Public platform seam isolating POSIX `termios`, Windows Console VT, optional WebAssembly browser demo, and custom application terminal I/O behind a common interface.
 - [TerminalDevice](terminaldevice.md) *(in-tree protocol internal)*: Platform-neutral output queue and raw-mode state manager built on top of `TerminalBackend`.
 - [InputDecoder](inputdecoder.md) *(in-tree protocol internal)*: Stateful parser that translates raw VT byte sequences and bracketed paste payloads into Qt key and SGR mouse events.

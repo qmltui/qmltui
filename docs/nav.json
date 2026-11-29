@@ -11,7 +11,7 @@
         { "text": "Examples & Recipes", "link": "/examples" },
         { "text": "Official Add-ons", "link": "/addons" },
         { "text": "Application Showcase", "link": "/showcase", "websiteOnly": true },
-        { "text": "Component Gallery (Wasm)", "link": "/playground?mode=gallery", "target": "_blank", "websiteOnly": true },
+        { "text": "Component Gallery", "link": "/playground?mode=gallery", "target": "_blank", "websiteOnly": true },
         { "text": "Try It Yourself Playground", "link": "/playground", "target": "_blank", "websiteOnly": true }
       ]
     },
@@ -33,7 +33,7 @@
         { "text": "Testing with Runner", "link": "/guides/testing" },
         { "text": "Agentic Loop with Runner", "link": "/guides/agentic-development" },
         { "text": "Deployment & LGPL Compliance", "link": "/guides/deployment" },
-        { "text": "Qt for WebAssembly", "link": "/guides/webassembly" }
+        { "text": "Browser Demos (WebAssembly)", "link": "/guides/webassembly" }
       ]
     },
     {

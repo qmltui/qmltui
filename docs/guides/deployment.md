@@ -1,6 +1,6 @@
 # Deployment and LGPL-3.0 Compliance
 
-This guide explains how to package and ship QmlTui applications across desktop platforms (Linux, Windows, macOS), embedded Linux (Yocto / OpenEmbedded), Python (`PySide6`), and WebAssembly while meeting QmlTui's and Qt 6's `LGPL-3.0-only` obligations.
+This guide explains how to package and ship QmlTui applications across desktop platforms (Linux, Windows, macOS), embedded Linux (Yocto / OpenEmbedded), and Python (`PySide6`) while meeting QmlTui's and Qt 6's `LGPL-3.0-only` obligations.
 
 > This guide summarizes practical engineering steps for open-source distribution and is not legal advice. Review your specific distribution model with legal counsel when shipping proprietary products.
 
@@ -13,7 +13,6 @@ This guide explains how to package and ship QmlTui applications across desktop p
 | **Linux distro / container** | Shared against system Qt 6.8+ | `LGPL-3.0-only` | Controlled Linux servers, containers, `.deb` / `.rpm` packages |
 | **Python (`PySide6`)** | Shared (`PySide6-Essentials` + public-Qt QmlTui plugins) | `LGPL-3.0-only` | Python CLI/TUI apps without custom C++ bindings |
 | **Static binary** (`BUILD_SHARED_LIBS=OFF`) | Static | `LGPL-3.0-only` **only** if shipping relinkable object files (§4(d)(0)) | Open-source apps, or commercial Qt + alternative licensing |
-| **WebAssembly (`xterm.js`)** | Static (Emscripten) | `GPL-3.0-only` (open-source Qt for WebAssembly) | Open-source web apps, or commercial Qt + alternative licensing |
 
 ---
 
@@ -34,9 +33,7 @@ QmlTui's library code (`src/`, `tests/`, `tools/`) is licensed under **`LGPL-3.0
   5. **Do not block library replacement or debugging:**
      - Your EULA must not forbid reverse engineering for debugging modifications to QmlTui or Qt (LGPLv3 §4(d)).
      - On consumer hardware ("User Products"), locked-down firmware/bootloaders must not prevent users from installing modified LGPL libraries without providing Installation Information (LGPLv3 §6).
-- **Static linking and WebAssembly:**
-  - Distributing a closed-source static binary under LGPLv3 requires supplying relinkable object files (`.o`/`.a`) and build instructions for your application (§4(d)(0)) so recipients can relink against modified QmlTui and Qt.
-  - Open-source **Qt for WebAssembly** is licensed under **GPLv3** only (see [Qt for WebAssembly](webassembly.md) and [`LICENSE.md`](../../LICENSE.md)).
+- **Static linking:** Distributing a closed-source static binary under LGPLv3 requires supplying relinkable object files (`.o`/`.a`) and build instructions for your application (§4(d)(0)) so recipients can relink against modified QmlTui and Qt. *(Optional WebAssembly browser demo builds also link open-source Qt statically under GPLv3; see [Browser Demos (WebAssembly)](webassembly.md) and [`LICENSE.md`](../../LICENSE.md).)*
 - **Need different licensing terms?** QmlTui is open source under `LGPL-3.0-only`. If your project requires different licensing terms, please reach out via [GitHub](https://github.com/qmltui/qmltui) (or via the maintainer contact listed on GitHub).
 
 ---
@@ -53,7 +50,7 @@ When consuming QmlTui via `FetchContent`, QmlTui automatically sets `QMLTUI_INST
 include(GNUInstallDirs)
 
 # Bundle runtime libraries by default on native shared desktop builds.
-# Automatically disabled for cross-compiles (such as Yocto), WebAssembly, and static Qt.
+# Automatically disabled for cross-compiles (such as Yocto), Emscripten, and static Qt.
 set(_my_app_default_deploy ON)
 if(EMSCRIPTEN OR CMAKE_CROSSCOMPILING OR NOT QT6_IS_SHARED_LIBS_BUILD)
     set(_my_app_default_deploy OFF)

@@ -103,8 +103,8 @@ Each file in [`examples/gallery/examples/`](../examples/gallery/examples/) is a 
 
 | Project | Source | CMake Target | Description |
 | :--- | :--- | :--- | :--- |
-| **GitHub Project Template** | [`qmltui/template`](https://github.com/qmltui/template) ([Use this template](https://github.com/qmltui/template/generate)) | `my_app` (`my_app_smoke` Runner scenario) | Full-featured BSD-3-Clause template repo with `find_package` + `FetchContent`, `CMakePresets.json`, `QmlTui.Controls`, a C++ `QML_ELEMENT` controller, `Runner` tests, editor configs, WebAssembly, `AGENTS.md`, and cross-platform CI. |
-| **Standalone Hello World** | [`examples/helloworld/`](../examples/helloworld/) | `hello_qmltui` (`hello_world` Runner scenario) | Minimal 3-file (`CMakeLists.txt`, `main.cpp`, `Main.qml`) `QmlTui::Core`-only starter supporting `FetchContent`, `find_package(QmlTui)`, and `qmltui_wasm_app()`. |
+| **GitHub Project Template** | [`qmltui/template`](https://github.com/qmltui/template) ([Use this template](https://github.com/qmltui/template/generate)) | `my_app` (`my_app_smoke` Runner scenario) | Full-featured BSD-3-Clause template repo with `find_package` + `FetchContent`, `CMakePresets.json`, `QmlTui.Controls`, a C++ `QML_ELEMENT` controller, `Runner` tests, editor configs, `AGENTS.md`, and cross-platform CI. |
+| **Standalone Hello World** | [`examples/helloworld/`](../examples/helloworld/) | `hello_qmltui` (`hello_world` Runner scenario) | Minimal 3-file (`CMakeLists.txt`, `main.cpp`, `Main.qml`) `QmlTui::Core`-only starter supporting `FetchContent` and `find_package(QmlTui)`. |
 
 ## Official Add-on Modules
 
@@ -132,5 +132,5 @@ Complete, multi-panel terminal applications built with QmlTui live in the compan
 | **plotting_dashboard** | [`apps/plotting_dashboard`](https://github.com/qmltui/apps/tree/main/apps/plotting_dashboard) | Real-time `Canvas.Braille` waveform oscilloscope and XY Lissajous phase orbits. |
 | **industrial_plc_hmi** | [`apps/industrial_plc_hmi`](https://github.com/qmltui/apps/tree/main/apps/industrial_plc_hmi) | SCADA/PLC operator console with telemetry gauges, trend chart, alarm log, hardware diagnostics, and safety interlocks. |
 | **screensaver** | [`apps/screensaver`](https://github.com/qmltui/apps/tree/main/apps/screensaver) | 11 demoscene rendering modes (`Canvas.HalfBlock`, `Canvas.Braille`, 3D box pipes, raymarched donut, Doom Fire, Lorenz attractor). |
-| **snake_game** | [`apps/snake_game`](https://github.com/qmltui/apps/tree/main/apps/snake_game) | Subpixel `Canvas.HalfBlock` arcade game with speed levels, pause overlay, and WebAssembly support. |
-| **twozero48** | [`apps/twozero48`](https://github.com/qmltui/apps/tree/main/apps/twozero48) | 2048 sliding-tile puzzle with `Behavior` color transitions, score tracking, and WebAssembly support. |
+| **snake_game** | [`apps/snake_game`](https://github.com/qmltui/apps/tree/main/apps/snake_game) | Subpixel `Canvas.HalfBlock` arcade game with speed levels and pause overlay. |
+| **twozero48** | [`apps/twozero48`](https://github.com/qmltui/apps/tree/main/apps/twozero48) | 2048 sliding-tile puzzle with `Behavior` color transitions and score tracking. |

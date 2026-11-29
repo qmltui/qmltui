@@ -46,7 +46,7 @@ Recipes under `examples/recipes/` are automatically licensed `BSD-3-Clause` via 
 1. Create `examples/recipes/<name>/` with `CMakeLists.txt`, `main.cpp`, `Main.qml` (with a reachable keyboard quit path), and a short `README.md`.
 2. Register `add_subdirectory(<name>)` in `examples/recipes/CMakeLists.txt` (gate optional module recipes behind `if(QMLTUI_ENABLE_IMAGE)` or `if(QMLTUI_ENABLE_PRIVATE_QT)`).
 3. Link `QmlTui::Runner` conditionally under `if(BUILD_TESTING AND TARGET QmlTui::Runner)` and register a `Runner` smoke test via `qmltui_add_scenario(...)` (prefer `CLOCK VIRTUAL`).
-4. Guard WebAssembly packaging with `if(COMMAND qmltui_wasm_app)` (`cmake/QmlTuiWasm.cmake` is included only under `EMSCRIPTEN`) if the recipe has no desktop-only dependencies (`Qt6::Widgets`):
+4. Optionally guard browser demo packaging with `if(COMMAND qmltui_wasm_app)` (`cmake/QmlTuiWasm.cmake` is included only under `EMSCRIPTEN`) if the recipe has no desktop-only dependencies (`Qt6::Widgets`):
    ```cmake
    if(COMMAND qmltui_wasm_app)
        qmltui_wasm_app(qmltui_<name>_demo)

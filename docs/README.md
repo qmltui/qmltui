@@ -17,7 +17,7 @@ Browse 42 default interactive demos (44 with optional `QmlTui.Image` enabled) co
 
 ## Guides and API Reference
 
-- **[Guides Index](guides/index.md)**: Architecture, Qt Quick migration, layouts, input and focus, styling, models, Python (PySide6), animation and states, inline mode, custom C++ items, `Runner` testing, agentic workflows, editor setup, and WebAssembly.
+- **[Guides Index](guides/index.md)**: Architecture, Qt Quick migration, layouts, input and focus, styling, models, Python (PySide6), animation and states, inline mode, custom C++ items, `Runner` testing, agentic workflows, editor setup, and deployment.
 - **[QML Types Reference](qml-types/index.md)**: Properties, methods, and signals for all 74 types across `QmlTui`, `QmlTui.Controls`, and `QmlTui.Image`.
 - **[C++ Classes Reference](cpp-classes/index.md)**: Public C++ headers for `Terminal`, `Item`, `TextGridBuffer`, `Cell`, `Color`, `TerminalCapabilities`, and `Runner`.
 - **[Release Notes & Changelog](changes/changelog.md)**: Version history and migration notes.

@@ -21,6 +21,6 @@ These guides cover QmlTui's retained-mode cell architecture, UI subsystems, C++ 
 12. **[Agentic Development Loop with Runner](agentic-development.md)**: Headless closed-loop verification for coding agents using coordinate-ruled multi-viewport sweeps, SGR style inspection, virtual-clock stepping, idle paint budgets, `.cast` recordings, and bundled skills.
 13. **[Editor and IDE Setup](editor-setup.md)**: Configuring `qmlls`, `qmllint`, `qmlformat`, and `Runner` scenario autocomplete across VS Code, Neovim, Zed, CLion, and Qt Creator.
 14. **[Deployment and LGPL-3.0 Compliance](deployment.md)**: Packaging shared LGPL-3.0 desktop bundles with `qt_generate_deploy_qml_app_script()`, macOS CLI framework bundling, embedded Linux / Yocto (`meta-qmltui`), Python (`PySide6`), and LGPL compliance checklists.
-15. **[QmlTui in the Browser (Qt for WebAssembly)](webassembly.md)**: Compiling QmlTui applications to WebAssembly with `qmltui_wasm_app()` and embedding `WasmTerminalBackend` in `xterm.js`.
+15. **[Browser Demos (Qt for WebAssembly)](webassembly.md)**: Optional WebAssembly target (`qmltui_wasm_app()` + `xterm.js`) used primarily for interactive browser demos and playgrounds.
 
 For CMake options, `find_package(QmlTui)` installation, and runtime environment variables, see [Build Configuration and Installation](../build-configuration.md). For framework contribution checklists (adding QML types, recipes, sanitizers, and coverage), see [Adding Features](../contributing/adding-features.md).

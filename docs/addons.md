@@ -8,9 +8,9 @@ All official add-ons are licensed under **`BSD-3-Clause`**, share the same `Fetc
 
 | Module | QML Import | CMake Target | `find_package` Package | External Dependencies | Platforms |
 | :--- | :--- | :--- | :--- | :--- | :--- |
-| **[QmlTui TVision](#qmltui-tvision)** | `import QmlTui.TVision` | `QmlTui::TVision` | `QmlTuiTVision` | None | Linux, macOS, Windows, WebAssembly |
-| **[QmlTui Markdown](#qmltui-markdown)** | `import QmlTui.Markdown` | `QmlTui::Markdown` | `QmlTuiMarkdown` | KDE `md4qt` (auto-fetched or system) | Linux, macOS, Windows, WebAssembly |
-| **[QmlTui Charts](#qmltui-charts)** | `import QmlTui.Charts` | `QmlTui::Charts` | `QmlTuiCharts` | None | Linux, macOS, Windows, WebAssembly |
+| **[QmlTui TVision](#qmltui-tvision)** | `import QmlTui.TVision` | `QmlTui::TVision` | `QmlTuiTVision` | None | Linux, macOS, Windows |
+| **[QmlTui Markdown](#qmltui-markdown)** | `import QmlTui.Markdown` | `QmlTui::Markdown` | `QmlTuiMarkdown` | KDE `md4qt` (auto-fetched or system) | Linux, macOS, Windows |
+| **[QmlTui Charts](#qmltui-charts)** | `import QmlTui.Charts` | `QmlTui::Charts` | `QmlTuiCharts` | None | Linux, macOS, Windows |
 | **[QmlTui PtyView](#qmltui-ptyview)** | `import QmlTui.PtyView` | `QmlTui::PtyView` | `QmlTuiPtyView` | `libvterm >= 0.3` (auto-fetched or system) | Linux, macOS (POSIX `openpty`) |
 
 ## Consuming an Add-on in CMake
@@ -260,7 +260,7 @@ Embedded Unix pseudo-terminal (PTY) viewport backed by POSIX `openpty` and [`lib
 - **Repository**: [`qmltui/ptyview`](https://github.com/qmltui/ptyview) ([Usage Guide](https://github.com/qmltui/ptyview/blob/main/docs/guide.md) · [API Reference](https://github.com/qmltui/ptyview/blob/main/docs/reference.md))
 - **Import / Target**: `import QmlTui.PtyView` · `QmlTui::PtyView` (`DEPENDENCIES TARGET QmlTuiPtyView`)
 - **Showcase**: [`file_manager`](https://github.com/qmltui/apps/tree/main/apps/file_manager)
-- **Platforms**: **Linux and macOS only** (requires POSIX `openpty`; not supported on Windows or WebAssembly)
+- **Platforms**: **Linux and macOS only** (requires POSIX `openpty`; not supported on Windows)
 - **Dependencies**: `libvterm >= 0.3` (pinned 0.3.3 tarball fetched automatically via `FetchContent`, or pass `-DQMLTUI_PTYVIEW_USE_SYSTEM_LIBVTERM=ON` via `pkg-config`) and `QmlTui::Core`
 
 ### Highlights & Security Defaults

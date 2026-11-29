@@ -30,15 +30,15 @@ GNU LGPL v3 and the complete GNU GPL v3 license texts.
 If your project requires different licensing terms, please reach out via
 [GitHub](https://github.com/qmltui/qmltui) (or via the maintainer contact listed on GitHub).
 
-## Dependencies and WebAssembly
+## Dependencies
 
 Qt and third-party dependencies remain subject to their own licenses (see
 [`THIRD-PARTY.md`](THIRD-PARTY.md) and <https://www.qt.io/licensing>).
 
-When building for WebAssembly, open-source Qt is available under GPLv3 or
-commercial Qt terms. While QmlTui's source remains under `LGPL-3.0-only`, linking
-against open-source Qt for WebAssembly produces a combined binary subject to
-the GPLv3.
+If you build the optional WebAssembly browser demo target, note that
+open-source Qt for WebAssembly is available under GPLv3 or commercial Qt terms.
+While QmlTui's source remains under `LGPL-3.0-only`, linking against
+open-source Qt for WebAssembly produces a combined binary subject to the GPLv3.
 
 ## Contributing
 

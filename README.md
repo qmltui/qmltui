@@ -19,7 +19,7 @@
 
 <p align="center">
   <a href="https://qmltui.github.io/"><strong>Documentation</strong></a> ·
-  <a href="https://qmltui.github.io/playground.html"><strong>Live Playground (Wasm)</strong></a> ·
+  <a href="https://qmltui.github.io/playground.html"><strong>Live Playground</strong></a> ·
   <a href="https://qmltui.github.io/playground.html?mode=gallery"><strong>Component Gallery</strong></a> ·
   <a href="https://qmltui.github.io/showcase.html"><strong>App Showcase</strong></a>
 </p>
@@ -40,7 +40,7 @@
 
 ## Why QmlTui?
 
-- **Headless Qt (`Qt6::Core` + `Qt6::Qml` only)**: Runs Qt's QML engine (`QQmlApplicationEngine`, property bindings, signals/slots, `QML_ELEMENT`) directly on `QCoreApplication` with zero `QtGui` or window-system dependencies—ideal for SSH sessions, containers, Linux, macOS, Windows, and WebAssembly (`xterm.js`).
+- **Headless Qt (`Qt6::Core` + `Qt6::Qml` only)**: Runs Qt's QML engine (`QQmlApplicationEngine`, property bindings, signals/slots, `QML_ELEMENT`) directly on `QCoreApplication` with zero `QtGui` or window-system dependencies—ideal for SSH sessions, containers, embedded Linux, and terminals on Linux, macOS, and Windows.
 - **Retained-Mode Cell Scene Graph**: Declare layouts, box-drawing borders, focus chains, `State`s, `Transition`s, and `Behavior` animations in QML. Property changes mark only affected subtrees dirty, paint into a double-buffered 24-byte [`Cell`](docs/cpp-classes/cell.md) grid, and emit minimal synchronized ANSI/SGR diffs.
 - **Full-Screen (`AltScreen`) & Scrollback (`Inline`) Modes**: Build full-viewport applications (`Terminal.AltScreen`) or interactive CLI and coding-agent sessions (`Terminal.Inline` + [`Scrollback`](docs/qml-types/scrollback.md)) that commit output directly to native terminal scrollback.
 - **Shared C++ & Python Models**: Drive virtualized `ListView`, `TableView`, `TreeView`, and `GridView` components from `QAbstractItemModel` and `QSortFilterProxyModel` in C++, or host QmlTui from Python via [`PySide6`](examples/recipes/pyside6/) without custom C++ bindings.
@@ -155,10 +155,9 @@ Pass `-DCMAKE_PREFIX_PATH=/path/to/Qt/6.x/<kit>` if Qt 6.8+ is not on `PATH` (fo
 
 ### Start Your Own Project
 
-- **GitHub Template Repository (Recommended)**: Create a new repository from **[`qmltui/template`](https://github.com/qmltui/template)** ([**Use this template →**](https://github.com/qmltui/template/generate)) for a ready-to-build C++17/QML app with `find_package` + `FetchContent` support, `QmlTui.Controls`, a C++ `QML_ELEMENT` controller, `CMakePresets.json`, `Runner` CTest smoke tests, editor configs (`qmlls` / `clangd` / VS Code), WebAssembly (`qmltui_wasm_app()`), `AGENTS.md`, and cross-platform CI.
+- **GitHub Template Repository (Recommended)**: Create a new repository from **[`qmltui/template`](https://github.com/qmltui/template)** ([**Use this template →**](https://github.com/qmltui/template/generate)) for a ready-to-build C++17/QML app with `find_package` + `FetchContent` support, `QmlTui.Controls`, a C++ `QML_ELEMENT` controller, `CMakePresets.json`, `Runner` CTest smoke tests, editor configs (`qmlls` / `clangd` / VS Code), `AGENTS.md`, and cross-platform CI.
 - **Standalone C++ / CMake Walkthrough**: Follow the step-by-step [Getting Started tutorial](docs/getting-started.md) (includes a 3-minute Qt/QML primer for newcomers) or copy the minimal `QmlTui::Core`-only example in [`examples/helloworld/`](examples/helloworld/). Coming from Qt Quick? See [Migrating from Qt Quick](docs/guides/migrating-from-qt-quick.md).
 - **Python (`PySide6`)**: Build the public-Qt C++ QML plugins once and host `QmlTui` and `QmlTui.Controls` directly from Python on `QCoreApplication` without custom C++ bindings—see the [Python (PySide6) guide](docs/guides/python-pyside6.md) and [`examples/recipes/pyside6/`](examples/recipes/pyside6/).
-- **WebAssembly (`xterm.js`)**: Cross-compile with Qt for WebAssembly (`wasm_singlethread`) and `qmltui_wasm_app()`—see the [WebAssembly guide](docs/guides/webassembly.md) or try QmlTui in your browser in the [Live Playground](https://qmltui.github.io/playground.html).
 
 ## QML Modules and CMake Targets
 
@@ -204,7 +203,7 @@ See [Testing with Runner](docs/guides/testing.md) and [Agentic Development Loop]
 
 ## Platform Support and Design Notes
 
-- **Supported platforms**: Linux, macOS, Windows (Windows Terminal and modern ConPTY sessions; legacy `conhost.exe` is not targeted), and WebAssembly (`xterm.js`).
+- **Supported platforms**: Linux, macOS, and Windows (Windows Terminal and modern ConPTY sessions; legacy `conhost.exe` is not targeted).
 - **Integer character-cell geometry**: Coordinates and dimensions (`x`, `y`, `width`, `height`, margins, padding, spacing) are integer character cells; `Canvas` and `Image` draw sub-cell patterns inside those cell bounds.
 - **Explicit keyboard quit path**: Raw-mode terminals have no window close button, and `TextInput`/`TextArea` bind `Ctrl+C` to copy. Applications must provide an explicit exit handler (such as `Q` or contextual `Escape` on the root `Terminal`).
 - **Runtime capability probing**: [`TerminalCapabilities`](docs/qml-types/terminalcapabilities.md) probes DEC mode 2026, Kitty keyboard, SGR mouse, Kitty/Sixel graphics, and OSC 52 clipboard at startup and degrades cleanly when unsupported.

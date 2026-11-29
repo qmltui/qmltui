@@ -1,8 +1,9 @@
-# QmlTui in the Browser (Qt for WebAssembly)
+# Browser Demos (Qt for WebAssembly)
 
-A QmlTui application compiles to WebAssembly and runs inside [xterm.js](https://xtermjs.org/) on a static web page. Your application's `main.cpp` and `.qml` files stay unchanged: when compiled under Emscripten, `createTerminalBackend()` selects `WasmTerminalBackend` instead of a POSIX TTY or Windows console backend.
+QmlTui targets native terminals on Linux, macOS, and Windows. It also includes an optional Qt for WebAssembly backend (`WasmTerminalBackend`) developed primarily to host interactive browser demos and playgrounds inside [xterm.js](https://xtermjs.org/) without requiring visitors to compile a native binary. Your application's `main.cpp` and `.qml` files stay unchanged: when compiled under Emscripten, `createTerminalBackend()` selects `WasmTerminalBackend` instead of a POSIX TTY or Windows console backend.
 
-**Licensing note**: Qt for WebAssembly is distributed by The Qt Company under the GPLv3 or a commercial Qt license, and WebAssembly builds link Qt statically. While QmlTui's source code is licensed under `LGPL-3.0-only`, linking QmlTui against open-source Qt for WebAssembly produces a combined binary governed by the GPLv3. See [LICENSE.md](../../LICENSE.md). Desktop builds link Qt dynamically under `LGPL-3.0-only` and are unaffected.
+> [!NOTE]
+> **Intended scope & licensing**: WebAssembly is a secondary target meant for interactive demos and documentation playgrounds rather than production web applications—browser sandboxes restrict local files, PTYs, and native OS APIs, and `.wasm` bundles carry the full Qt runtime. In addition, open-source Qt for WebAssembly is distributed by The Qt Company under the **GPLv3** only (or a commercial Qt license) and links Qt statically, so linking QmlTui (`LGPL-3.0-only`) against open-source Qt for WebAssembly produces a combined binary governed by the GPLv3 (see [LICENSE.md](../../LICENSE.md)). Native desktop and embedded builds link Qt dynamically under `LGPL-3.0-only` and are unaffected.
 
 ## Prerequisites
 
@@ -22,7 +23,7 @@ source ~/emsdk/emsdk_env.sh
 
 Use Qt's **single-threaded** kit (`wasm_singlethread`), not `wasm_multithread`. Multi-threaded WebAssembly requires `SharedArrayBuffer` behind `Cross-Origin-Opener-Policy` and `Cross-Origin-Embedder-Policy` response headers that static hosts such as GitHub Pages cannot set, and QmlTui's rendering engine runs on a single thread.
 
-## Building Your Application for the Browser
+## Building a Browser Demo
 
 Both the QmlTui build tree and `find_package(QmlTui)` automatically include `cmake/QmlTuiWasm.cmake` when `EMSCRIPTEN` is true, providing `qmltui_wasm_app()`. In your `CMakeLists.txt`, call `qmltui_wasm_app(<target>)` in the same directory scope that creates `<target>`:
 
@@ -59,7 +60,7 @@ cmake --build build-wasm --parallel
 python3 -m http.server -d build-wasm 8000
 ```
 
-Open `http://localhost:8000/hello_qmltui.html` in a browser. Serve `.wasm` assets with Brotli or gzip compression in production (both reduce download size by roughly 4x).
+Open `http://localhost:8000/hello_qmltui.html` in a browser. Serve `.wasm` assets with Brotli or gzip compression when hosting demos online (both reduce download size by roughly 4x).
 
 ### `qmltui_wasm_app(<target> [OUTPUT_DIRECTORY <dir>])`
 

@@ -3,7 +3,7 @@
 This tutorial walks Qt 6 developers through building a standalone QmlTui terminal application with CMake, binding a C++ `QObject` class to QML with `QML_ELEMENT`, and verifying rendered terminal frames in CTest with `Runner`.
 
 > [!TIP]
-> **Prefer a ready-to-run starter repo?** Create a project directly from **[`qmltui/template`](https://github.com/qmltui/template)** ([Use this template](https://github.com/qmltui/template/generate)), which comes preconfigured with `find_package` + `FetchContent`, `CMakePresets.json`, `QmlTui.Controls`, a C++ `QML_ELEMENT` controller, `Runner` tests, `qmlls`/`clangd`/VS Code settings, WebAssembly support, `AGENTS.md`, and cross-platform CI.
+> **Prefer a ready-to-run starter repo?** Create a project directly from **[`qmltui/template`](https://github.com/qmltui/template)** ([Use this template](https://github.com/qmltui/template/generate)), which comes preconfigured with `find_package` + `FetchContent`, `CMakePresets.json`, `QmlTui.Controls`, a C++ `QML_ELEMENT` controller, `Runner` tests, `qmlls`/`clangd`/VS Code settings, `AGENTS.md`, and cross-platform CI.
 
 For `find_package(QmlTui)` installation, optional modules (`QmlTui.Image`, `Runner`), CMake cache options, and runtime environment variables, see [Build Configuration and Installation](build-configuration.md).
 
@@ -368,9 +368,9 @@ ctest --test-dir build --output-on-failure
 
 ## Explore the Component Gallery (Optional)
 
-Browse 42 default interactive demos (44 when built with `-DQMLTUI_ENABLE_IMAGE=ON`) covering all 74 built-in types directly in your browser in the [Component Gallery](https://qmltui.github.io/playground.html?mode=gallery) or edit QML live in the [WebAssembly Playground](https://qmltui.github.io/playground.html).
+Browse 42 default interactive demos (44 when built with `-DQMLTUI_ENABLE_IMAGE=ON`) covering all 74 built-in types locally in your terminal, or preview them in your browser via the [Component Gallery](https://qmltui.github.io/playground.html?mode=gallery) and [Live Playground](https://qmltui.github.io/playground.html).
 
-To build and run `qmltui_gallery` locally in your terminal (disabling tests and benchmarks so `Qt6::Test` is not required):
+To build and run `qmltui_gallery` locally (disabling tests and benchmarks so `Qt6::Test` is not required):
 
 ```sh
 git clone https://github.com/qmltui/qmltui.git

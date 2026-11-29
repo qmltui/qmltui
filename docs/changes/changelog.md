@@ -1,7 +1,7 @@
 # Changes in 0.6.0
 
 QmlTui 0.6.0 is the first public release of QmlTui for Qt 6.8+ and C++17 across
-Linux, macOS, Windows Terminal, and WebAssembly (`xterm.js`).
+Linux, macOS, and Windows Terminal.
 
 ## Engine, Controls, and Platform Support
 
@@ -9,7 +9,7 @@ Linux, macOS, Windows Terminal, and WebAssembly (`xterm.js`).
 - **Normalized QML APIs and `Bound` controls**: Built-in `QmlTui.Controls` components use `pragma ComponentBehavior: Bound` with consistent explicit color override behavior across focus and disabled states, hardened `State` / `PropertyChanges` lifetimes, and bounded glyph interning.
 - **`Text`, `Span`, and `HighlightRange` refinements**: Removed ad-hoc inline Markdown (`**...**`, `` `...` ``, `[label](url)`) from `Text.AutoText`/`Text.RichText` so literal globs and logs are not mangled (full CommonMark/GFM rendering now lives in the [`QmlTui.Markdown`](https://github.com/qmltui/markdown) addon), and added `strikethrough` (SGR 9/29, `<s>`/`<del>`, `Text.strikethrough`, `TextAttribute::Strikethrough`, and `Runner` style assertions) plus optional OSC 8 `link` support to `Span` and `HighlightRange`.
 - **`Terminal.Inline` dynamic viewport resizing**: `InlineRenderer` and `Runner::resize(columns, rows)` now reflow `Terminal.Inline` sessions cleanly, keeping frame height content-sized up to `rows - 1`.
-- **WebAssembly shell (`qmltui_wasm_app()`)**: Generates a standalone `xterm.js` terminal host page (`<target>.html`) with `@xterm/addon-unicode-graphemes` (`15-graphemes`), OSC 4/10/11 color query replies, and OSC 52 clipboard bridging.
+- **Optional browser demo shell (`qmltui_wasm_app()`)**: Generates a standalone `xterm.js` host page (`<target>.html`) for interactive WebAssembly demos with `@xterm/addon-unicode-graphemes` (`15-graphemes`), OSC 4/10/11 color query replies, and OSC 52 clipboard bridging.
 - **`QmlTui.PtyView` extracted into an official add-on**: Moved the Unix-only `QmlTui.PtyView` module and `libvterm` integration out of the core repository into the standalone BSD-3-Clause [`qmltui/ptyview`](https://github.com/qmltui/ptyview) repository alongside `qmltui/tvision`, `qmltui/markdown`, and `qmltui/charts`.
 - **Python (`PySide6`) integration**: Added [`examples/recipes/pyside6/`](../../examples/recipes/pyside6/) and the [Python (PySide6) Guide](../guides/python-pyside6.md) demonstrating hosting QmlTui QML modules from Python `QAbstractTableModel` and `QSortFilterProxyModel` backends.
 

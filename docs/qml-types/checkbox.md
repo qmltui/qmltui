@@ -30,7 +30,7 @@ CheckBox is a checkable [AbstractButton](abstractbutton.md) whose
 when `checked` and `[ ]` otherwise, and the label one cell to its right. The
 label is hidden when `text` is empty, so a bare indicator is 3 cells wide. It
 has no `background`, no paddings and no border, so it occupies exactly one
-row at its implicit size and centres the row when made taller. Indicator and
+row at its implicit size and aligns the row at the top when made taller. Indicator and
 label are bold while the control has active focus, is `hovered`, or is `highlighted`;
 the indicator is additionally drawn in reverse video while the control has active
 focus, so the focused control stays visible on terminals whose bold face barely

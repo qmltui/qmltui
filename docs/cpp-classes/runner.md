@@ -514,7 +514,7 @@ endif()
 
 ### Environment-Driven Startup (`Runner::startFromEnvironment`)
 
-When `QmlTui::Runner` is linked into an application, QML-created `Terminal` roots invoke `Runner::startFromEnvironment()` automatically on startup. If you construct `qmltui::Terminal` in C++ without QML, call `Runner::startFromEnvironment(&engine, terminal)` after creating the root. It returns `nullptr` when no `QMLTUI_RUNNER_*` request is present in the environment.
+When `QmlTui::Runner` is linked into an application, QML-created `Terminal` roots invoke `Runner::startFromEnvironment()` automatically on startup. If you construct `qmltui::Terminal` in C++ without QML, call `QJSEngine::setObjectOwnership(terminal, QJSEngine::CppOwnership)` before calling `Runner::startFromEnvironment(&engine, terminal)` (otherwise calling `app.rootObject()` from a scenario transfers ownership of a parentless or stack-allocated `Terminal` to `QJSEngine` and can double-free it on teardown; see [`examples/recipes/cpp_only/main.cpp`](../../examples/recipes/cpp_only/main.cpp)). `startFromEnvironment()` returns `nullptr` when no `QMLTUI_RUNNER_*` request is present in the environment.
 
 `QMLTUI_RUNNER_SCRIPT`, `QMLTUI_RUNNER_EVAL`, `QMLTUI_RUNNER_CAPTURE_AFTER_MS`, and `QMLTUI_RUNNER_INTERACTIVE` are mutually exclusive:
 

@@ -168,7 +168,7 @@ Why those flags matter:
 
 ### Linux
 
-Running `cmake --install build-release --prefix dist` against a standalone Qt 6.8+ kit (Qt Online Installer or `aqtinstall`) produces a relocatable bundle:
+Running `cmake --install build-release --prefix "$PWD/dist"` against a standalone Qt 6.8+ kit (Qt Online Installer or `aqtinstall`) produces a relocatable bundle:
 
 ```text
 dist/
@@ -229,7 +229,7 @@ mkdir -p "$DIST/Frameworks" "$DIST/lib"
 cp -a "$BUILD_DIR"/_deps/qmltui-build/src/QmlTui/Core/libQmlTuiCore*.dylib "$DIST/lib/"
 cp -a "$BUILD_DIR"/_deps/qmltui-build/src/QmlTui/Controls/libQmlTuiControls*.dylib "$DIST/lib/"
 
-# 2. Copy required Qt frameworks (add QtGui/QtNetwork extras if using QmlTui.Image)
+# 2. Copy required Qt frameworks (add QtGui if using QmlTui.Image)
 for fw in QtCore QtQml QtNetwork; do
     ditto "$QT_ROOT/lib/${fw}.framework" "$DIST/Frameworks/${fw}.framework"
     rm -rf "$DIST/Frameworks/${fw}.framework/Headers" \
@@ -244,19 +244,48 @@ Libraries = lib
 QmlImports = qml
 EOF
 
-# 4. Point RPATHs at ../Frameworks and ../lib, then re-sign
+# 4. Strip build-tree RPATHs, set relative RPATHs, and re-sign every Mach-O binary
+strip_rpaths() {
+    otool -l "$1" | awk '/cmd LC_RPATH/{f=1} f && /path /{sub(/^.*path /,""); sub(/ \(offset [0-9]+\)$/,""); print; f=0}' | \
+        while IFS= read -r rpath; do
+            install_name_tool -delete_rpath "$rpath" "$1"
+        done
+}
+
+strip_rpaths "$DIST/bin/my_app"
+install_name_tool -add_rpath "@executable_path/../lib" "$DIST/bin/my_app"
 install_name_tool -add_rpath "@executable_path/../Frameworks" "$DIST/bin/my_app"
+
 for lib in "$DIST"/lib/libQmlTui*.dylib; do
-    install_name_tool -add_rpath "@loader_path/../Frameworks" "$lib" 2>/dev/null || true
-done
-for plug in "$DIST"/qml/QmlTui/libQmlTuiCoreplugin.dylib \
-            "$DIST"/qml/QmlTui/Controls/libQmlTuiControlsplugin.dylib; do
-    [ -f "$plug" ] && install_name_tool -add_rpath "@loader_path/../../../Frameworks" "$plug" 2>/dev/null || true
+    if [ -f "$lib" ] && [ ! -L "$lib" ]; then
+        strip_rpaths "$lib"
+        install_name_tool -add_rpath "@loader_path" "$lib"
+        install_name_tool -add_rpath "@loader_path/../Frameworks" "$lib"
+    fi
 done
 
-# Ad-hoc sign (replace '-' with your Developer ID identity when notarizing)
+if [ -f "$DIST/qml/QmlTui/libQmlTuiCoreplugin.dylib" ]; then
+    strip_rpaths "$DIST/qml/QmlTui/libQmlTuiCoreplugin.dylib"
+    install_name_tool -add_rpath "@loader_path/../../lib" "$DIST/qml/QmlTui/libQmlTuiCoreplugin.dylib"
+    install_name_tool -add_rpath "@loader_path/../../Frameworks" "$DIST/qml/QmlTui/libQmlTuiCoreplugin.dylib"
+fi
+if [ -f "$DIST/qml/QmlTui/Controls/libQmlTuiControlsplugin.dylib" ]; then
+    strip_rpaths "$DIST/qml/QmlTui/Controls/libQmlTuiControlsplugin.dylib"
+    install_name_tool -add_rpath "@loader_path/../../../lib" "$DIST/qml/QmlTui/Controls/libQmlTuiControlsplugin.dylib"
+    install_name_tool -add_rpath "@loader_path/../../../Frameworks" "$DIST/qml/QmlTui/Controls/libQmlTuiControlsplugin.dylib"
+fi
+
+# Ad-hoc sign all frameworks, libraries, QML plugins, and the executable
+# (replace '-' with your Developer ID identity when notarizing)
 codesign --force --sign - --deep "$DIST/Frameworks/"*.framework
-codesign --force --sign - "$DIST"/lib/*.dylib "$DIST/bin/my_app"
+for bin in "$DIST"/lib/*.dylib \
+           "$DIST"/qml/QmlTui/libQmlTuiCoreplugin.dylib \
+           "$DIST"/qml/QmlTui/Controls/libQmlTuiControlsplugin.dylib \
+           "$DIST/bin/my_app"; do
+    if [ -f "$bin" ] && [ ! -L "$bin" ]; then
+        codesign --force --sign - "$bin"
+    fi
+done
 ```
 
 > **macOS Hardened Runtime & LGPL-3.0:** When notarizing with Hardened Runtime, Apple's library validation rejects unsigned or differently signed replacement `.dylib` files. Either include the `com.apple.security.cs.disable-library-validation` entitlement or document how users can re-sign the bundle ad-hoc after replacing `libQmlTui*.dylib` or Qt frameworks.

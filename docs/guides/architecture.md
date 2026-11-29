@@ -87,7 +87,6 @@ Terminal {
         implicitWidth: labelItem.implicitWidth + 4
         implicitHeight: 3
         focusPolicy: Qt.StrongFocus
-        focus: true
         border {
             color: activeFocus ? "cyan" : "gray"
             style: Border.Rounded

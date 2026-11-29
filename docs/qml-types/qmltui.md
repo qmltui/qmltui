@@ -42,8 +42,9 @@ Global QmlTui engine singleton providing helper factory methods. [More...](#deta
 
 `QmlTui.span(text)` creates a [span](span.md) with inherited style.
 `QmlTui.span(text, options)` accepts `color`, `backgroundColor`, `bold`, `dim`,
-`italic`, `underline`, and `reversed`. Colors accept strings or QmlTui `color`
-values; attributes require booleans. Unknown options and invalid values emit
+`italic`, `underline`, `reversed`, `strikethrough`, and `link`. Colors accept
+strings or QmlTui `color` values; attributes require booleans; `link` requires a
+string (emitted as an OSC 8 hyperlink). Unknown options and invalid values emit
 warnings and are ignored, leaving the corresponding overrides unset.
 
 `QmlTui.color(value)` parses a color string, `QmlTui.rgba(red, green, blue, alpha = 1.0)`

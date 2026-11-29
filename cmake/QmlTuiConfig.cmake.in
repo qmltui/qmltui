@@ -103,7 +103,7 @@ endif()
 # When no COMPONENTS are specified, load every installed module for backwards
 # compatibility. When COMPONENTS (or OPTIONAL_COMPONENTS) are specified, load
 # only the requested optional modules so Core/Controls consumers never pull
-# Qt6::Gui or Qt6::Network unnecessarily.
+# Qt6::Gui or QmlTui::Image unnecessarily (Qt6::Qml itself depends on Qt6::Network).
 set(_qmltui_load_all FALSE)
 if(NOT QmlTui_FIND_COMPONENTS)
     set(_qmltui_load_all TRUE)

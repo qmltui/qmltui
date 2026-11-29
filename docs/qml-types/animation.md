@@ -38,14 +38,14 @@ Base class for all QmlTui animations. [More...](#detailed-description)
 | Signal | Description |
 | :--- | :--- |
 | `started()` | Emitted when the animation begins playing. |
-| `stopped()` | Emitted when the animation is stopped before completing. |
+| `stopped()` | Emitted whenever `running` transitions from `true` to `false` (both on explicit `stop()` and when a `duration > 0` animation finishes normally). |
 | `finished()` | Emitted when the animation completes all specified loops. |
 
 ## Methods
 
 | Method | Description |
 | :--- | :--- |
-| `void start()` | Starts or resumes playback of the animation. |
+| `void start()` | Starts playback from elapsed time `0` (`PropertyAnimation` resets elapsed progress on each start). |
 | `void stop()` | Stops the animation and resets playback. |
 
 ## Detailed Description

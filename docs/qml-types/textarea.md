@@ -45,7 +45,7 @@ A multi-line editable text area item for terminal applications. [More...](#detai
 | `textRevision` | `qulonglong` | `0` | Read-only. Monotonically incremented (`quint64`) on each text change. Validates highlight layer submissions. |
 | `tabChangesFocus` | `bool` | `false` | Whether Tab changes focus or is accepted as text input. When `false`, Tab inserts spaces to the next tab stop. |
 | `tabStopDistance` | `int` | `4` | Number of character columns per tab stop. Tab inserts spaces aligning to multiples of this distance. |
-| `showWhitespace` | `bool` | `false` | Whether spaces and tabs are rendered with visible markers (`·` and `→`). |
+| `showWhitespace` | `bool` | `false` | Whether leading indentation spaces are rendered with a dim dot marker (`·`). Tabs are always sanitized to `␉` regardless of `showWhitespace`. |
 
 ## Signals
 

@@ -88,3 +88,4 @@ To remove a runner, generate a removal token on **Settings > Actions > Runners**
 | `wasm` (`examples/helloworld` Wasm compile-guard) | `ubuntu-24.04` | `[self-hosted, linux]` | Wasm/Core/Controls/CMake changes, `workflow_dispatch`, and `v*` tags (full Wasm playground & Pages site build runs in `qmltui/qmltui.github.io`) |
 | `static-packaging` (`BUILD_SHARED_LIBS=OFF`, system `utf8proc`, installed consumer) | `ubuntu-24.04` | `ubuntu-24.04` | `main` pushes, `v*` tags, pull requests, `workflow_dispatch` |
 | `reuse` (`reuse lint`) | `ubuntu-24.04` | `ubuntu-24.04` | `main` pushes, `v*` tags, pull requests, `workflow_dispatch` |
+| `website-dispatch` (triggers `qmltui/qmltui.github.io` rebuild when `WEBSITE_DISPATCH_TOKEN` is set) | `ubuntu-24.04` | `ubuntu-24.04` | `main` pushes touching docs, gallery, or library files (requires `linux` and `wasm`) |

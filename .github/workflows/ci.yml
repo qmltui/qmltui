@@ -513,3 +513,48 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: fsfe/reuse-action@v5
+
+  website-dispatch:
+    name: trigger website deploy
+    needs: [linux, wasm]
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Checkout repository
+        if: env.WEBSITE_DISPATCH_TOKEN != ''
+        env:
+          WEBSITE_DISPATCH_TOKEN: ${{ secrets.WEBSITE_DISPATCH_TOKEN }}
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Check whether website inputs changed
+        id: filter
+        if: env.WEBSITE_DISPATCH_TOKEN != ''
+        env:
+          WEBSITE_DISPATCH_TOKEN: ${{ secrets.WEBSITE_DISPATCH_TOKEN }}
+        shell: bash
+        run: |
+          base_sha="${{ github.event.before }}"
+          if [[ -z "$base_sha" || "$base_sha" == "0000000000000000000000000000000000000000" ]] || ! git cat-file -e "${base_sha}^{commit}" 2>/dev/null; then
+            echo "should_dispatch=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          if git diff --name-only "$base_sha" HEAD | grep -qE '^(docs/|CMakeLists\.txt$|cmake/|src/|examples/(gallery|helloworld)/)'; then
+            echo "should_dispatch=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "Skipping website dispatch (no docs, gallery, or library files changed)."
+            echo "should_dispatch=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Trigger website deployment (optional)
+        if: env.WEBSITE_DISPATCH_TOKEN != '' && steps.filter.outputs.should_dispatch == 'true'
+        env:
+          WEBSITE_DISPATCH_TOKEN: ${{ secrets.WEBSITE_DISPATCH_TOKEN }}
+        shell: bash
+        run: |
+          curl -fsSL -X POST \
+            -H "Accept: application/vnd.github+json" \
+            -H "Authorization: Bearer ${WEBSITE_DISPATCH_TOKEN}" \
+            "https://api.github.com/repos/qmltui/qmltui.github.io/dispatches" \
+            -d '{"event_type":"qmltui-updated","client_payload":{"ref":"main"}}'

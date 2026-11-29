@@ -175,6 +175,8 @@ See [Build Configuration and Installation](docs/build-configuration.md) for `Fet
 
 ### Official Add-on Modules
 
+See [Official Add-on Modules](docs/addons.md) for CMake `FetchContent` / `find_package()` setup, platform notes, and QML examples.
+
 | QML Import | Repository & Target | License | Summary |
 | :--- | :--- | :--- | :--- |
 | `import QmlTui.TVision` | [`qmltui/tvision`](https://github.com/qmltui/tvision) (`QmlTui::TVision`) | `BSD-3-Clause` | Borland Turbo Vision-inspired Multi-Document Interface (MDI) windowing (`TvDesktop`, `TvWindow`, `TvMenuBar`, `TvDialog`, `TvButton`, `TvStatusLine`), per-file `TvPalette` themes, and `TvDropShadow` (showcased in [`turbo_hex`](https://github.com/qmltui/apps/tree/main/apps/turbo_hex)) |
@@ -213,7 +215,7 @@ See [Testing with Runner](docs/guides/testing.md) and [Agentic Development Loop]
 
 - **[Getting Started](docs/getting-started.md)** · **[Build & CMake](docs/build-configuration.md)** · **[Architecture](docs/guides/architecture.md)** · **[Editor Setup](docs/guides/editor-setup.md)**
 - **[Guides](docs/guides/index.md)** · **[Inline Mode](docs/guides/inline-mode.md)** · **[Testing with Runner](docs/guides/testing.md)** · **[Deployment & LGPL](docs/guides/deployment.md)** · **[Agentic Loop](docs/guides/agentic-development.md)**
-- **[Examples & Recipes](docs/examples.md)** ([qmltui/apps](https://github.com/qmltui/apps)) · **[QML Types Reference](docs/qml-types/index.md)** · **[C++ Classes Reference](docs/cpp-classes/index.md)**
+- **[Examples & Recipes](docs/examples.md)** ([qmltui/apps](https://github.com/qmltui/apps)) · **[Official Add-ons](docs/addons.md)** · **[QML Types Reference](docs/qml-types/index.md)** · **[C++ Classes Reference](docs/cpp-classes/index.md)**
 - **[Changelog](docs/changes/changelog.md)** · **[Contributing](CONTRIBUTING.md)**
 
 ## License

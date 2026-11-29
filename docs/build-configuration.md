@@ -14,6 +14,8 @@ This reference covers QmlTui module targets, consuming an installed package with
 | `Runner` & `qmltui-runner` | `QmlTui::Runner` | `-DQMLTUI_ENABLE_RUNNER=ON` (default `ON` top-level or when `BUILD_TESTING=ON`) | `QmlTui::Core` | [Testing with Runner](guides/testing.md), [Runner](cpp-classes/runner.md) |
 | `qmltui_wasm_app(<target>)` | *(CMake helper)* | Automatic under Emscripten (`EMSCRIPTEN`) | Qt for WebAssembly `wasm_singlethread` | [Qt for WebAssembly](guides/webassembly.md) |
 
+For standalone `BSD-3-Clause` add-on modules (`QmlTui.TVision`, `QmlTui.Markdown`, `QmlTui.Charts`, and `QmlTui.PtyView`), see [Official Add-on Modules](addons.md).
+
 ### Qt Version Compatibility and Private Qt ABI
 
 QmlTui requires **CMake 3.21+**, a **C++17** compiler, and **Qt 6.8+** (tested across **Qt 6.8 through 6.12**):

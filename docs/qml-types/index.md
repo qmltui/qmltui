@@ -1,6 +1,6 @@
 # QML Types Reference
 
-QmlTui provides 74 QML types across three QML modules. Never import `QtQuick` in a QmlTui file; build interfaces from `QtQml` and the modules below:
+QmlTui provides 74 QML types across three QML modules. Never import `QtQuick` in a QmlTui file; build interfaces from [`QtQml`](https://doc.qt.io/qt-6/qtqml-qmlmodule.html) (see [Qt QML](https://doc.qt.io/qt-6/qtqml-index.html) for standard types such as `Timer`, `Connections`, and `Component`) and the modules below:
 
 | QML Import | CMake Target | Notes |
 | :--- | :--- | :--- |

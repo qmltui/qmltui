@@ -17,11 +17,11 @@ For standalone `BSD-3-Clause` add-on modules (`QmlTui.TVision`, `QmlTui.Markdown
 
 ### Qt Version Compatibility and Private Qt ABI
 
-QmlTui requires **CMake 3.21+**, a **C++17** compiler, and **Qt 6.8+** (tested across **Qt 6.8 through 6.12**):
+QmlTui requires **CMake 3.21+**, a **C++17** compiler, and **[Qt 6.8+](https://doc.qt.io/qt-6/get-and-install-qt.html)** (tested across **Qt 6.8 through 6.12**):
 
-- **Public Qt builds (`-DQMLTUI_ENABLE_PRIVATE_QT=OFF`)**: Link strictly against public `Qt6::Core` and `Qt6::Qml` headers (omitting `Behavior` and direct-assignment `PropertyChanges`). Shared binaries preserve Qt 6 forward binary compatibility across minor versions (`6.8` through `6.12`).
-- **Private Qt builds (`-DQMLTUI_ENABLE_PRIVATE_QT=ON`, default when `Qt6::QmlPrivate` is installed)**: Link `Qt6::QmlPrivate` inside `QmlPrivateBridge` to enable `Behavior` and binding-aware `PropertyChanges`. Because Qt does not guarantee binary compatibility for `*Private` modules across minor releases, shared `QmlTuiCore` binaries built with `QMLTUI_ENABLE_PRIVATE_QT=ON` must run against the same `Qt 6.x` minor series they were compiled against. Rebuild QmlTui when upgrading Qt minor versions, or pass `-DQMLTUI_ENABLE_PRIVATE_QT=OFF` when distributing shared binaries across multiple system Qt minor versions.
-- **Pre-1.0 versioning (`0.x`) and shared library `SOVERSION`**: During the `0.x` series, `QmlTuiConfigVersion.cmake` enforces `SameMinorVersion` compatibility (`0.6.x` patch releases preserve QML and C++ source compatibility; breaking API refinements or C++ layout changes increment the minor version until `1.0.0`). Shared libraries (`QmlTuiCore`, `QmlTuiControls`, `QmlTuiImage`) set `VERSION ${PROJECT_VERSION}` and `SOVERSION ${PROJECT_VERSION_MAJOR}.${PROJECT_VERSION_MINOR}` (`0.6` for `0.6.x`), switching to `SOVERSION ${PROJECT_VERSION_MAJOR}` at `1.0.0`.
+- **Public Qt builds (`-DQMLTUI_ENABLE_PRIVATE_QT=OFF`)**: Link strictly against public `Qt6::Core` and `Qt6::Qml` headers (omitting `Behavior` and direct-assignment `PropertyChanges`), preserving Qt 6 forward binary compatibility across minor versions (`6.8`–`6.12`).
+- **Private Qt builds (`-DQMLTUI_ENABLE_PRIVATE_QT=ON`, default when `Qt6::QmlPrivate` is installed)**: Link `Qt6::QmlPrivate` to enable `Behavior` and binding-aware `PropertyChanges`. Because `*Private` modules are not binary-compatible across Qt minor releases, shared `QmlTuiCore` binaries built with private Qt must run against the same `Qt 6.x` minor series (rebuild on minor upgrades, or use `-DQMLTUI_ENABLE_PRIVATE_QT=OFF` for portable shared binaries).
+- **Pre-1.0 versioning (`0.x`) and `SOVERSION`**: `QmlTuiConfigVersion.cmake` enforces `SameMinorVersion` compatibility (`0.6.x` preserves QML and C++ source compatibility). Shared libraries set `VERSION ${PROJECT_VERSION}` and `SOVERSION ${PROJECT_VERSION_MAJOR}.${PROJECT_VERSION_MINOR}` (`0.6` for `0.6.x`), switching to `SOVERSION ${PROJECT_VERSION_MAJOR}` at `1.0.0`.
 
 ## Using an Installed Build (`find_package(QmlTui)`)
 
@@ -80,7 +80,7 @@ QML_IMPORT_PATH=/your/prefix/lib/qml ./build/hello_qmltui
 
 ### In-Tree vs. Installed Builds
 
-- **`DEPENDENCIES TARGET` ordering**: In `FetchContent` and `add_subdirectory` builds, pass `DEPENDENCIES TARGET QmlTui::Core TARGET QmlTui::Controls` (plus `TARGET QmlTui::Image` when used) to `qt_add_qml_module()` so QmlTui's `.qmltypes` and `qmldir` build before `qmlcachegen` and `qmllint`. Omit `DEPENDENCIES TARGET` in `find_package(QmlTui)` builds because Qt rejects `IMPORTED` targets there; `find_package(QmlTui)` appends `QmlTui_QML_IMPORT_PATH` to `QT_QML_IMPORT_PATH` and `QML_IMPORT_PATH` automatically. To support both `FetchContent` and `find_package(QmlTui)` in a single `CMakeLists.txt` (for example with `FIND_PACKAGE_ARGS 0.6` on `FetchContent_Declare(QmlTui ...)` in CMake 3.24+, or as shown in [`examples/helloworld/`](../examples/helloworld/)), check `IMPORTED` before adding `DEPENDENCIES`:
+- **`DEPENDENCIES TARGET` ordering**: In `FetchContent` / `add_subdirectory` builds, pass `DEPENDENCIES TARGET QmlTui::Core TARGET QmlTui::Controls` (plus `TARGET QmlTui::Image` when used) to [`qt_add_qml_module()`](https://doc.qt.io/qt-6/qt-add-qml-module.html) so QmlTui's `.qmltypes` and `qmldir` build before `qmlcachegen` and [`qmllint`](https://doc.qt.io/qt-6/qtqml-tooling-qmllint.html). Omit `DEPENDENCIES TARGET` in `find_package(QmlTui)` builds (Qt rejects `IMPORTED` targets there; `find_package(QmlTui)` updates `QT_QML_IMPORT_PATH` automatically). To support both in one `CMakeLists.txt` (as in [`examples/helloworld/`](../examples/helloworld/)), guard on `IMPORTED`:
 
   ```cmake
   set(app_qml_dependencies)
@@ -100,19 +100,19 @@ QML_IMPORT_PATH=/your/prefix/lib/qml ./build/hello_qmltui
   )
   ```
 
-- **Exported targets and `COMPONENTS` isolation**: Both source and installed builds provide `QmlTui::Core`, `QmlTui::Controls`, `QmlTui::Image`, and `QmlTui::Runner` (plus the `QmlTui::qmltui-runner` CLI target when `Runner` is enabled), with `find_package(QmlTui COMPONENTS Core Controls ...)` matching component names directly. Installed packages split export sets per module (`QmlTuiCoreTargets`, `QmlTuiControlsTargets`, `QmlTuiImageTargets`, `QmlTuiRunnerTargets`), so requesting `find_package(QmlTui 0.6 REQUIRED COMPONENTS Core Controls)` never pulls `Qt6::Gui` or `QmlTui::Image`—even when `QmlTui.Image` is installed into the same prefix (`Qt6::Qml` itself depends on `Qt6::Network`). Calling `find_package(QmlTui 0.6 REQUIRED)` without `COMPONENTS` loads all installed modules.
-- **Windows DLL lookup**: For `FetchContent` shared builds, set `set(CMAKE_RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/bin")` before `FetchContent_MakeAvailable(QmlTui)` so `QmlTui*.dll` land next to your `.exe`. For installed `find_package(QmlTui)` shared builds, add `<prefix>\bin` (alongside your Qt kit's `bin` directory) to `PATH` and set `QML_IMPORT_PATH=<prefix>\lib\qml` at runtime, or package a relocatable bundle using `qt_generate_deploy_qml_app_script()` (see [Deployment and LGPL-3.0 Compliance](guides/deployment.md)).
+- **Exported targets and `COMPONENTS` isolation**: Source and installed builds expose `QmlTui::Core`, `QmlTui::Controls`, `QmlTui::Image`, `QmlTui::Runner`, and `QmlTui::qmltui-runner`. Installed packages split export sets per module, so `find_package(QmlTui 0.6 REQUIRED COMPONENTS Core Controls)` never pulls `Qt6::Gui` or `QmlTui::Image` even when `QmlTui.Image` is installed in the same prefix (omitting `COMPONENTS` loads all installed modules).
+- **Windows DLL lookup**: In `FetchContent` shared builds, set `CMAKE_RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/bin"` before `FetchContent_MakeAvailable(QmlTui)` so `QmlTui*.dll` land beside your `.exe`. For installed shared builds, add `<prefix>\bin` and your Qt `bin` directory to `PATH` (with `QML_IMPORT_PATH=<prefix>\lib\qml`), or deploy with [`qt_generate_deploy_qml_app_script()`](https://doc.qt.io/qt-6/qt-generate-deploy-qml-app-script.html) (see [Deployment and LGPL-3.0 Compliance](guides/deployment.md)).
 
 ### Static Builds (`BUILD_SHARED_LIBS=OFF`)
 
-Pass `-DBUILD_SHARED_LIBS=OFF` to build `QmlTuiCore`, `QmlTuiControls`, and optional modules as static libraries and static QML modules. Static QML plugins are linked automatically through `QmlTui::Core` / `QmlTui::Controls` via Qt's `qt_add_qml_module(... STATIC)` integration, so your application links the same `QmlTui::*` targets without manually referencing `*plugin` targets or setting `QML_IMPORT_PATH` at runtime. When installing a static build with `QMLTUI_USE_SYSTEM_UTF8PROC=ON`, ensure the consumer environment can resolve `utf8proc` (via `find_package(utf8proc CONFIG)` or `pkg-config` `libutf8proc`, matching whichever backend was used at build time).
+Pass `-DBUILD_SHARED_LIBS=OFF` to build static libraries and static QML modules. Static QML plugins link automatically via [`qt_add_qml_module(... STATIC)`](https://doc.qt.io/qt-6/qt-add-qml-module.html) without manually referencing `*plugin` targets or setting `QML_IMPORT_PATH` at runtime. When installing a static build with `QMLTUI_USE_SYSTEM_UTF8PROC=ON`, ensure consumers can resolve `utf8proc` via the same backend (`find_package(utf8proc CONFIG)` or `pkg-config`).
 
 ### Multi-File QML Modules and Singletons
 
-Register additional `.qml` components and singletons on the same `qt_add_qml_module()` target:
+Register extra `.qml` types and singletons on your [`qt_add_qml_module()`](https://doc.qt.io/qt-6/qt-add-qml-module.html) target (see Qt's [QML Modules](https://doc.qt.io/qt-6/qtqml-modules-topic.html) and [Defining QML Types](https://doc.qt.io/qt-6/qtqml-documents-definetypes.html) docs):
 
-- **Root-directory components**: Uppercase `.qml` files next to `CMakeLists.txt` (`QML_FILES Main.qml StatusBar.qml`) become directly instantiable types (`StatusBar { ... }`) across the module.
-- **Subdirectory components**: Under Qt's `QTP0001` policy (`qt_standard_project_setup(REQUIRES 6.8)`), set `QT_QML_SOURCE_TYPENAME` on files in subdirectories so unqualified lookup works in `Main.qml`:
+- **Root-directory components**: Uppercase `.qml` files beside `CMakeLists.txt` (`QML_FILES Main.qml StatusBar.qml`) become directly instantiable types (`StatusBar { ... }`).
+- **Subdirectory components**: Under [`QTP0001`](https://doc.qt.io/qt-6/qt-cmake-policy-qtp0001.html) (enabled by [`qt_standard_project_setup(REQUIRES 6.8)`](https://doc.qt.io/qt-6/qt-standard-project-setup.html)), set [`QT_QML_SOURCE_TYPENAME`](https://doc.qt.io/qt-6/cmake-source-file-property-qt-qml-source-typename.html) on subdirectory files for unqualified lookup in `Main.qml`:
 
   ```cmake
   set_source_files_properties(ui/StatusBar.qml PROPERTIES
@@ -120,7 +120,7 @@ Register additional `.qml` components and singletons on the same `qt_add_qml_mod
   )
   ```
 
-- **Application singletons**: QmlTui has no global framework theme singleton. Start `Theme.qml` with `pragma Singleton` and mark `QT_QML_SINGLETON_TYPE TRUE` before `qt_add_qml_module()`:
+- **Application singletons**: QmlTui has no global framework theme singleton. Start `Theme.qml` with [`pragma Singleton`](https://doc.qt.io/qt-6/qml-singleton.html) and set [`QT_QML_SINGLETON_TYPE`](https://doc.qt.io/qt-6/cmake-source-file-property-qt-qml-singleton-type.html) before `qt_add_qml_module()`:
 
   ```cmake
   set_source_files_properties(Theme.qml PROPERTIES
@@ -136,7 +136,7 @@ Register additional `.qml` components and singletons on the same `qt_add_qml_mod
 ### Offline / Air-Gapped CI and Reproducible Builds
 
 - **System vs. fetched libraries**: By default, CMake downloads a SHA-256-verified release tarball for `utf8proc` (`v2.11.3.tar.gz`) via `FetchContent`. On offline runners, install the system package (CMake `utf8proc` config or `pkg-config` `libutf8proc`) and pass `-DQMLTUI_USE_SYSTEM_UTF8PROC=ON`, or point CMake to a pre-staged source tree with `-DFETCHCONTENT_SOURCE_DIR_UTF8PROC=/path/to/utf8proc`.
-- **Deterministic `Qt6::QmlPrivate`**: Because `QMLTUI_ENABLE_PRIVATE_QT=ON` falls back to `OFF` with a warning when private headers are absent, pass `-DQMLTUI_ENABLE_PRIVATE_QT=OFF` explicitly in CI if unused, or install the Qt 6 QML private headers everywhere (for example `qt6-declarative-private-dev` on Debian/Ubuntu, or Qt Online Installer / `aqtinstall` kits).
+- **Deterministic `Qt6::QmlPrivate`**: Because `QMLTUI_ENABLE_PRIVATE_QT=ON` falls back to `OFF` with a warning when private headers are absent, pass `-DQMLTUI_ENABLE_PRIVATE_QT=OFF` explicitly in CI if unused, or ensure Qt 6 QML private headers are installed in your Qt kit.
 
 ## Repository Test and Benchmark Builds
 

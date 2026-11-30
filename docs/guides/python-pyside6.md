@@ -1,12 +1,12 @@
 # Python and PySide6
 
-QmlTui applications can be hosted directly from Python using **PySide6** (`QCoreApplication` and `QQmlApplicationEngine`) with no custom C++ wrapper code or Shiboken bindings. You write your models and controllers in Python (`QAbstractListModel`, `QAbstractTableModel`, `QSortFilterProxyModel`, `@QmlElement`) and declare the terminal UI in standard QmlTui QML.
+QmlTui applications can be hosted directly from Python using **[PySide6 (Qt for Python)](https://doc.qt.io/qtforpython-6/quickstart.html)** (`QCoreApplication` and [`QQmlApplicationEngine`](https://doc.qt.io/qtforpython-6/PySide6/QtQml/index.html)) with no custom C++ wrapper code or Shiboken bindings. Write models and controllers in Python (`QAbstractListModel`, `QAbstractTableModel`, `QSortFilterProxyModel`, [`@QmlElement`](https://doc.qt.io/qtforpython-6/PySide6/QtQml/QmlElement.html)) and declare the terminal UI in standard QmlTui QML.
 
 Because QmlTui's scene graph and QML types are compiled C++ plugins, you still build (or install) the QmlTui C++ QML plugins once and point `QQmlApplicationEngine` at their `qml/` directory.
 
 ## Prerequisites and Qt Version Alignment
 
-- **Python 3.10+** and **`PySide6`** matching the Qt 6 minor version used to build QmlTui (use a virtual environment on PEP 668 distros such as Ubuntu 24.04, Debian, and Fedora):
+- **Python 3.10+** and **`PySide6`** matching the Qt 6 minor version used to build QmlTui (recommended inside a virtual environment):
   ```bash
   python3 -m venv .venv
   source .venv/bin/activate   # Windows: .venv\Scripts\activate
@@ -86,7 +86,7 @@ if __name__ == "__main__":
 
 ## Exposing Python Models and Controllers to QML
 
-Use PySide6's `@QmlElement` decorator with module-level `QML_IMPORT_NAME` and `QML_IMPORT_MAJOR_VERSION` constants (always ensure the module containing `@QmlElement` classes is imported before calling `engine.load(...)`). Standard Qt model classes (`QAbstractListModel`, `QAbstractTableModel`, `QSortFilterProxyModel`) work identically to their C++ counterparts in QmlTui views (excerpted from [`examples/recipes/pyside6/main.py`](../../examples/recipes/pyside6/main.py)):
+Use PySide6's [`@QmlElement`](https://doc.qt.io/qtforpython-6/PySide6/QtQml/QmlElement.html) decorator with module-level `QML_IMPORT_NAME` and `QML_IMPORT_MAJOR_VERSION` constants (always ensure the module containing `@QmlElement` classes is imported before calling `engine.load(...)`). Standard Qt model classes (`QAbstractListModel`, `QAbstractTableModel`, `QSortFilterProxyModel`) work identically to their C++ counterparts in QmlTui views (excerpted from [`examples/recipes/pyside6/main.py`](../../examples/recipes/pyside6/main.py)):
 
 ```python
 from PySide6.QtCore import Property, QSortFilterProxyModel, Qt, Signal, Slot

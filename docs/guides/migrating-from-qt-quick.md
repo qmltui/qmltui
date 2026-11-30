@@ -1,6 +1,6 @@
 # Migrating from Qt Quick
 
-QmlTui borrows Qt Quick's declarative QML ergonomics—property bindings, anchors, layouts, states, transitions, and `QAbstractItemModel` views—while running strictly on `QCoreApplication`, `Qt6::Core`, and `Qt6::Qml` without `QtQuick`, `QtGui`, or a scene-graph GPU.
+QmlTui builds on [Qt QML](https://doc.qt.io/qt-6/qtqml-index.html) and borrows Qt Quick's declarative ergonomics—[property bindings](https://doc.qt.io/qt-6/qtqml-syntax-propertybinding.html), anchors, layouts, states, transitions, and `QAbstractItemModel` views—while running strictly on [`QCoreApplication`](https://doc.qt.io/qt-6/qcoreapplication.html), `Qt6::Core`, and `Qt6::Qml` without `QtQuick`, `QtGui`, or a scene-graph GPU.
 
 This guide highlights every structural and behavioral difference a Qt Quick developer will encounter when moving to QmlTui.
 
@@ -9,14 +9,14 @@ This guide highlights every structural and behavioral difference a Qt Quick deve
 | Qt Quick | QmlTui | Notes |
 | :--- | :--- | :--- |
 | `QGuiApplication` | `QCoreApplication` | No display server or platform plugin required |
-| `import QtQuick` | `import QtQml` + `import QmlTui` | Never import `QtQuick` or link `Qt6::Quick` |
+| `import QtQuick` | `import QmlTui` (re-exports `QtQml`) | Never import `QtQuick` or link `Qt6::Quick`; explicit `import QtQml` is optional |
 | `import QtQuick.Controls` | `import QmlTui.Controls` | Terminal-default controls; no framework theme singleton |
 | `import QtQuick.Layouts` | `import QmlTui` | `RowLayout`, `ColumnLayout`, `GridLayout`, `StackLayout`, `Layout` live in `QmlTui` |
 | `import QtQml.Models` | `import QtQml.Models` (+ `Qt.labs.qmlmodels` on Qt 6.8) | `ListModel` and `ListElement` live in `QtQml.Models`; `DelegateChooser` lives in `Qt.labs.qmlmodels` on Qt 6.8 (also in `QtQml.Models` on Qt 6.9+) |
 | `Window` / `ApplicationWindow` | [`Terminal`](../qml-types/terminal.md) | `Terminal.AltScreen` (default) or `Terminal.Inline` |
 | Window close button (`X`) | Explicit `Keys.onPressed` / `Shortcut` | Root `Terminal` does not auto-bind `Q` or `Escape` to `Qt.quit()` |
 
-Always begin QML files with `pragma ComponentBehavior: Bound` and provide a reachable keyboard quit path (closing modals or clearing input before quitting on `Escape`).
+As in modern Qt 6 QML, [`pragma ComponentBehavior: Bound`](https://doc.qt.io/qt-6/qtqml-documents-structure.html#componentbehavior) is recommended (optional, but enables QmlTui's fast bound-delegate path). Be sure to provide a reachable keyboard quit path (closing modals or clearing input before quitting on `Escape`).
 
 ## Integer Character-Cell Geometry and Border Padding
 

@@ -59,9 +59,8 @@ While `QmlTui.defaultColor` and `QmlTui.ansi(0..15)` are interpreted by the term
 
 Core items and Controls default to the terminal's foreground and background.
 There is no framework palette, inherited color scheme, or theme singleton.
-Set ordinary properties to customize individual components, define an inline
-component inside a file, or create a reusable QML component file for
-application-wide styling:
+Set ordinary properties to customize individual components, define an [inline
+component](https://doc.qt.io/qt-6/qtqml-documents-definetypes.html#inline-components) inside a file, or create a [reusable QML component](https://doc.qt.io/qt-6/qtqml-documents-definetypes.html) or [`pragma Singleton`](https://doc.qt.io/qt-6/qml-singleton.html) file for application-wide styling:
 
 ```qml
 // 1. Inline reusable component using Button's direct color properties:

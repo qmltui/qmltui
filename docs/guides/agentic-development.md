@@ -1,8 +1,6 @@
 # Agentic Development Loop with Runner
 
-AI coding agents struggle to verify graphical and terminal interfaces directly. Browser and desktop workflows require a display server and multimodal screenshots that still miss off-by-one clipping, color regressions, and focus states. Raw-mode terminal binaries either block waiting for a TTY or emit cursor-positioning ANSI streams that force fragile PTY scrapers and wall-clock sleeps.
-
-[`qmltui::Runner`](../cpp-classes/runner.md) and [`qmltui-runner`](testing.md#run-scenarios-with-the-qmltui-runner-cli) give coding agents (Claude Code, Codex, Gemini CLI, Antigravity, Cursor, Zed) a text-native closed loop on `QCoreApplication` with an in-memory terminal backend. Without a TTY, display server, or separate test binary, an agent builds your real executable, sweeps multiple viewports with 0-based `(x, y)` coordinate rulers, inspects exact `#RRGGBBAA` colors and SGR attributes, steps animations instantaneously on a [virtual clock](testing.md#step-animations-and-timers-with-the-virtual-clock), checks retained-mode paint telemetry and idle repaint budgets, and records deterministic `.cast` replays for human review.
+AI coding agents struggle to verify UIs when they must rely on display servers, multimodal screenshots, or fragile PTY scrapers with wall-clock sleeps. [`qmltui::Runner`](../cpp-classes/runner.md) and [`qmltui-runner`](testing.md#run-scenarios-with-the-qmltui-runner-cli) give coding agents a text-native closed loop on `QCoreApplication` with an in-memory terminal backend: build your real executable, sweep viewports with 0-based `(x, y)` coordinate rulers, inspect `#RRGGBBAA` / SGR styles, step animations on a [virtual clock](testing.md#step-animations-and-timers-with-the-virtual-clock), audit idle repaint budgets, and record deterministic `.cast` replays.
 
 ```mermaid
 flowchart TD
@@ -43,12 +41,12 @@ npx skills add qmltui/qmltui
 
 This adds two domain skills that teach coding agents QmlTui's rules and verification loop out of the box:
 
-- **[`qmltui-qml`](../../.agents/skills/qmltui-qml/SKILL.md)**: Enforces allowed imports (no `QtQuick`), `pragma ComponentBehavior: Bound`, required-property delegates, `AltScreen` vs. `Inline` mode, integer cell geometry, border insets, and contextual quit paths.
+- **[`qmltui-qml`](../../.agents/skills/qmltui-qml/SKILL.md)**: Covers allowed imports (no `QtQuick`), recommended `pragma ComponentBehavior: Bound` and required-property delegates, `AltScreen` vs. `Inline` mode, integer cell geometry, border insets, and contextual quit paths.
 - **[`qmltui-dev-loop`](../../.agents/skills/qmltui-dev-loop/SKILL.md)**: Bundles the build/lint/probe workflow plus on-demand references for the complete [`app.*` Runner facade](../cpp-classes/runner.md#javascript-app-runner-facade-reference), visual and performance audit checklists, and CMake/subsystem configuration.
 
 ### Link `QmlTui::Runner` into Your Application Target
 
-Link [`QmlTui::Runner`](../cpp-classes/runner.md) conditionally under `BUILD_TESTING` in `CMakeLists.txt` (see [CMake and CTest Integration](testing.md#cmake-and-ctest-integration) and [Editor Setup](editor-setup.md)). Normal interactive startup is unaffected unless launched via [`qmltui-runner`](testing.md#run-scenarios-with-the-qmltui-runner-cli) or `QMLTUI_RUNNER_*` environment variables (see the [Runner Reference](../cpp-classes/runner.md)), and production builds (`-DBUILD_TESTING=OFF`) omit `QmlTui::Runner` entirely:
+Link [`QmlTui::Runner`](../cpp-classes/runner.md) conditionally under `BUILD_TESTING` in `CMakeLists.txt` (see [CMake and CTest Integration](testing.md#cmake-and-ctest-integration)). Normal interactive startup is unchanged, and production builds (`-DBUILD_TESTING=OFF`) omit `Runner` completely:
 
 ```cmake
 set(QT_QML_GENERATE_QMLLS_INI ON)
@@ -76,29 +74,7 @@ Pair the installed skills with a short root `AGENTS.md` pointing agents to your 
 
 ## What the Agent Actually Sees
 
-One [`qmltui-runner`](../cpp-classes/runner.md#qmltui-runner-command-line-launcher) command gives an agent layout geometry, exact colors and text attributes, paint performance, and idle-budget verification in milliseconds:
-
-```mermaid
-sequenceDiagram
-    participant Agent as Coding Agent
-    participant Build as CMake + qmllint
-    participant Runner as qmltui-runner
-
-    Agent->>Build: Build app_qmllint + app
-    Build-->>Agent: Types & imports valid
-    Agent->>Runner: --sweep --idle-ms 300 --ruler --styled
-    Runner-->>Agent: FrameStats (2 ms) + ruled grids + styles
-    Agent->>Runner: --eval clickText / advanceTime / expectStyle
-    alt Assertion fails (exit 1)
-        Runner-->>Agent: result.json + failure.txt + .diff
-        Note over Agent: Inspect coordinates & patch QML/C++
-    else All checks pass (exit 0)
-        Agent->>Runner: CTest snapshot + --record demo.cast
-        Runner-->>Agent: Regression locked + PR replay ready
-    end
-```
-
-Running that probe against `hello_qmltui` (substitute `./build/tools/qmltui-runner/qmltui-runner` when `qmltui-runner` is not installed on `PATH`; see [Reference: Locating `qmltui-runner`](#reference-locating-qmltui-runner)):
+One [`qmltui-runner`](../cpp-classes/runner.md#qmltui-runner-command-line-launcher) probe against `hello_qmltui` (see [Locating `qmltui-runner`](#reference-locating-qmltui-runner) if it is not on `PATH`):
 
 ```bash
 qmltui-runner --clock virtual --sizes 60x13 --idle-ms 300 --ruler --styled \
@@ -189,11 +165,11 @@ qmltui-runner --clock virtual --sweep --idle-ms 300 --ruler --styled \
   -- ./build/ops_console
 ```
 
-Sweeps `60x18`, `80x24`, and `120x36`, prints `FrameStats` and ruled frames, checks `dirtyDuringPaint=0`, and enforces zero idle repaints across 300 ms. `--ruler` implies `--print` without altering saved artifact files, `--styled` requires `--print` or `--ruler` to print `--- Styles ---` to `stdout`, and `--clean-artifacts` safely reuses a prior Runner artifact directory (containing `result.json`); see [How Probe and Output Flags Compose](../cpp-classes/runner.md#how-probe-and-output-flags-compose) and the [`qmltui-runner` options reference](testing.md#qmltui-runner-options-reference) for full flag composition rules.
+Sweeps `60x18`, `80x24`, and `120x36`, prints `FrameStats` and ruled frames with `--- Styles ---`, checks `dirtyDuringPaint=0`, and fails on any idle repaint across 300 ms (see [flag composition rules](../cpp-classes/runner.md#how-probe-and-output-flags-compose)).
 
 ### 3. Probe Interactions, Virtual-Clock Animations, and Scrollback (`--eval`)
 
-Drive keyboard shortcuts, mouse clicks, semantic locators, style checks, and animations inline without creating temporary script files (see the [JavaScript `app` facade reference](../cpp-classes/runner.md#javascript-app-runner-facade-reference)):
+Drive keyboard shortcuts, mouse clicks, semantic locators, style checks, and animations inline (see the [JavaScript `app` facade reference](../cpp-classes/runner.md#javascript-app-runner-facade-reference)):
 
 ```bash
 qmltui-runner --clock virtual --columns 80 --rows 24 --ruler \
@@ -208,10 +184,9 @@ qmltui-runner --clock virtual --columns 80 --rows 24 --ruler \
   -- ./build/ops_console
 ```
 
-- **[`--clock virtual`](testing.md#step-animations-and-timers-with-the-virtual-clock) + [`app.advanceTime(ms)`](../cpp-classes/runner.md#clock-timing-and-frame-synchronization)**: Steps QmlTui animations (`NumberAnimation`, `ColorAnimation`, `Behavior`), `ToolTip` delays, `AnimatedSprite`, and QML `Timer` items instantaneously without wall-clock waiting. Use `--clock real` only for C++ `QTimer`, worker threads, or `PtyView`.
-- **Semantic targeting**: [`app.item("objectName")`](../cpp-classes/runner.md#frame-inspection-and-scoped-locators-region-and-item) and [`app.region(x, y, w, h)`](../cpp-classes/runner.md#frame-inspection-and-scoped-locators-region-and-item) scope clicks and assertions to a component's committed bounds instead of brittle full-screen coordinates.
-- **Self-scheduled invalidation**: [`app.injectKey()`](../cpp-classes/runner.md#keyboard-and-clipboard-input) paired with [`app.expectRepaint()`](../cpp-classes/runner.md#clock-timing-and-frame-synchronization) proves the application scheduled its own redraw rather than relying on the harness to force a render.
-- **[`Terminal.Inline`](inline-mode.md) scrollback**: Add `--scrollback` to inspect committed history alongside the live bottom prompt, or checkpoint rows in JS with `const mark = app.scrollbackRowCount()` and `app.expectScrollbackText("...")` (see [Testing and Recording with Runner](testing.md)):
+- **Virtual clock**: [`--clock virtual`](testing.md#step-animations-and-timers-with-the-virtual-clock) + [`app.advanceTime(ms)`](../cpp-classes/runner.md#clock-timing-and-frame-synchronization) steps QmlTui animations, `ToolTip` delays, `AnimatedSprite`, and QML `Timer`s instantaneously (use `--clock real` only for C++ `QTimer`, worker threads, or `PtyView`).
+- **Semantic locators & invalidation**: Scope clicks/checks with [`app.item("objectName")`](../cpp-classes/runner.md#frame-inspection-and-scoped-locators-region-and-item) or [`app.region(x, y, w, h)`](../cpp-classes/runner.md#frame-inspection-and-scoped-locators-region-and-item); pair [`app.injectKey()`](../cpp-classes/runner.md#keyboard-and-clipboard-input) with [`app.expectRepaint()`](../cpp-classes/runner.md#clock-timing-and-frame-synchronization) to prove the app scheduled its own redraw.
+- **[`Terminal.Inline`](inline-mode.md) scrollback**: Pass `--scrollback` or use `app.scrollbackRowCount()` / `app.expectScrollbackText("...")`:
 
 ```bash
 qmltui-runner --clock virtual --columns 80 --rows 12 --ruler --scrollback \
@@ -221,35 +196,26 @@ qmltui-runner --clock virtual --columns 80 --rows 12 --ruler --scrollback \
 
 ### 3b. Drive a Live App Interactively (`qmltui-runner session`)
 
-When exploring an unfamiliar UI, debugging focus issues, or driving stateful / real-clock flows without restarting the binary on every turn, keep the application alive with [`qmltui-runner session`](../cpp-classes/runner.md#interactive-sessions-qmltui-runner-session):
+When exploring an unfamiliar UI or debugging stateful flows without restarting per turn, use [`qmltui-runner session`](../cpp-classes/runner.md#interactive-sessions-qmltui-runner-session):
 
 ```bash
-# 1. Start a live background session (prints initial ruled frame + FrameStats)
 qmltui-runner session start --clock virtual --columns 80 --rows 24 -- ./build/ops_console
-
-# 2. Inspect the live QML Item tree, objectNames, bounds, and activeFocus
 qmltui-runner session tree
-
-# 3. Send events turn-by-turn (or pipe a multi-step burst with `session batch` / `s` shorthand)
 qmltui-runner session click-item sidebar
 qmltui-runner session press Down --diff
 qmltui-runner session advance 300 --styled
 qmltui-runner session expect-text "RUNNING"
-qmltui-runner session eval 'app.expectStyle(2, 1, { foreground: "cyan", bold: true })'
-
-# 4. Export the verified steps straight into a CTest .js scenario and stop
 qmltui-runner session export -o tests/test_workers.js
 qmltui-runner session stop
 ```
 
-- **Interactive console & batching**: Humans driving a `--live` terminal can attach an interactive prompt with `qmltui-runner s connect [id] --no-frame` (`press`, `click-item`, `tree`, `mode on|off|diff|ruler|plain`, `export`, `detach`, `stop`); agents can send multi-step bursts in one command with `qmltui-runner s batch [id] --diff <<'EOF' ... EOF`.
-- **Recoverable errors**: A bad `click-text`, failed `expect-text`, or runaway `eval` exits with code `1`, prints the error alongside the current frame (even under `--diff`), and **keeps the session alive** so the agent can inspect and retry.
-- **Self-quit & orphan cleanup**: Triggering the app's keyboard quit path (`qmltui-runner session press q`) writes `result.json`/`final.txt`, reports a clean normal exit, and tears down the daemon automatically; idle headless sessions auto-reap after 5 minutes (`--idle-timeout-ms`, or `0` to disable).
-- **Multiple sessions, live viewing & recording**: Run parallel sessions with `--name <id>` / `--session <id>` (`session list`, `session stop --all`), pass `--live` to `session start` in one terminal to watch an agent drive the app live from another (or attach to any headless session with `qmltui-runner session watch`), and record deterministic asciicasts with `--record demo.cast` at `session start` or mid-session via `session record start <file.cast>` / `session marker` / `session record stop`.
+- **Recoverable turns**: Failed `click-text`, `expect-text`, or `eval` commands exit `1` with the current frame and keep the session alive so the agent can retry.
+- **Batching, live viewing, & recording**: Pipe multi-step bursts via `qmltui-runner s batch --diff`, attach a live viewer with `session watch` (or `--live` on `session start`), and export verified steps straight to a CTest `.js` script via `session export`.
+- **Clean teardown**: Triggering the app's quit key writes `result.json`/`final.txt` and tears down the daemon automatically; idle headless sessions auto-reap after 5 minutes (`--idle-timeout-ms`).
 
 ### 4. Lock Behavior into CTest Snapshots (`qmltui_add_scenario`)
 
-Promote ad-hoc probes into permanent [CTest scenarios](testing.md#cmake-and-ctest-integration) using [`expectSnapshot()` and `expectStyled()`](../cpp-classes/runner.md#frame-snapshots-and-captures) (UTF-8 text plus `#RRGGBBAA` / SGR runs), then update baselines intentionally and inspect the diff (see [Run and Update Scenarios with CTest](testing.md#run-and-update-scenarios-with-ctest)):
+Promote verified probes into [CTest scenarios](testing.md#cmake-and-ctest-integration) using [`expectSnapshot()` and `expectStyled()`](../cpp-classes/runner.md#frame-snapshots-and-captures), update baselines intentionally, and review diffs:
 
 ```bash
 QMLTUI_RUNNER_UPDATE_SNAPSHOTS=1 ctest --test-dir build -R "^ops_console_smoke$" --output-on-failure
@@ -259,7 +225,7 @@ ctest --test-dir build -LE Demo --output-on-failure
 
 ### 5. Produce Deterministic Visual Proof for Human Review (`--record`)
 
-When an agent finishes a feature or bug fix, it can record an [asciicast v2 `.cast` replay](../cpp-classes/runner.md#asciicast-recording-cast) on the virtual clock so reviewers can watch the interactive flow (`asciinema play` or rendered GIF) without compiling the branch:
+Record a deterministic [asciicast v2 `.cast` replay](../cpp-classes/runner.md#asciicast-recording-cast) on the virtual clock (pacing with `app.advanceTime(ms)` and chaptering with `app.marker(...)`) so reviewers can inspect flows without compiling the branch:
 
 ```bash
 qmltui-runner --clock virtual --columns 80 --rows 24 \
@@ -267,8 +233,6 @@ qmltui-runner --clock virtual --columns 80 --rows 24 \
   --clean-artifacts --artifacts ./tmp/demo \
   -- ./build/ops_console
 ```
-
-Pace holds with [`app.advanceTime(ms)`](../cpp-classes/runner.md#clock-timing-and-frame-synchronization) and tag steps with [`app.marker("Filter services")`](../cpp-classes/runner.md#asciicast-recording-cast) to produce byte-identical chaptered demos across runs.
 
 ## Walkthrough: Catching a Cell-Clipping Bug with `--ruler`
 

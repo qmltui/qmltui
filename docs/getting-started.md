@@ -1,47 +1,37 @@
 # Getting Started
 
-This tutorial walks Qt 6 developers through building a standalone QmlTui terminal application with CMake, binding a C++ `QObject` class to QML with `QML_ELEMENT`, and verifying rendered terminal frames in CTest with `Runner`.
+Build a standalone QmlTui terminal application with CMake, bind a C++ `QObject` to QML with `QML_ELEMENT`, and verify rendered terminal frames headlessly in CTest with `Runner`.
 
 > [!TIP]
-> **Prefer a ready-to-run starter repo?** Create a project directly from **[`qmltui/template`](https://github.com/qmltui/template)** ([Use this template](https://github.com/qmltui/template/generate)), which comes preconfigured with `find_package` + `FetchContent`, `CMakePresets.json`, `QmlTui.Controls`, a C++ `QML_ELEMENT` controller, `Runner` tests, `qmlls`/`clangd`/VS Code settings, `AGENTS.md`, and cross-platform CI.
+> **Prefer a ready-to-run starter repo?** Create a project from **[`qmltui/template`](https://github.com/qmltui/template)** ([Use this template](https://github.com/qmltui/template/generate)) with `find_package` + `FetchContent`, `CMakePresets.json`, `QmlTui.Controls`, a C++ controller, `Runner` tests, editor configs, and CI.
 
-For `find_package(QmlTui)` installation, optional modules (`QmlTui.Image`, `Runner`), CMake cache options, and runtime environment variables, see [Build Configuration and Installation](build-configuration.md).
+For `find_package(QmlTui)` installation, optional modules (`QmlTui.Image`, `Runner`), CMake options, and runtime environment variables, see [Build Configuration and Installation](build-configuration.md).
 
 ## Prerequisites
 
-- **CMake 3.21** or newer and **Ninja** (recommended)
-- **C++17** compiler
-- **Qt 6.8 or newer** (tested across Qt 6.8 through 6.12) with `Core` and `Qml` (plus `QmlPrivate` when using `Behavior`, `Test` when building repository unit tests, and `Gui` + `Network` when enabling `QmlTui.Image` with `-DQMLTUI_ENABLE_IMAGE=ON`).
+- **CMake 3.21+**, **Ninja** (recommended), and a **C++17** compiler
+- **Qt 6.8+** (tested through Qt 6.12) with **`Core`** and **`Qml`** — install Qt using the official [Get and Install Qt](https://doc.qt.io/qt-6/get-and-install-qt.html) documentation. Optional features require `QmlPrivate` (`Behavior`), `Test` (repository unit tests), or `Gui` + `Network` (`QmlTui.Image`).
 
-### Installing Qt 6.8+
+Pass `-DCMAKE_PREFIX_PATH=/path/to/Qt/6.x/<kit>` to CMake if Qt is not on `PATH`. On Windows, run applications in **Windows Terminal** (legacy `conhost.exe` is not targeted).
 
-- **Ubuntu 24.04 / Debian 12**: System `apt` packages ship Qt 6.4, which is too old for QmlTui. Install build tools (`sudo apt install build-essential cmake ninja-build git`) and Qt 6.8+ with [`aqtinstall`](https://github.com/miurahr/aqtinstall) (`pipx install aqtinstall && aqt install-qt -O ~/Qt linux desktop 6.8.3 linux_gcc_64`, or run `pip` inside a Python virtual environment) or the official [Qt Online Installer](https://doc.qt.io/qt-6/gettingstarted.html), then pass `-DCMAKE_PREFIX_PATH=~/Qt/6.8.3/gcc_64` to CMake.
-- **Linux distributions shipping Qt 6.8+**: Install your distribution's base and declarative Qt 6 packages:
-  - **Arch Linux / CachyOS**: `qt6-base qt6-declarative`
-  - **Fedora**: `qt6-qtbase-devel qt6-qtdeclarative-devel`
-  - **Debian 13+ / Ubuntu 24.10+**: `qt6-base-dev qt6-declarative-dev` (plus `qt6-declarative-private-dev` if enabling `Behavior`, or pass `-DQMLTUI_ENABLE_PRIVATE_QT=OFF`)
-- **macOS**: Install Xcode Command Line Tools (`xcode-select --install`) and run `brew install qt cmake ninja`, then pass `-DCMAKE_PREFIX_PATH=$(brew --prefix qt)` to CMake.
-- **Windows**: Install Qt 6.8+ (MSVC 2022 64-bit) via the [Qt Online Installer](https://doc.qt.io/qt-6/gettingstarted.html) or `aqtinstall` (`aqt install-qt -O C:/Qt windows desktop 6.8.3 win64_msvc2022_64`). Configure from a Visual Studio Developer Prompt with `-DCMAKE_PREFIX_PATH=C:/Qt/6.8.3/msvc2022_64`, add `C:\Qt\6.8.3\msvc2022_64\bin` to `PATH`, and run in **Windows Terminal** (legacy `conhost.exe` is not targeted).
+## Key Concepts
 
-## New to Qt/QML? QmlTui in 3 Minutes
+QmlTui builds on **[Qt QML](https://doc.qt.io/qt-6/qtqml-index.html)** — refer to Qt's documentation for [QML syntax](https://doc.qt.io/qt-6/qmlreference.html), [property bindings](https://doc.qt.io/qt-6/qtqml-syntax-propertybinding.html), and [C++ integration](https://doc.qt.io/qt-6/qtqml-cppintegration-overview.html). Four essentials for QmlTui apps:
 
-If you are coming from **Ratatui** (Rust), **Bubble Tea** (Go), or **Textual** (Python) rather than Qt, five concepts cover almost everything you will see in this tutorial:
+- **Retained scene graph**: Declare your UI once in `.qml`. [Property bindings](https://doc.qt.io/qt-6/qtqml-syntax-propertybinding.html) (`text: "Count: " + controller.count`) mark only affected items dirty and emit minimal ANSI cell diffs.
+- **[`pragma ComponentBehavior: Bound`](https://doc.qt.io/qt-6/qtqml-documents-structure.html#componentbehavior)**: Recommended in modern Qt 6 QML (optional, not required) for strict lexical scoping, better `qmllint` diagnostics, and QmlTui's fast virtualized view delegate path.
+- **[`qt_add_qml_module(...)`](https://doc.qt.io/qt-6/qt-add-qml-module.html)**: Compiles `.qml` files and C++ [`QML_ELEMENT`](https://doc.qt.io/qt-6/qtqml-cppintegration-definetypes.html) types into your binary and generates a `<target>_qmllint` target.
+- **Headless Qt**: Runs on [`QCoreApplication`](https://doc.qt.io/qt-6/qcoreapplication.html) and [`QQmlApplicationEngine`](https://doc.qt.io/qt-6/qqmlapplicationengine.html) (`Qt6::Core` + `Qt6::Qml`) — never import `QtQuick`, and `Qt6::Gui` is not linked unless you opt into `QmlTui.Image`.
 
-- **Retained scene graph, not immediate-mode redraw**: Instead of rebuilding a widget tree on every tick, you declare UI objects once in a `.qml` file. Property bindings (`text: "Count: " + controller.count`) automatically mark only affected items dirty and re-render minimal ANSI cell diffs when data changes.
-- **`pragma ComponentBehavior: Bound`**: A file-top directive that makes QML lexical scoping strict and enables QmlTui's fast path for list/table delegates. Put it at line 1 of every `.qml` file.
-- **`qt_add_qml_module(...)`**: A CMake macro that compiles your `.qml` files and C++ classes into a single QML module embedded inside your binary (no loose runtime `.qml` files to ship) and generates a `<target>_qmllint` static checker target.
-- **`Q_OBJECT`, `QML_ELEMENT`, `Q_PROPERTY ... NOTIFY`, `Q_INVOKABLE`**: Standard Qt C++ macros processed automatically at build time (`AUTOMOC`). `Q_OBJECT` enables signals/slots, `QML_ELEMENT` exposes the C++ class as a QML element tag (`AppController { ... }`), `Q_PROPERTY(... NOTIFY ...)` lets QML bindings react whenever a C++ value changes, and `Q_INVOKABLE` lets QML signal handlers (`onClicked:`) call C++ methods.
-- **No GUI dependencies**: QmlTui runs on `QCoreApplication` (`Qt6::Core` + `Qt6::Qml`). It never imports `QtQuick`, never links `Qt6::Gui` (unless you opt into `QmlTui.Image`), and runs headlessly over SSH or in CI.
-
-Already familiar with Qt Quick? Read [Migrating from Qt Quick](guides/migrating-from-qt-quick.md) for a concise diff of cell geometry, border padding, `Keys.BeforeItem`, and view contracts.
+Already familiar with Qt Quick? See [Migrating from Qt Quick](guides/migrating-from-qt-quick.md).
 
 ## Step 1: Create a Standalone Application
 
-A standalone QmlTui project uses `QCoreApplication` (rather than `QGuiApplication`), `QQmlApplicationEngine`, and Qt's standard `qt_add_qml_module()`. Create a new directory with the following three files (for a minimal `QmlTui::Core`-only starter template without `QmlTui.Controls`, see [`examples/helloworld/`](../examples/helloworld/)).
+Create a new directory with the following three files (for a minimal `QmlTui::Core`-only example without `QmlTui.Controls`, see [`examples/helloworld/`](../examples/helloworld/)).
 
 ### 1. `CMakeLists.txt`
 
-With `FetchContent`, CMake downloads and builds QmlTui alongside your executable target. Calling `include(CTest)` enables `BUILD_TESTING` by default so `QmlTui::Runner` is built and ready for Step 3 (`-DBUILD_TESTING=OFF` omits it for production builds):
+`FetchContent` downloads and builds QmlTui alongside your executable. `include(CTest)` enables `BUILD_TESTING` so `QmlTui::Runner` is available for Step 3 (`-DBUILD_TESTING=OFF` omits it for production builds):
 
 ```cmake
 cmake_minimum_required(VERSION 3.21)
@@ -86,7 +76,7 @@ target_link_libraries(hello_qmltui PRIVATE
 )
 ```
 
-`QT_QML_GENERATE_QMLLS_INI` writes `.qmlls.ini` for QML editor autocomplete, `CMAKE_EXPORT_COMPILE_COMMANDS` writes `build/compile_commands.json` for C++ (`clangd`), and `DEPENDENCIES TARGET` orders QmlTui's `.qmltypes` generation before `qmllint` in `FetchContent` builds. When consuming an installed QmlTui package with `find_package(QmlTui 0.6 REQUIRED)`, omit `DEPENDENCIES TARGET` (installed QML metadata is resolved automatically via `QT_QML_IMPORT_PATH`; see [Build Configuration and Installation](build-configuration.md)).
+[`QT_QML_GENERATE_QMLLS_INI`](https://doc.qt.io/qt-6/cmake-variable-qt-qml-generate-qmlls-ini.html) enables [`qmlls`](https://doc.qt.io/qt-6/qtqml-tooling-qmlls.html) autocomplete, `CMAKE_EXPORT_COMPILE_COMMANDS` writes `compile_commands.json` for `clangd`, and `DEPENDENCIES TARGET` orders QmlTui's `.qmltypes` generation before [`qmllint`](https://doc.qt.io/qt-6/qtqml-tooling-qmllint.html) in `FetchContent` builds (omit `DEPENDENCIES TARGET` when using `find_package(QmlTui)`; see [Build Configuration and Installation](build-configuration.md)).
 
 ### 2. `main.cpp`
 
@@ -107,7 +97,7 @@ int main(int argc, char* argv[]) {
 
 ### 3. `Main.qml`
 
-`pragma ComponentBehavior: Bound` is standard Qt 6 QML for strict lexical scoping and typed delegates, and `import QmlTui` replaces `import QtQuick` (never import `QtQuick` in a QmlTui file). Provide an explicit keyboard quit handler on the root `Terminal`:
+A root `Terminal` does not auto-bind `Q` or `Escape` to exit, so provide an explicit keyboard quit handler:
 
 ```qml
 pragma ComponentBehavior: Bound
@@ -154,20 +144,18 @@ Terminal {
 
 ### 4. Build and Run
 
-Configure with Ninja, build, and run `hello_qmltui` in an interactive terminal:
-
 ```sh
 # System Qt 6.8+ on PATH:
 cmake -S . -B build -G Ninja
 
-# Or point CMake at a specific Qt 6.8+ kit (Qt Online Installer / macOS / Windows):
-cmake -S . -B build -G Ninja -DCMAKE_PREFIX_PATH=/path/to/Qt/6.8.x/gcc_64
+# Or point CMake at a specific Qt 6.8+ kit:
+cmake -S . -B build -G Ninja -DCMAKE_PREFIX_PATH=/path/to/Qt/6.x/<kit>
 
 cmake --build build --parallel
 ./build/bin/hello_qmltui
 ```
 
-If you configure without `-G Ninja` on a multi-config generator such as Visual Studio, run `.\build\bin\Debug\hello_qmltui.exe`.
+On multi-config generators without `-G Ninja` (such as Visual Studio), run `.\build\bin\Debug\hello_qmltui.exe`.
 
 The terminal switches to the alternate screen and renders (a focused `Button` draws a double-line border):
 
@@ -181,14 +169,14 @@ Welcome to QmlTui
 Status: ready
 ```
 
-Press **Enter** or **Space** to activate the focused button and update the bound status text. Press **Q** or **Escape** to exit and restore the normal terminal screen.
+Press **Enter** or **Space** to activate the button, and **Q** or **Escape** to quit.
 
 > [!TIP]
-> **Windows DLL Lookup & `.gitignore`**: Because `CMAKE_RUNTIME_OUTPUT_DIRECTORY` places `QmlTuiCore.dll`, `QmlTuiControls.dll`, and `hello_qmltui.exe` together in `build/bin/`, only your Qt kit's `bin` directory needs to be on `PATH` (or bundled with `windeployqt`). In version control, ignore `build/`, `.qmlls.ini`, `.qmltui/`, and `*.log` (generated `jsconfig.json` in Step 3 is safe to commit so collaborators get `Runner` autocomplete automatically).
+> **Windows DLLs & `.gitignore`**: `CMAKE_RUNTIME_OUTPUT_DIRECTORY` places `QmlTui*.dll` alongside `hello_qmltui.exe`, so only your Qt kit's `bin` directory needs to be on `PATH`. Ignore `build/`, `.qmlls.ini`, `.qmltui/`, and `*.log` in git (generated `jsconfig.json` in Step 3 is safe to commit).
 
 ## Step 2: Bind a C++ `QObject` and Add Reusable QML Components
 
-Expose C++ state and slots to QML using `QML_ELEMENT` and `SOURCES` in `qt_add_qml_module()`. Do not mark `QML_ELEMENT` classes `final` (Qt's QML type registration subclasses them internally).
+Expose C++ state and methods to QML using [`QML_ELEMENT`](https://doc.qt.io/qt-6/qtqml-cppintegration-definetypes.html), [`Q_PROPERTY` / `Q_INVOKABLE`](https://doc.qt.io/qt-6/qtqml-cppintegration-exposecppattributes.html), and `SOURCES` in [`qt_add_qml_module()`](https://doc.qt.io/qt-6/qt-add-qml-module.html). Do not mark `QML_ELEMENT` classes `final` (Qt's QML type registration subclasses them internally).
 
 ### 1. `AppController.h`
 
@@ -309,9 +297,7 @@ Rebuild with `cmake --build build --parallel` and run `./build/bin/hello_qmltui`
 
 ### Adding Reusable QML Components
 
-To split UI elements into reusable components, create an uppercase `.qml` file (such as `StatusBar.qml`) in the project directory and list it in `QML_FILES Main.qml StatusBar.qml`. Files in the module root become directly usable QML types (`StatusBar { ... }`); if you organize components into subdirectories, set `QT_QML_SOURCE_TYPENAME` on those files (see [Multi-File QML Modules and Singletons](build-configuration.md#multi-file-qml-modules-and-singletons)).
-
-For binding C++ `QAbstractItemModel` and `QSortFilterProxyModel` classes to virtualized `ListView`, `TableView`, and `TreeView` items, see [Models in QmlTui Views](guides/models.md), [`examples/recipes/table_view/`](../examples/recipes/table_view/), and [`examples/recipes/lazy_model/`](../examples/recipes/lazy_model/).
+Create an uppercase `.qml` file (such as `StatusBar.qml`) next to `CMakeLists.txt` and add it to `QML_FILES` to define a [reusable QML type](https://doc.qt.io/qt-6/qtqml-documents-definetypes.html) (`StatusBar { ... }`). For subdirectory components or [`pragma Singleton`](https://doc.qt.io/qt-6/qml-singleton.html) themes, see [Multi-File QML Modules and Singletons](build-configuration.md#multi-file-qml-modules-and-singletons). For C++ [`QAbstractItemModel`](https://doc.qt.io/qt-6/qabstractitemmodel.html) / [`QSortFilterProxyModel`](https://doc.qt.io/qt-6/qsortfilterproxymodel.html) views, see [Models in QmlTui Views](guides/models.md).
 
 ## Step 3: Add a Headless `Runner` Test
 
@@ -364,13 +350,11 @@ ctest --test-dir build --output-on-failure
 ./build/bin/qmltui-runner --clock virtual --sweep --idle-ms 300 --ruler -- ./build/bin/hello_qmltui
 ```
 
-`Runner` launches `hello_qmltui` against an in-memory terminal backend, asserts each rendered frame, and exits cleanly. Normal `./build/bin/hello_qmltui` startup remains unaffected when launched directly. See [Testing and Recording with Runner](guides/testing.md) for snapshots and Asciinema `.cast` recording, and [Agentic Development Loop](guides/agentic-development.md) for closed-loop visual auditing.
+`Runner` runs `hello_qmltui` on an in-memory terminal backend without affecting normal interactive startup. See [Testing and Recording with Runner](guides/testing.md) and [Agentic Development Loop](guides/agentic-development.md) for snapshots, `.cast` recording, and visual audits.
 
 ## Explore the Component Gallery (Optional)
 
-Browse 42 default interactive demos (44 when built with `-DQMLTUI_ENABLE_IMAGE=ON`) covering all 74 built-in types locally in your terminal, or preview them in your browser via the [Component Gallery](https://qmltui.github.io/playground.html?mode=gallery) and [Live Playground](https://qmltui.github.io/playground.html).
-
-To build and run `qmltui_gallery` locally (disabling tests and benchmarks so `Qt6::Test` is not required):
+Preview all 74 built-in types online in the [Component Gallery](https://qmltui.github.io/playground.html?mode=gallery) and [Live Playground](https://qmltui.github.io/playground.html), or build `qmltui_gallery` locally (42 default demos; 44 with `-DQMLTUI_ENABLE_IMAGE=ON`):
 
 ```sh
 git clone https://github.com/qmltui/qmltui.git
@@ -383,15 +367,15 @@ cmake --build build --target qmltui_gallery
 ./build/examples/gallery/qmltui_gallery
 ```
 
-## Troubleshooting First-Hour Issues
+## Troubleshooting
 
 | Symptom | Cause and Fix |
 | :--- | :--- |
-| `Could not find a package configuration file provided by "Qt6" (requested version 6.8)` | CMake cannot find your Qt 6.8+ kit on `PATH`. Pass `-DCMAKE_PREFIX_PATH=/path/to/Qt/6.8.x/<kit>` when configuring. |
-| Type conflicts or `QQuickItem` errors when loading QML | `QtQuick` was imported. Remove `import QtQuick` and use `import QtQml`, `import QmlTui`, and `import QmlTui.Controls`. |
-| Items clip off-screen (`width: 400`, `height: 300`) | QmlTui coordinates are integer character cells (`80x24` is a typical viewport), not pixels. |
-| `Keys.onPressed` never fires on a custom `Item` or `Rectangle` | Plain `Item` and `Rectangle` default to `Qt.NoFocus`. Set `focusPolicy: Qt.StrongFocus` and `focus: true` (`Button` and `TextInput` enable strong focus by default). |
-| `console.log()` output appears only after quitting | While `Terminal.AltScreen` owns a TTY `stderr`, QmlTui buffers logs until exit so they never corrupt rendered frames. Set `QMLTUI_LOG_FILE=debug.log` (cross-platform; PowerShell: `$env:QMLTUI_LOG_FILE="debug.log"`) or redirect `./build/bin/hello_qmltui 2> debug.log` and inspect `debug.log` in another terminal. |
+| `Could not find a package configuration file provided by "Qt6" (requested version 6.8)` | Pass `-DCMAKE_PREFIX_PATH=/path/to/Qt/6.x/<kit>` when configuring CMake. |
+| Type conflicts or `QQuickItem` errors when loading QML | Remove `import QtQuick`; use `import QmlTui` (which re-exports `QtQml`) and `import QmlTui.Controls`. |
+| Items clip off-screen (`width: 400`, `height: 300`) | Coordinates are integer character cells (`80x24`), not pixels. |
+| `Keys.onPressed` never fires on a custom `Item` or `Rectangle` | Plain `Item` and `Rectangle` default to `Qt.NoFocus`; set `focusPolicy: Qt.StrongFocus` and `focus: true`. |
+| `console.log()` output appears only after quitting | `Terminal.AltScreen` buffers TTY `stderr` until exit to avoid corrupting frames. Set `QMLTUI_LOG_FILE=debug.log` (PowerShell: `$env:QMLTUI_LOG_FILE="debug.log"`) or redirect `2> debug.log`. |
 
 ## Next Steps
 
@@ -399,3 +383,4 @@ cmake --build build --target qmltui_gallery
 - **[Editor and IDE Setup](guides/editor-setup.md)**: `qmlls`, `qmllint`, `qmlformat`, and `Runner` scenario autocomplete.
 - **[Build Configuration and Installation](build-configuration.md)**: `find_package(QmlTui)`, multi-file modules, optional modules, and CMake/env options.
 - **[Guides](guides/index.md)** & **[Examples and Recipes](examples.md)**: Task guides, copyable recipes, and showcase apps in [qmltui/apps](https://github.com/qmltui/apps).
+- **[Qt QML Documentation](https://doc.qt.io/qt-6/qtqml-index.html)**: Official reference for QML syntax, bindings, signals, modules, and C++ integration.

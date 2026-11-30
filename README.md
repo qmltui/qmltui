@@ -40,7 +40,7 @@
 
 ## Why QmlTui?
 
-- **Headless Qt (`Qt6::Core` + `Qt6::Qml` only)**: Runs Qt's QML engine (`QQmlApplicationEngine`, property bindings, signals/slots, `QML_ELEMENT`) directly on `QCoreApplication` with zero `QtGui` or window-system dependencies—ideal for SSH sessions, containers, embedded Linux, and terminals on Linux, macOS, and Windows.
+- **Headless Qt (`Qt6::Core` + `Qt6::Qml` only)**: Runs [Qt QML](https://doc.qt.io/qt-6/qtqml-index.html) (`QQmlApplicationEngine`, property bindings, signals/slots, `QML_ELEMENT`) directly on `QCoreApplication` with zero `QtGui` or window-system dependencies—ideal for SSH sessions, containers, embedded Linux, and terminals on Linux, macOS, and Windows.
 - **Retained-Mode Cell Scene Graph**: Declare layouts, box-drawing borders, focus chains, `State`s, `Transition`s, and `Behavior` animations in QML. Property changes mark only affected subtrees dirty, paint into a double-buffered 24-byte [`Cell`](docs/cpp-classes/cell.md) grid, and emit minimal synchronized ANSI/SGR diffs.
 - **Full-Screen (`AltScreen`) & Scrollback (`Inline`) Modes**: Build full-viewport applications (`Terminal.AltScreen`) or interactive CLI and coding-agent sessions (`Terminal.Inline` + [`Scrollback`](docs/qml-types/scrollback.md)) that commit output directly to native terminal scrollback.
 - **Shared C++ & Python Models**: Drive virtualized `ListView`, `TableView`, `TreeView`, and `GridView` components from `QAbstractItemModel` and `QSortFilterProxyModel` in C++, or host QmlTui from Python via [`PySide6`](examples/recipes/pyside6/) without custom C++ bindings.
@@ -136,7 +136,7 @@ Terminal {
 
 ## Quickstart
 
-To build the repository examples locally, install **CMake 3.21+**, **Ninja**, a **C++17** compiler, and **Qt 6.8+** with **`Core` and `Qml`** (tested across Qt 6.8 through 6.12; building tests additionally requires `Qt6::Test`):
+Requires **CMake 3.21+**, **Ninja**, a **C++17** compiler, and **[Qt 6.8+](https://doc.qt.io/qt-6/get-and-install-qt.html)** with **`Core`** and **`Qml`** (tested through Qt 6.12; repository tests also require `Qt6::Test`):
 
 ```sh
 git clone https://github.com/qmltui/qmltui.git
@@ -149,15 +149,15 @@ cmake --build build --target qmltui_gallery
 ./build/examples/gallery/qmltui_gallery
 ```
 
-Pass `-DCMAKE_PREFIX_PATH=/path/to/Qt/6.x/<kit>` if Qt 6.8+ is not on `PATH` (for example on Ubuntu 24.04 where system `apt` ships Qt 6.4, macOS Homebrew `$(brew --prefix qt)`, or Windows Qt Online Installer — see [Prerequisites](docs/getting-started.md#prerequisites)).
+Pass `-DCMAKE_PREFIX_PATH=/path/to/Qt/6.x/<kit>` if Qt 6.8+ is not on `PATH` (see [Prerequisites](docs/getting-started.md#prerequisites)).
 
 ![QmlTui Interactive Component Gallery](docs/assets/casts/gallery-tour.gif)
 
 ### Start Your Own Project
 
-- **GitHub Template Repository (Recommended)**: Create a new repository from **[`qmltui/template`](https://github.com/qmltui/template)** ([**Use this template →**](https://github.com/qmltui/template/generate)) for a ready-to-build C++17/QML app with `find_package` + `FetchContent` support, `QmlTui.Controls`, a C++ `QML_ELEMENT` controller, `CMakePresets.json`, `Runner` CTest smoke tests, editor configs (`qmlls` / `clangd` / VS Code), `AGENTS.md`, and cross-platform CI.
-- **Standalone C++ / CMake Walkthrough**: Follow the step-by-step [Getting Started tutorial](docs/getting-started.md) (includes a 3-minute Qt/QML primer for newcomers) or copy the minimal `QmlTui::Core`-only example in [`examples/helloworld/`](examples/helloworld/). Coming from Qt Quick? See [Migrating from Qt Quick](docs/guides/migrating-from-qt-quick.md).
-- **Python (`PySide6`)**: Build the public-Qt C++ QML plugins once and host `QmlTui` and `QmlTui.Controls` directly from Python on `QCoreApplication` without custom C++ bindings—see the [Python (PySide6) guide](docs/guides/python-pyside6.md) and [`examples/recipes/pyside6/`](examples/recipes/pyside6/).
+- **GitHub Template (Recommended)**: Create a repo from **[`qmltui/template`](https://github.com/qmltui/template)** ([**Use this template →**](https://github.com/qmltui/template/generate)) with `find_package` + `FetchContent`, `QmlTui.Controls`, a C++ `QML_ELEMENT` controller, `Runner` tests, editor configs, and CI.
+- **Standalone C++ / CMake**: Follow the [Getting Started tutorial](docs/getting-started.md) or copy [`examples/helloworld/`](examples/helloworld/). Coming from Qt Quick? See [Migrating from Qt Quick](docs/guides/migrating-from-qt-quick.md).
+- **Python (`PySide6`)**: Build the public-Qt QML plugins once and host `QmlTui` directly from Python on `QCoreApplication` — see the [Python (PySide6) guide](docs/guides/python-pyside6.md) and [`examples/recipes/pyside6/`](examples/recipes/pyside6/).
 
 ## QML Modules and CMake Targets
 
@@ -178,10 +178,10 @@ See [Official Add-on Modules](docs/addons.md) for CMake `FetchContent` / `find_p
 
 | QML Import | Repository & Target | License | Summary |
 | :--- | :--- | :--- | :--- |
-| `import QmlTui.TVision` | [`qmltui/tvision`](https://github.com/qmltui/tvision) (`QmlTui::TVision`) | `BSD-3-Clause` | Borland Turbo Vision-inspired Multi-Document Interface (MDI) windowing (`TvDesktop`, `TvWindow`, `TvMenuBar`, `TvDialog`, `TvButton`, `TvStatusLine`), per-file `TvPalette` themes, and `TvDropShadow` (showcased in [`turbo_hex`](https://github.com/qmltui/apps/tree/main/apps/turbo_hex)) |
-| `import QmlTui.Markdown` | [`qmltui/markdown`](https://github.com/qmltui/markdown) (`QmlTui::Markdown`) | `BSD-3-Clause` | CommonMark and GFM rendering via KDE `md4qt` (`MdDoc`, scrollable `MdView`, content-sized `MdBlock` for `Terminal.Inline`/`Scrollback`, `MdDocStyle` presets, terminal-safe `MdPalette`, OSC 8 hyperlinks, and 13-language `SyntaxHighlighter`; showcased in [`markdown_viewer`](https://github.com/qmltui/apps/tree/main/apps/markdown_viewer), [`agent_stream`](https://github.com/qmltui/apps/tree/main/apps/agent_stream), and [`file_manager`](https://github.com/qmltui/apps/tree/main/apps/file_manager)) |
-| `import QmlTui.Charts` | [`qmltui/charts`](https://github.com/qmltui/charts) (`QmlTui::Charts`) | `BSD-3-Clause` | Zero-dependency terminal charting (`ChartView` with Braille/HalfBlock `LineSeries`/`AreaSeries`/`ScatterSeries` and 1/8-cell `BarSeries`/`BarSet`, `BarChart`, dual Y-axes, `ReferenceLine`, `ChartLegend`, opt-in crosshair readout, `TimeSeriesModel` ring buffer, `Heatmap`, and horizontal/vertical thresholded `Gauge` meters; showcased in [`plotting_dashboard`](https://github.com/qmltui/apps/tree/main/apps/plotting_dashboard) and [`industrial_plc_hmi`](https://github.com/qmltui/apps/tree/main/apps/industrial_plc_hmi)) |
-| `import QmlTui.PtyView` | [`qmltui/ptyview`](https://github.com/qmltui/ptyview) (`QmlTui::PtyView`) | `BSD-3-Clause` | Embedded Unix pseudo-terminal viewport (`PtyView`) backed by POSIX `openpty` and `libvterm` on Linux and macOS, with scrollback, scrollbar, SGR mouse/key forwarding, and opt-in OSC title/clipboard/notification hooks (showcased in [`file_manager`](https://github.com/qmltui/apps/tree/main/apps/file_manager)) |
+| `import QmlTui.TVision` | [`qmltui/tvision`](https://github.com/qmltui/tvision) (`QmlTui::TVision`) | `BSD-3-Clause` | Borland Turbo Vision-inspired MDI windowing (`TvDesktop`, `TvWindow`, `TvMenuBar`, `TvDialog`, `TvPalette`) |
+| `import QmlTui.Markdown` | [`qmltui/markdown`](https://github.com/qmltui/markdown) (`QmlTui::Markdown`) | `BSD-3-Clause` | CommonMark/GFM via `md4qt` (`MdDoc`, `MdView`, inline `MdBlock`, OSC 8 links, 13-language `SyntaxHighlighter`) |
+| `import QmlTui.Charts` | [`qmltui/charts`](https://github.com/qmltui/charts) (`QmlTui::Charts`) | `BSD-3-Clause` | Zero-dependency charting (`ChartView`, line/area/scatter/bar series, `TimeSeriesModel`, `Heatmap`, `Gauge`) |
+| `import QmlTui.PtyView` | [`qmltui/ptyview`](https://github.com/qmltui/ptyview) (`QmlTui::PtyView`) | `BSD-3-Clause` | Embedded Unix PTY viewport (`PtyView`) backed by POSIX `openpty` and `libvterm` on Linux and macOS |
 
 ## Headless Testing
 

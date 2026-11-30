@@ -40,7 +40,7 @@ QmlTui's library code (`src/`, `tests/`, `tools/`) is licensed under **`LGPL-3.0
 
 ## Packaging Desktop Apps with CMake
 
-The recommended cross-platform setup uses CMake's `install()` rules combined with Qt 6's `qt_generate_deploy_qml_app_script()`. This exact setup is preconfigured in **[`qmltui/template`](https://github.com/qmltui/template)**.
+The recommended cross-platform setup uses CMake `install()` rules with Qt 6's [`qt_generate_deploy_qml_app_script()`](https://doc.qt.io/qt-6/qt-generate-deploy-qml-app-script.html) (see [Deploying Qt Applications](https://doc.qt.io/qt-6/deployment.html) and [Using `qt.conf`](https://doc.qt.io/qt-6/qt-conf.html)). This setup is preconfigured in **[`qmltui/template`](https://github.com/qmltui/template)**.
 
 When consuming QmlTui via `FetchContent`, QmlTui automatically sets `QMLTUI_INSTALL=OFF` (because `PROJECT_IS_TOP_LEVEL` is false), preventing QmlTui's C++ headers and `lib/cmake/QmlTui` files from leaking into your app's deployment directory. Both `FetchContent` and `find_package(QmlTui)` expose `QmlTui_LICENSE_FILES` so your install step bundles QmlTui's notices automatically.
 
@@ -165,7 +165,7 @@ Why those flags matter:
 
 ### Linux
 
-Running `cmake --install build-release --prefix "$PWD/dist"` against a standalone Qt 6.8+ kit (Qt Online Installer or `aqtinstall`) produces a relocatable bundle:
+Running `cmake --install build-release --prefix "$PWD/dist"` against a standalone Qt 6.8+ kit produces a relocatable bundle:
 
 ```text
 dist/
@@ -203,7 +203,7 @@ dist/
 
 ### Windows
 
-On Windows with shared Qt 6.8+, `qt_generate_deploy_qml_app_script()` invokes `windeployqt` automatically during `cmake --install`:
+On Windows with shared Qt 6.8+, [`qt_generate_deploy_qml_app_script()`](https://doc.qt.io/qt-6/qt-generate-deploy-qml-app-script.html) invokes [`windeployqt`](https://doc.qt.io/qt-6/windows-deployment.html) automatically during `cmake --install`:
 
 - Copies `Qt6Core.dll`, `Qt6Qml.dll`, `Qt6Network.dll`, `QmlTuiCore.dll`, and `QmlTuiControls.dll` next to `dist/bin/my_app.exe`.
 - Copies `qml/QmlTui/` (and any used `QtQml` plugins) into `dist/qml/` and generates `dist/bin/qt.conf`.
@@ -216,7 +216,7 @@ Qt's `qt_generate_deploy_qml_app_script()` only invokes `macdeployqt` for GUI `.
 To turn `dist/` into a self-contained macOS tarball (mirroring how QmlTui packages `qmltui-runner`):
 
 ```sh
-QT_ROOT="/path/to/Qt/6.8.x/macos"   # or "$(brew --prefix qt)"
+QT_ROOT="/path/to/Qt/6.x/macos"
 BUILD_DIR="build-release"
 DIST="dist"
 
@@ -289,7 +289,7 @@ done
 
 ### Clean-Environment Verification
 
-Always smoke-test your staged `dist/` folder with Qt and build directories removed from the environment so hidden build-tree references are caught before release:
+Smoke-test your staged `dist/` folder with Qt and build directories removed from the environment so hidden build-tree references are caught before release:
 
 ```sh
 # Linux: confirm no missing libraries or host Qt paths remain

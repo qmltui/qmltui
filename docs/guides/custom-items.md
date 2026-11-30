@@ -1,6 +1,6 @@
 # Creating Custom Items
 
-Extend QmlTui in C++ by subclassing `qmltui::Item` (or `qmltui::Rectangle`) and registering the class with `QML_ELEMENT`.
+Extend QmlTui in C++ by subclassing `qmltui::Item` (or `qmltui::Rectangle`) and registering the class with [`QML_ELEMENT`](https://doc.qt.io/qt-6/qtqml-cppintegration-definetypes.html) (see Qt's [C++ and QML Integration](https://doc.qt.io/qt-6/qtqml-cppintegration-overview.html) and [Exposing C++ Attributes](https://doc.qt.io/qt-6/qtqml-cppintegration-exposecppattributes.html) docs).
 
 > [!TIP]
 > **Sub-cell drawing without C++**: If you only need custom 2×4 Braille or 1×2 half-block pixel graphics from QML, use [`Canvas`](../qml-types/canvas.md) with `autoClear: false` (for imperative `setPixel()` calls) or declarative `CanvasShape` children instead of writing a C++ subclass.
@@ -114,7 +114,7 @@ void CustomBlock::keyPressEvent(qmltui::KeyEvent* event) {
 
 ## 3. CMake Registration and QML Usage
 
-List the header and source under `SOURCES` in `qt_add_qml_module()` and link `QmlTui::Core` (guard `DEPENDENCIES TARGET` on `NOT IMPORTED` so the same `CMakeLists.txt` works with both `FetchContent` and `find_package(QmlTui)`; see [In-Tree vs. Installed Builds](../build-configuration.md#in-tree-vs-installed-builds)):
+List the header and source under `SOURCES` in [`qt_add_qml_module()`](https://doc.qt.io/qt-6/qt-add-qml-module.html) and link `QmlTui::Core` (guard `DEPENDENCIES TARGET` on `NOT IMPORTED` so the same `CMakeLists.txt` works with both `FetchContent` and `find_package(QmlTui)`; see [In-Tree vs. Installed Builds](../build-configuration.md#in-tree-vs-installed-builds)):
 
 ```cmake
 set(app_qml_dependencies)

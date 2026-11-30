@@ -1,6 +1,6 @@
 # Architecture
 
-QmlTui is a retained-mode layout and rendering engine for terminal applications built on `Qt6::Core` and `Qt6::Qml`. It evaluates a QML item tree into a character-cell grid, diffs consecutive frames, and writes minimal ANSI escape sequences to the terminal while decoding raw terminal input into Qt events.
+QmlTui is a retained-mode layout and rendering engine for terminal applications built on `Qt6::Core` and [Qt QML](https://doc.qt.io/qt-6/qtqml-index.html) (`Qt6::Qml`). It evaluates a QML item tree into a character-cell grid, diffs consecutive frames, and writes minimal ANSI escape sequences to the terminal while decoding raw terminal input into Qt events.
 
 ## Core Loop
 

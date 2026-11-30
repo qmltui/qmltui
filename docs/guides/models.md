@@ -1,14 +1,16 @@
 # Models in QmlTui Views
 
-QmlTui views accept the same model kinds as Qt Quick: an integer count, a
-JavaScript array or list of maps, `ListModel`, and any C++ `QAbstractItemModel`
-(including `QStandardItemModel`, `QStringListModel`, `QSortFilterProxyModel`,
+QmlTui views accept the same model kinds as [Qt QML](https://doc.qt.io/qt-6/qtqml-index.html) and [Qt Model/View](https://doc.qt.io/qt-6/model-view-programming.html): an integer count, a
+JavaScript array or list of maps, [`ListModel`](https://doc.qt.io/qt-6/qml-qtqml-models-listmodel.html), and any C++ [`QAbstractItemModel`](https://doc.qt.io/qt-6/qabstractitemmodel.html)
+(including `QStandardItemModel`, `QStringListModel`, [`QSortFilterProxyModel`](https://doc.qt.io/qt-6/qsortfilterproxymodel.html),
 and custom list, table, or tree models).
 
 ## Quickstart: `ListView` and `TableView` in QML
 
-Start files with `pragma ComponentBehavior: Bound` and declare each model role
-as a `required property` on the delegate:
+For strict typing and the fastest delegate path, prefer
+[`pragma ComponentBehavior: Bound`](https://doc.qt.io/qt-6/qtqml-documents-structure.html#componentbehavior)
+and declare each model role as a `required property` on the delegate (unbound
+context-property delegates are also supported):
 
 ```qml
 pragma ComponentBehavior: Bound

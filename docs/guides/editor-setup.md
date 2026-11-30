@@ -1,12 +1,12 @@
 # Editor and IDE Setup
 
-QmlTui uses standard Qt 6 QML tooling (`qmlls`, `qmllint`, `qmlformat`) and TypeScript declaration files (`qmltui-runner.d.ts`) so autocomplete, hover documentation, diagnostics, and formatting work out of the box across VS Code, Neovim, Zed, Helix, CLion, and Qt Creator.
+QmlTui uses standard [Qt QML tooling](https://doc.qt.io/qt-6/qtqml-tooling.html) ([`qmlls`](https://doc.qt.io/qt-6/qtqml-tooling-qmlls.html), [`qmllint`](https://doc.qt.io/qt-6/qtqml-tooling-qmllint.html), [`qmlformat`](https://doc.qt.io/qt-6/qtqml-tooling-qmlformat.html)) and TypeScript declaration files (`qmltui-runner.d.ts`) so autocomplete, hover documentation, diagnostics, and formatting work out of the box across VS Code, Neovim, Zed, Helix, CLion, and Qt Creator.
 
 ## QML Autocomplete, Linting, and Formatting
 
 ### 1. Enable `.qmlls.ini` and `compile_commands.json` Generation in CMake
 
-Add `set(CMAKE_EXPORT_COMPILE_COMMANDS ON)` and `set(QT_QML_GENERATE_QMLLS_INI ON)` before `qt_add_executable()` in `CMakeLists.txt`:
+Add `set(CMAKE_EXPORT_COMPILE_COMMANDS ON)` and enable [`QT_QML_GENERATE_QMLLS_INI`](https://doc.qt.io/qt-6/cmake-variable-qt-qml-generate-qmlls-ini.html) before `qt_add_executable()` in `CMakeLists.txt`:
 
 ```cmake
 set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
@@ -31,7 +31,7 @@ Configuring and building your project writes `build/compile_commands.json` (for 
 ### 2. Configure Your Editor or IDE
 
 - **VS Code**: Install the official **Qt QML** extension (`theqtcompany.qt-qml`) — and **CMake Tools** (`ms-vscode.cmake-tools`) if you configure CMake inside VS Code — and point it at your Qt 6.8+ installation (or `<Qt>/bin/qmlls`). Once `cmake --build build` has generated `.qmlls.ini` and QmlTui's `.qmltypes` metadata, completion and diagnostics resolve `QmlTui` and `QmlTui.Controls` types automatically. See [`examples/.vscode/settings.json`](../../examples/.vscode/settings.json) for a reference workspace configuration (standalone consumer projects only need `"${workspaceFolder}/build/qml"` instead of `"${workspaceFolder}/../build/qml"`).
-- **Neovim / Zed / Helix**: Configure your LSP client to launch `qmlls -E` (`-E` reads `.qmlls.ini` and build-directory import paths). On Linux distributions where Qt 6 tools are not on `PATH`, look in `/usr/lib/qt6/bin/qmlls` or `/usr/lib64/qt6/bin/qmlls` (sometimes named `qmlls6`); on macOS Homebrew use `$(brew --prefix qt)/bin/qmlls`. Example Neovim 0.11+ configuration:
+- **Neovim / Zed / Helix**: Configure your LSP client to launch `qmlls -E` (`-E` reads `.qmlls.ini` and build-directory import paths). If `qmlls` is not on `PATH`, point to `<qt-kit>/bin/qmlls` (or `/usr/lib/qt6/bin/qmlls` / `/usr/lib64/qt6/bin/qmlls`, sometimes `qmlls6`, on Linux). Example Neovim 0.11+ configuration:
 
   ```lua
   vim.lsp.config("qmlls", {
@@ -48,17 +48,17 @@ Configuring and building your project writes `build/compile_commands.json` (for 
 
 ### 3. Command-Line Linting and Formatting (`qmllint` & `qmlformat`)
 
-Every `qt_add_qml_module(<target> ...)` automatically creates a `<target>_qmllint` CMake build target:
+Every [`qt_add_qml_module(<target> ...)`](https://doc.qt.io/qt-6/qt-add-qml-module.html) creates a `<target>_qmllint` build target (see Qt's [`qmllint`](https://doc.qt.io/qt-6/qtqml-tooling-qmllint.html) and [`qmlformat`](https://doc.qt.io/qt-6/qtqml-tooling-qmlformat.html) docs):
 
 ```sh
 # Lint all QML files registered in the module:
 cmake --build build --target my_app_qmllint
 
 # Or lint an individual QML file directly against build/qml:
-/path/to/Qt/6.8.x/gcc_64/bin/qmllint -I build/qml Main.qml
+<qt-kit>/bin/qmllint -I build/qml Main.qml
 
 # Format QML files in place (copy .qmlformat.ini from qmltui or qmltui/template for 4 spaces & semicolons):
-/path/to/Qt/6.8.x/gcc_64/bin/qmlformat -i Main.qml
+<qt-kit>/bin/qmlformat -i Main.qml
 ```
 
 ## `Runner` Scenario Autocomplete (`qmltui-runner.d.ts`)

@@ -1,6 +1,6 @@
 # Browser Demos (Qt for WebAssembly)
 
-QmlTui targets native terminals on Linux, macOS, and Windows. It also includes an optional Qt for WebAssembly backend (`WasmTerminalBackend`) developed primarily to host interactive browser demos and playgrounds inside [xterm.js](https://xtermjs.org/) without requiring visitors to compile a native binary. Your application's `main.cpp` and `.qml` files stay unchanged: when compiled under Emscripten, `createTerminalBackend()` selects `WasmTerminalBackend` instead of a POSIX TTY or Windows console backend.
+QmlTui targets native terminals on Linux, macOS, and Windows. It also includes an optional [Qt for WebAssembly](https://doc.qt.io/qt-6/wasm.html) backend (`WasmTerminalBackend`) developed primarily to host interactive browser demos and playgrounds inside [xterm.js](https://xtermjs.org/) without requiring visitors to compile a native binary. Your application's `main.cpp` and `.qml` files stay unchanged: when compiled under Emscripten, `createTerminalBackend()` selects `WasmTerminalBackend` instead of a POSIX TTY or Windows console backend.
 
 > [!NOTE]
 > **Intended scope & licensing**: WebAssembly is a secondary target meant for interactive demos and documentation playgrounds rather than production web applications—browser sandboxes restrict local files, PTYs, and native OS APIs, and `.wasm` bundles carry the full Qt runtime. In addition, open-source Qt for WebAssembly is distributed by The Qt Company under the **GPLv3** only (or a commercial Qt license) and links Qt statically, so linking QmlTui (`LGPL-3.0-only`) against open-source Qt for WebAssembly produces a combined binary governed by the GPLv3 (see [LICENSE.md](../../LICENSE.md)). Native desktop and embedded builds link Qt dynamically under `LGPL-3.0-only` and are unaffected.
@@ -9,11 +9,11 @@ QmlTui targets native terminals on Linux, macOS, and Windows. It also includes a
 
 | Requirement | Supported Version | Notes |
 | :--- | :--- | :--- |
-| Qt for WebAssembly kit | 6.8+ `wasm_singlethread` (6.11.1 or 6.12.0 recommended) | Installed alongside a matching desktop host kit (`gcc_64`), which provides `qmlimportscanner` and `qmlcachegen` (or pass `-DQT_HOST_PATH=/usr` if host Qt is installed system-wide) |
-| Emscripten (`emsdk`) | **4.0.7** (Qt 6.11) / **5.0.5** (Qt 6.12) | Each Qt minor release pins one Emscripten version (Qt 6.8 pairs with `3.1.56`, Qt 6.9 with `3.1.70`, Qt 6.11 with `4.0.7`, Qt 6.12 with `5.0.5`) |
+| [Qt for WebAssembly](https://doc.qt.io/qt-6/wasm.html) kit | 6.8+ `wasm_singlethread` | Installed via [Get and Install Qt](https://doc.qt.io/qt-6/get-and-install-qt.html) alongside a matching desktop host kit (`-DQT_HOST_PATH` if host Qt is system-wide) |
+| Emscripten (`emsdk`) | Version required by your Qt 6 minor release | See Qt's [Qt for WebAssembly](https://doc.qt.io/qt-6/wasm.html) docs for the exact Emscripten version paired with your Qt release |
 | Python 3 | any | Optional local HTTP server (`python3 -m http.server`) |
 
-Install and activate the Emscripten version required by your Qt kit:
+Install and activate the Emscripten version paired with your Qt release (see [Qt for WebAssembly](https://doc.qt.io/qt-6/wasm.html)):
 
 ```bash
 git clone https://github.com/emscripten-core/emsdk ~/emsdk

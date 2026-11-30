@@ -198,8 +198,9 @@ See [Testing with Runner](docs/guides/testing.md) and [Agentic Development Loop]
 
 ## Performance and Memory
 
-- **24-byte value-type `Cell`**: [`Cell`](docs/cpp-classes/cell.md) stores UTF-8 grapheme clusters up to 11 bytes inline without per-cell heap allocation. Consecutive `TextGridBuffer` frames are diffed cell by cell and emitted inside DEC mode 2026 synchronized output blocks.
-- **Sub-millisecond view updates**: On an 80×24 viewport backed by a 100,000-row C++ `QAbstractListModel` (Release `-O3`, `pragma ComponentBehavior: Bound`), idle layout/paint completes in **< 30 µs** (**0 diff bytes**), single-row `dataChanged` repaints take **6.2–22.2 µs**, and 1-row virtualized scroll steps take **8.7–34.3 µs** across `ListView`, `TreeView`, `TableView`, and `GridView`. See [View Benchmark Comparison](docs/contributing/benchmarks/2026-10-27-view-comparison.md) and [0.4 Acceptance Benchmarks](docs/contributing/benchmarks/0.4-acceptance/README.md).
+- **Headless startup & footprint**: Linking only `Qt6::Core` and `Qt6::Qml`, a minimal QmlTui app starts in **11.6 ms** wall time (**4.4 ms** in-process, **29.4 MiB** VmRSS) vs. **31.8 ms** / **50.9 MiB** for an equivalent offscreen Qt Quick app (**2.7× faster launch**, **42% less RAM**).
+- **24-byte value-type `Cell` & sub-millisecond frames**: [`Cell`](docs/cpp-classes/cell.md) stores UTF-8 grapheme clusters up to 11 bytes inline without per-cell heap allocation. Consecutive `TextGridBuffer` frames emit **0 bytes** while idle and complete full update + paint + ANSI diff passes in **16.9–166.6 µs** at `80×24` (**36.8–308.2 µs** at `240×70`).
+- **100k–1M-row virtualized views**: On an 80×24 viewport backed by a 100,000-row C++ `QAbstractListModel` (Release `-O3`, `pragma ComponentBehavior: Bound`), 1-row virtualized scroll steps take **13.7–30.2 µs** (`23.3–40.9 µs` with ANSI diffing) at **1.0 model read per newly visible row**—**3.7×–15.9× faster** than Qt Quick Software and **9.8×–20.2× faster** than Qt Widgets—while a 4-column, 1,000,000-row `TableView` scrolls in **66–89 µs** with **0 delegate churn**. See **[Performance and Benchmarks](docs/guides/performance.md)** for full charts, methodology, `Terminal.Inline` throughput, and one-command reproduction.
 
 ## Platform Support and Design Notes
 
@@ -212,7 +213,7 @@ See [Testing with Runner](docs/guides/testing.md) and [Agentic Development Loop]
 
 ## Documentation
 
-- **[Getting Started](docs/getting-started.md)** · **[Build & CMake](docs/build-configuration.md)** · **[Architecture](docs/guides/architecture.md)** · **[Editor Setup](docs/guides/editor-setup.md)**
+- **[Getting Started](docs/getting-started.md)** · **[Build & CMake](docs/build-configuration.md)** · **[Architecture](docs/guides/architecture.md)** · **[Performance & Benchmarks](docs/guides/performance.md)** · **[Editor Setup](docs/guides/editor-setup.md)**
 - **[Guides](docs/guides/index.md)** · **[Inline Mode](docs/guides/inline-mode.md)** · **[Testing with Runner](docs/guides/testing.md)** · **[Deployment & LGPL](docs/guides/deployment.md)** · **[Agentic Loop](docs/guides/agentic-development.md)**
 - **[Examples & Recipes](docs/examples.md)** ([qmltui/apps](https://github.com/qmltui/apps)) · **[Official Add-ons](docs/addons.md)** · **[QML Types Reference](docs/qml-types/index.md)** · **[C++ Classes Reference](docs/cpp-classes/index.md)**
 - **[Changelog](docs/changes/changelog.md)** · **[Contributing](CONTRIBUTING.md)**

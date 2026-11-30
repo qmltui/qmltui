@@ -275,7 +275,7 @@ not reflected, `rowsRemoved` only adjusts the consumed-row counter, and
 - `Qt::ToolTipRole`, `Qt::StatusTipRole`, `Qt::WhatsThisRole`: exposed by name
   as Qt does, not rendered.
 
-For larger multi-view C++ model setups (`QAbstractTableModel` + `QSortFilterProxyModel` + `TreeView`), see [`qtop`](https://github.com/qmltui/apps/tree/main/apps/qtop) and [`container_fleet`](https://github.com/qmltui/apps/tree/main/apps/container_fleet) in [qmltui/apps](https://github.com/qmltui/apps).
+For larger multi-view C++ model setups (`QAbstractTableModel` + `QSortFilterProxyModel` + `TreeView`), see [`qtop`](https://github.com/qmltui/apps/tree/main/apps/qtop) and [`container_fleet`](https://github.com/qmltui/apps/tree/main/apps/container_fleet) in [qmltui/apps](https://github.com/qmltui/apps). For measured delegate vs. built-in painter costs, `pragma ComponentBehavior: Bound` fast-path numbers, and 100k–1M-row benchmarks, see [Performance and Benchmarks](performance.md#practical-performance-guide).
 
 ![StandardItemDelegate recorded demo](../assets/casts/components/standard_item_delegate.gif)
 

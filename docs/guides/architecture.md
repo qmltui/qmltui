@@ -146,3 +146,5 @@ Terminal {
     }
 }
 ```
+
+For measured frame budgets, color-depth ANSI diff costs, startup/RSS footprint, `Terminal.Inline` throughput, and 100k-row QmlTui vs. Qt Quick vs. Qt Widgets benchmarks, see [Performance and Benchmarks](performance.md).

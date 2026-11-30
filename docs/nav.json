@@ -21,6 +21,7 @@
       "items": [
         { "text": "All Guides", "link": "/guides/" },
         { "text": "Architecture", "link": "/guides/architecture" },
+        { "text": "Performance & Benchmarks", "link": "/guides/performance" },
         { "text": "Migrating from Qt Quick", "link": "/guides/migrating-from-qt-quick" },
         { "text": "Layouts & Geometry", "link": "/guides/layouts" },
         { "text": "Input & Focus", "link": "/guides/input-and-focus" },

@@ -148,7 +148,14 @@ cmake --build build
 ctest --test-dir build -LE Demo --output-on-failure
 ```
 
-To build Release benchmarks (`build-release/tests/Core/benchmark_views`, `benchmark_view_phases`, `benchmark_view_compare`, `benchmark_render`; see [Model/View Comparison](contributing/benchmarks/2026-10-27-view-comparison.md) and [0.4 Acceptance](contributing/benchmarks/0.4-acceptance/README.md)):
+To build and run the Release benchmark suite (`benchmark_render`, `benchmark_view_compare`, `benchmark_table_view`, `benchmark_view_phases`, `benchmark_runtime`, `benchmark_startup_qmltui`, and optional `benchmark_startup_qtquick`; see [Performance and Benchmarks](guides/performance.md)):
+
+```sh
+./scripts/run_benchmarks.py --configure --build \
+  --output build-bench/benchmarks.json
+```
+
+Or configure and build the Release benchmark targets directly with CMake:
 
 ```sh
 cmake -S . -B build-release -DCMAKE_BUILD_TYPE=Release \

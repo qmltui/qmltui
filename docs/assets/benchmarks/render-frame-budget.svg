@@ -1,0 +1,61 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 860 482" width="860" height="482" role="img" aria-label="QmlTui mutating end-to-end frame time at 80x24 and 240x70">
+  <style>
+    .bg { fill: #0d1117; stroke: #30363d; stroke-width: 1; }
+    .title { fill: #f0f6fc; font: 700 17px -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; }
+    .sub { fill: #8b949e; font: 400 12px -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; }
+    .lbl { fill: #e6edf3; font: 500 12.5px -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; }
+    .val80 { fill: #2cde85; font: 600 11.5px 'JetBrains Mono', ui-monospace, monospace; }
+    .val240 { fill: #58a6ff; font: 600 11.5px 'JetBrains Mono', ui-monospace, monospace; }
+    .legend { fill: #c9d1d9; font: 400 11.5px -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; }
+    .grid { stroke: #21262d; stroke-width: 1; }
+    .note { fill: #8b949e; font: 400 11px -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; }
+  </style>
+  <rect class="bg" x="0.5" y="0.5" width="859" height="481" rx="10" />
+  <text class="title" x="24" y="34">End-to-End Mutating Frame Time (Update + Layout + Paint + ANSI Diff)</text>
+  <text class="sub" x="24" y="54">Median µs per frame · 60 Hz frame budget = 16,667 µs · all scenes stay below 6% of a 60 Hz frame</text>
+  <rect x="24" y="68" width="12" height="12" rx="3" fill="#2cde85" />
+  <text class="legend" x="42" y="78">80×24 terminal (1,920 cells)</text>
+  <rect x="236" y="68" width="12" height="12" rx="3" fill="#58a6ff" />
+  <text class="legend" x="254" y="78">240×70 wide terminal (16,800 cells — 8.75× area)</text>
+  <line class="grid" x1="380.7" y1="92" x2="380.7" y2="454" />
+  <text class="note" x="380.7" y="472" text-anchor="middle">100 µs</text>
+  <line class="grid" x1="549.5" y1="92" x2="549.5" y2="454" />
+  <text class="note" x="549.5" y="472" text-anchor="middle">200 µs</text>
+  <line class="grid" x1="718.2" y1="92" x2="718.2" y2="454" />
+  <text class="note" x="718.2" y="472" text-anchor="middle">300 µs</text>
+  <text class="lbl" x="198" y="119.0" text-anchor="end">Raw buffer fill + diff</text>
+  <rect x="212" y="98" width="40.4" height="15" rx="3" fill="#2cde85" />
+  <text class="val80" x="260.4" y="109.5">23.9 µs</text>
+  <rect x="212" y="117" width="347.6" height="15" rx="3" fill="#58a6ff" />
+  <text class="val240" x="567.6" y="128.5">206.0 µs</text>
+  <text class="lbl" x="198" y="169.0" text-anchor="end">Bordered Rectangle</text>
+  <rect x="212" y="148" width="31.7" height="15" rx="3" fill="#2cde85" />
+  <text class="val80" x="251.7" y="159.5">18.8 µs</text>
+  <rect x="212" y="167" width="232.4" height="15" rx="3" fill="#58a6ff" />
+  <text class="val240" x="452.4" y="178.5">137.7 µs</text>
+  <text class="lbl" x="198" y="219.0" text-anchor="end">ListView (10k rows scroll)</text>
+  <rect x="212" y="198" width="32.0" height="15" rx="3" fill="#2cde85" />
+  <text class="val80" x="252.0" y="209.5">19.0 µs</text>
+  <rect x="212" y="217" width="160.3" height="15" rx="3" fill="#58a6ff" />
+  <text class="val240" x="380.3" y="228.5">95.0 µs</text>
+  <text class="lbl" x="198" y="269.0" text-anchor="end">50 ANSI/Rich Text rows</text>
+  <rect x="212" y="248" width="38.7" height="15" rx="3" fill="#2cde85" />
+  <text class="val80" x="258.7" y="259.5">22.9 µs</text>
+  <rect x="212" y="267" width="82.9" height="15" rx="3" fill="#58a6ff" />
+  <text class="val240" x="302.9" y="278.5">49.1 µs</text>
+  <text class="lbl" x="198" y="319.0" text-anchor="end">50 CJK / Emoji Text rows</text>
+  <rect x="212" y="298" width="28.5" height="15" rx="3" fill="#2cde85" />
+  <text class="val80" x="248.5" y="309.5">16.9 µs</text>
+  <rect x="212" y="317" width="62.0" height="15" rx="3" fill="#58a6ff" />
+  <text class="val240" x="282.0" y="328.5">36.8 µs</text>
+  <text class="lbl" x="198" y="369.0" text-anchor="end">GridLayout dashboard reflow</text>
+  <rect x="212" y="348" width="53.1" height="15" rx="3" fill="#2cde85" />
+  <text class="val80" x="273.1" y="359.5">31.5 µs</text>
+  <rect x="212" y="367" width="170.2" height="15" rx="3" fill="#58a6ff" />
+  <text class="val240" x="390.2" y="378.5">100.9 µs</text>
+  <text class="lbl" x="198" y="419.0" text-anchor="end">Sparkline + Braille + Table</text>
+  <rect x="212" y="398" width="281.2" height="15" rx="3" fill="#2cde85" />
+  <text class="val80" x="501.2" y="409.5">166.6 µs</text>
+  <rect x="212" y="417" width="520.0" height="15" rx="3" fill="#58a6ff" />
+  <text class="val240" x="740.0" y="428.5">308.2 µs</text>
+</svg>

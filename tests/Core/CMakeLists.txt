@@ -69,12 +69,26 @@ endif()
 if(QMLTUI_BUILD_BENCHMARKS)
     add_executable(benchmark_table_view benchmark_table_view.cpp)
     target_link_libraries(benchmark_table_view PRIVATE Qt6::Core Qt6::Qml QmlTui::Core)
+    if(QMLTUI_BUILD_TESTS)
+        add_test(NAME test_benchmark_table_view_smoke
+            COMMAND benchmark_table_view --rows 200 --steps 5)
+        set_tests_properties(test_benchmark_table_view_smoke PROPERTIES
+            ENVIRONMENT "QML2_IMPORT_PATH=${QT_QML_OUTPUT_DIRECTORY};QML_IMPORT_PATH=${QT_QML_OUTPUT_DIRECTORY}"
+        )
+    endif()
 
     # Per-phase cost of each model view (delegate creation, scroll, data
-    # change, idle frame) and memory per delegate. See docs/contributing/benchmarks/.
+    # change, idle frame) and memory per delegate. See docs/guides/performance.md.
     add_executable(benchmark_view_phases benchmark_view_phases.cpp)
     target_link_libraries(benchmark_view_phases PRIVATE
         Qt6::Core Qt6::Qml QmlTui::Core QmlTui::Controls)
+    if(QMLTUI_BUILD_TESTS)
+        add_test(NAME test_benchmark_view_phases_smoke
+            COMMAND benchmark_view_phases --rows 200 --steps 5)
+        set_tests_properties(test_benchmark_view_phases_smoke PROPERTIES
+            ENVIRONMENT "QML2_IMPORT_PATH=${QT_QML_OUTPUT_DIRECTORY};QML_IMPORT_PATH=${QT_QML_OUTPUT_DIRECTORY}"
+        )
+    endif()
 
     add_executable(benchmark_views benchmark_views.cpp)
     target_link_libraries(benchmark_views PRIVATE
@@ -104,8 +118,8 @@ if(QMLTUI_BUILD_BENCHMARKS)
         endif()
     endif()
 
-    # Per-frame paint/diff cost for representative scenes. Informational; run
-    # it before and after rendering changes and record the numbers.
+    # Per-frame paint/diff cost for representative scenes (including Unicode,
+    # layout reflow, and color-depth SGR encoding).
     add_executable(benchmark_render benchmark_render.cpp)
     target_link_libraries(benchmark_render PRIVATE
         Qt6::Core Qt6::Qml QmlTui::Core QmlTui::Controls)
@@ -114,6 +128,39 @@ if(QMLTUI_BUILD_BENCHMARKS)
         set_tests_properties(test_benchmark_render_smoke PROPERTIES
             ENVIRONMENT "QML2_IMPORT_PATH=${QT_QML_OUTPUT_DIRECTORY};QML_IMPORT_PATH=${QT_QML_OUTPUT_DIRECTORY}"
         )
+    endif()
+
+    # Terminal.Inline + Scrollback streaming throughput and InputDecoder parsing.
+    add_executable(benchmark_runtime benchmark_runtime.cpp)
+    target_link_libraries(benchmark_runtime PRIVATE
+        Qt6::Core Qt6::Qml QmlTui::Core QmlTui::Controls)
+    if(QMLTUI_BUILD_TESTS)
+        add_test(NAME test_benchmark_runtime_smoke COMMAND benchmark_runtime --steps 5)
+        set_tests_properties(test_benchmark_runtime_smoke PROPERTIES
+            ENVIRONMENT "QML2_IMPORT_PATH=${QT_QML_OUTPUT_DIRECTORY};QML_IMPORT_PATH=${QT_QML_OUTPUT_DIRECTORY}"
+        )
+    endif()
+
+    # Standalone startup and RSS memory probes (kept in separate binaries so
+    # Qt6::Gui / Qt6::Quick never inflate QmlTui's process footprint).
+    add_executable(benchmark_startup_qmltui benchmark_startup_qmltui.cpp)
+    target_link_libraries(benchmark_startup_qmltui PRIVATE Qt6::Core Qt6::Qml QmlTui::Core)
+    if(QMLTUI_BUILD_TESTS)
+        add_test(NAME test_benchmark_startup_qmltui_smoke COMMAND benchmark_startup_qmltui)
+        set_tests_properties(test_benchmark_startup_qmltui_smoke PROPERTIES
+            ENVIRONMENT "QML2_IMPORT_PATH=${QT_QML_OUTPUT_DIRECTORY};QML_IMPORT_PATH=${QT_QML_OUTPUT_DIRECTORY}"
+        )
+    endif()
+    if(TARGET Qt6::Quick)
+        add_executable(benchmark_startup_qtquick benchmark_startup_qtquick.cpp)
+        target_link_libraries(benchmark_startup_qtquick PRIVATE
+            Qt6::Core Qt6::Gui Qt6::Qml Qt6::Quick)
+        if(QMLTUI_BUILD_TESTS)
+            add_test(NAME test_benchmark_startup_qtquick_smoke COMMAND benchmark_startup_qtquick)
+            set_tests_properties(test_benchmark_startup_qtquick_smoke PROPERTIES
+                ENVIRONMENT "QT_QPA_PLATFORM=offscreen"
+            )
+        endif()
     endif()
 endif()
 

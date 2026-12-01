@@ -37,6 +37,8 @@ public:
 
     // Item currently holding the implicit grab from a mouse press until release.
     Item* implicitMouseGrabItem() const { return m_implicitMouseGrabItem.data(); }
+    // Ends any active implicit grab by delivering an out-of-bounds release.
+    void cancelMouseGrab();
 
 private:
     bool dispatchMouseEvent(Item* target, int x, int y, int button, int modifiers, bool motion,

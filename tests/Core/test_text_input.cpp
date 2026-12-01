@@ -5,6 +5,7 @@
 #include <QQmlComponent>
 #include <QQmlEngine>
 #include <memory>
+#include <QmlTui/Core/Items/TextArea.h>
 #include <QmlTui/Core/Items/TextInput.h>
 #include <QmlTui/Core/Items/TextEditorState.h>
 #include <QmlTui/Core/Engine/KeyEvent.h>
@@ -32,6 +33,7 @@ private slots:
     void testFieldPropertiesAndPasswordRendering();
     void testTerminalCursorCustomization();
     void testDoubleClickWordSelection();
+    void testMouseSelectionRequiresLeftPress();
     void testTypingCoalescingAndUndoBudget();
     void testEditingFinishedOnReturnAndBlur();
     void testQmlSurface();
@@ -355,6 +357,61 @@ void TestTextInput::testDoubleClickWordSelection() {
     MouseEvent press2(MouseEvent::Type::Press, 7, 0, 0);
     input.mousePressEvent(&press2);
     QCOMPARE(input.selectedText(), QStringLiteral("world"));
+}
+
+void TestTextInput::testMouseSelectionRequiresLeftPress() {
+    // TextInput: mouse move without an active left-button press must not select.
+    TextInput input;
+    input.setWidth(20);
+    input.setHeight(1);
+    input.setText(QStringLiteral("hello world test"));
+
+    MouseEvent strayMove(MouseEvent::Type::Move, 8, 0, 0);
+    input.mouseMoveEvent(&strayMove);
+    QCOMPARE(input.selectedText(), QString());
+    QCOMPARE(input.cursorPosition(), 0);
+
+    // Left press -> drag selects -> release stops selection -> subsequent move ignored.
+    MouseEvent press(MouseEvent::Type::Press, 2, 0, 0);
+    input.mousePressEvent(&press);
+    MouseEvent drag(MouseEvent::Type::Move, 7, 0, 0);
+    input.mouseMoveEvent(&drag);
+    QCOMPARE(input.selectedText(), QStringLiteral("llo w"));
+
+    MouseEvent release(MouseEvent::Type::Release, 7, 0, 0);
+    input.mouseReleaseEvent(&release);
+    MouseEvent postReleaseMove(MouseEvent::Type::Move, 14, 0, 0);
+    input.mouseMoveEvent(&postReleaseMove);
+    QCOMPARE(input.selectedText(), QStringLiteral("llo w"));
+
+    // TextArea: same invariant across multi-line text.
+    TextArea area;
+    area.setWidth(24);
+    area.setHeight(4);
+    area.setText(QStringLiteral("SELECT 1;\nSELECT 2;\nSELECT 3;"));
+
+    MouseEvent areaStrayMove(MouseEvent::Type::Move, 6, 1, 0);
+    area.mouseMoveEvent(&areaStrayMove);
+    QCOMPARE(area.selectedText(), QString());
+    QCOMPARE(area.cursorPosition(), 0);
+
+    MouseEvent areaRightPress(MouseEvent::Type::Press, 3, 0, 2);
+    area.mousePressEvent(&areaRightPress);
+    MouseEvent areaRightDrag(MouseEvent::Type::Move, 8, 0, 2);
+    area.mouseMoveEvent(&areaRightDrag);
+    QCOMPARE(area.selectedText(), QString());
+
+    MouseEvent areaLeftPress(MouseEvent::Type::Press, 0, 1, 0);
+    area.mousePressEvent(&areaLeftPress);
+    MouseEvent areaLeftDrag(MouseEvent::Type::Move, 6, 1, 0);
+    area.mouseMoveEvent(&areaLeftDrag);
+    QCOMPARE(area.selectedText(), QStringLiteral("SELECT"));
+
+    MouseEvent areaLeftRelease(MouseEvent::Type::Release, 6, 1, 0);
+    area.mouseReleaseEvent(&areaLeftRelease);
+    MouseEvent areaAfterRelease(MouseEvent::Type::Move, 8, 2, 0);
+    area.mouseMoveEvent(&areaAfterRelease);
+    QCOMPARE(area.selectedText(), QStringLiteral("SELECT"));
 }
 
 void TestTextInput::testTypingCoalescingAndUndoBudget() {

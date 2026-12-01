@@ -56,8 +56,8 @@ implicit grab, so the following motion and the release arrive here even when
 the pointer leaves the area. `clicked` fires when the release lands inside —
 press, drag out, and release elsewhere is a cancelled click, and
 `containsPress` reflects exactly that for visual feedback. A press held when
-the area becomes hidden or disabled ends immediately, because no release will
-be delivered.
+the area becomes hidden or disabled, or when the terminal window loses focus,
+ends immediately, because no release will be delivered.
 
 Terminals differ in what they report. Clicks, button-held drags, and the wheel
 work in the default mouse mode everywhere mouse reporting exists; `pressed`,

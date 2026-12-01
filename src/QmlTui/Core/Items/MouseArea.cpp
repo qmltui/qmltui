@@ -168,6 +168,7 @@ void MouseArea::mouseMoveEvent(MouseEvent* event) {
     if (isPressed()) {
         updateContainsPress(event->x() >= 0 && event->x() < width() && event->y() >= 0 &&
                             event->y() < height());
+        event->setAccepted(true);
     }
 }
 

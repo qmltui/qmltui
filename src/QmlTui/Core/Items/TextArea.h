@@ -136,6 +136,7 @@ public:
     bool consumesPrintableKeys() const override { return !m_readOnly; }
     void mousePressEvent(class MouseEvent* event) override;
     void mouseMoveEvent(class MouseEvent* event) override;
+    void mouseReleaseEvent(class MouseEvent* event) override;
     void wheelEvent(class MouseEvent* event) override;
     void paint(TextGridBuffer& buffer, int absX, int absY,
                const ClipRect& clipRect = ClipRect()) const override;
@@ -241,6 +242,7 @@ private:
     QMetaObject::Connection m_appActiveConnection;
     qint64 m_lastClickMs = -1;
     int m_lastClickPos = -1;
+    bool m_mouseSelecting = false;
 };
 
 } // namespace qmltui

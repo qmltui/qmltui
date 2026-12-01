@@ -37,8 +37,15 @@ TextArea::TextArea(QObject* parent) : Item(parent), m_editor(std::make_unique<Te
     });
 
     connect(this, &Item::activeFocusChanged, this, [this]() {
+        if (!activeFocus()) m_mouseSelecting = false;
         resetBlinkTimer();
         markDirty();
+    });
+    connect(this, &Item::visibleChanged, this, [this]() {
+        if (!isEffectivelyVisible()) m_mouseSelecting = false;
+    });
+    connect(this, &Item::enabledChanged, this, [this]() {
+        if (!isEffectivelyEnabled()) m_mouseSelecting = false;
     });
     connect(this, &Item::parentChanged, this, &TextArea::updateTerminalConnection);
     connect(this, &Item::ancestryChanged, this, &TextArea::updateTerminalConnection);
@@ -72,6 +79,8 @@ void TextArea::updateTerminalConnection() {
     if (m_observedTerminal) {
         m_appActiveConnection =
             connect(m_observedTerminal, &Terminal::applicationActiveChanged, this, [this]() {
+                if (!m_observedTerminal || !m_observedTerminal->applicationActive())
+                    m_mouseSelecting = false;
                 resetBlinkTimer();
                 markDirty();
             });
@@ -526,6 +535,7 @@ void TextArea::keyPressEvent(KeyEvent* event) {
 }
 
 void TextArea::mousePressEvent(MouseEvent* event) {
+    m_mouseSelecting = false;
     setFocus(true);
     const int pos = positionAtMouse(event->x(), event->y());
     const qint64 now = Clock::instance()->elapsed();
@@ -553,6 +563,7 @@ void TextArea::mousePressEvent(MouseEvent* event) {
         } else {
             m_lastClickMs = now;
             m_lastClickPos = pos;
+            m_mouseSelecting = true;
         }
     } else {
         m_lastClickMs = -1;
@@ -563,8 +574,17 @@ void TextArea::mousePressEvent(MouseEvent* event) {
 }
 
 void TextArea::mouseMoveEvent(MouseEvent* event) {
+    if (!m_mouseSelecting || event->button() != Qt::LeftButton) return;
     moveCursor(positionAtMouse(event->x(), event->y()), true);
     event->setAccepted(true);
+}
+
+void TextArea::mouseReleaseEvent(MouseEvent* event) {
+    if (!m_mouseSelecting) return;
+    if (event->button() == Qt::LeftButton || event->button() == Qt::NoButton) {
+        m_mouseSelecting = false;
+        event->setAccepted(true);
+    }
 }
 
 void TextArea::wheelEvent(MouseEvent* event) {

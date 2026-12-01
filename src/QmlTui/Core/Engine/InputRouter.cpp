@@ -291,8 +291,8 @@ bool InputRouter::dispatchMouseEvent(Item* target, int x, int y, int button, int
     // Check child mouse event filters on ancestors
     const MouseEvent::Type eventType = wheelDeltaX != 0 || wheelDeltaY != 0
                                            ? MouseEvent::Type::Wheel
-                                       : motion  ? MouseEvent::Type::Move
                                        : release ? MouseEvent::Type::Release
+                                       : motion  ? MouseEvent::Type::Move
                                                  : MouseEvent::Type::Press;
 
     QList<QPointer<Item>> filteringAncestors;
@@ -344,10 +344,10 @@ bool InputRouter::dispatchMouseEvent(Item* target, int x, int y, int button, int
 
         if (wheelDeltaX != 0 || wheelDeltaY != 0) {
             current->wheelEvent(&currentEvent);
-        } else if (motion) {
-            current->mouseMoveEvent(&currentEvent);
         } else if (release) {
             current->mouseReleaseEvent(&currentEvent);
+        } else if (motion) {
+            current->mouseMoveEvent(&currentEvent);
         } else {
             current->mousePressEvent(&currentEvent);
         }
@@ -361,6 +361,16 @@ bool InputRouter::dispatchMouseEvent(Item* target, int x, int y, int button, int
         current = next.data();
     }
     return accepted;
+}
+
+void InputRouter::cancelMouseGrab() {
+    QPointer<Item> grab = m_implicitMouseGrabItem;
+    m_implicitMouseGrabItem = nullptr;
+    m_outsidePressArmedScope = nullptr;
+    if (grab) {
+        const auto pos = grab->absolutePosition();
+        dispatchMouseEvent(grab, pos.x() - 1, pos.y() - 1, 3, 0, false, true, 0, 0);
+    }
 }
 
 void InputRouter::routeMouse(int button, int x, int y, bool release, bool motion, int modifiers,
@@ -426,31 +436,36 @@ void InputRouter::routeMouse(int button, int x, int y, bool release, bool motion
 
     // 3. Implicit grab dispatch (for drag motion and release)
     if (m_implicitMouseGrabItem) {
-        Item* grabItem = m_implicitMouseGrabItem.data();
-        if (grabItem && grabItem->isEffectivelyVisible() && grabItem->isEffectivelyEnabled()) {
-            if (motion) m_terminal->setHoveredItem(grabItem);
-            if (motion && !buttonMotion) {
-                bool requested = false;
-                for (Item* current = grabItem; current; current = current->parentItem()) {
-                    if (m_terminal->isMouseMotionRequester(current)) {
-                        requested = true;
-                        break;
+        // A fresh button press means a prior release was missed (for example
+        // after leaving the window); cancel the stale grab so the press routes cleanly.
+        if (isButtonPress) {
+            cancelMouseGrab();
+        } else {
+            Item* grabItem = m_implicitMouseGrabItem.data();
+            if (grabItem && grabItem->isEffectivelyVisible() && grabItem->isEffectivelyEnabled()) {
+                if (motion) m_terminal->setHoveredItem(grabItem);
+                if (motion && !buttonMotion && !release) {
+                    bool requested = false;
+                    for (Item* current = grabItem; current; current = current->parentItem()) {
+                        if (m_terminal->isMouseMotionRequester(current)) {
+                            requested = true;
+                            break;
+                        }
+                    }
+                    if (!requested) {
+                        return;
                     }
                 }
-                if (!requested) {
-                    if (release) m_implicitMouseGrabItem = nullptr;
-                    return;
-                }
-            }
 
-            dispatchMouseEvent(grabItem, x, localY, button, modifiers, motion, release, wheelDeltaX,
-                               wheelDeltaY);
-            if (release) {
-                m_implicitMouseGrabItem = nullptr;
+                dispatchMouseEvent(grabItem, x, localY, button, modifiers, motion, release,
+                                   wheelDeltaX, wheelDeltaY);
+                if (release) {
+                    m_implicitMouseGrabItem = nullptr;
+                }
+                return;
             }
-            return;
+            m_implicitMouseGrabItem = nullptr;
         }
-        m_implicitMouseGrabItem = nullptr;
     }
 
     // 4. Outside-press arming for CloseOnOutsideClick scopes

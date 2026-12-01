@@ -140,6 +140,7 @@ TerminalEngine::TerminalEngine(Terminal* rootWindow, QObject* parent)
                          input.modifiers, input.wheelDeltaX, input.wheelDeltaY);
     });
     m_inputDecoder.setFocusCallback([this](bool focused) {
+        if (!focused && m_router) m_router->cancelMouseGrab();
         if (m_rootWindow) m_rootWindow->setApplicationActive(focused);
     });
     if (m_rootWindow) {

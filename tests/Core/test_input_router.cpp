@@ -5,6 +5,7 @@
 #include <QmlTui/Core/Items/MouseArea.h>
 #include <QmlTui/Core/Items/Popup.h>
 #include <QmlTui/Core/Items/ScrollView.h>
+#include <QmlTui/Core/Items/TextArea.h>
 #include <QmlTui/Core/Engine/InputRouter_p.h>
 #include <QmlTui/Core/Engine/FocusManager.h>
 #include <QmlTui/Core/Engine/KeyEvent.h>
@@ -47,6 +48,7 @@ private slots:
     void testKeyReleaseAndAutoRepeatRouting();
     void testMouseAreaPressPassThroughWhenRejected();
     void testUnpressedMouseReleaseAndBacktabShortcut();
+    void testTextAreaMouseSelectionGuardAndStaleGrab();
 };
 
 void TestInputRouter::testImplicitMouseGrab() {
@@ -1087,6 +1089,62 @@ void TestInputRouter::testUnpressedMouseReleaseAndBacktabShortcut() {
     connect(&altBacktab, &Shortcut::activated, [&]() { ++altHits; });
     QVERIFY(router.routeKey(Qt::Key_Backtab, QString(), Qt::AltModifier | Qt::ShiftModifier));
     QCOMPARE(altHits, 1);
+}
+
+void TestInputRouter::testTextAreaMouseSelectionGuardAndStaleGrab() {
+    Terminal term;
+    term.engine()->setTerminalOutputEnabled(false);
+    term.engine()->setTestViewportSize(QSize(60, 12));
+
+    // TextArea with an overlay MouseArea child (the MdView pattern).
+    TextArea area(&term);
+    area.setX(2);
+    area.setY(2);
+    area.setWidth(24);
+    area.setHeight(5);
+    area.setText(QStringLiteral("alpha beta\ngamma delta\nepsilon zeta"));
+
+    MouseArea overlay(&area);
+    overlay.setWidth(24);
+    overlay.setHeight(5);
+
+    InputRouter router(&term);
+
+    // Press and drag inside overlay MouseArea must NOT bubble into parent TextArea selection.
+    router.routeMouse(0, 4, 2, false, false);
+    router.routeMouse(0, 12, 3, false, true);
+    router.routeMouse(0, 12, 3, true, false);
+    QCOMPARE(area.selectedText(), QString());
+
+    // Bare TextArea without overlay: dragging from outside into it must NOT select from pos 0.
+    TextArea editor(&term);
+    editor.setX(30);
+    editor.setY(2);
+    editor.setWidth(24);
+    editor.setHeight(5);
+    editor.setText(QStringLiteral("SELECT 1;\nSELECT 2;\nSELECT 3;"));
+
+    router.routeMouse(0, 29, 2, false, false); // outside editor (unaccepted)
+    router.routeMouse(0, 36, 3, false, true);  // motion into editor
+    router.routeMouse(0, 36, 3, true, false);
+    QCOMPARE(editor.selectedText(), QString());
+
+    // Intentional drag inside editor selects; release with motion flag still ends selection.
+    router.routeMouse(0, 30, 2, false, false);
+    router.routeMouse(0, 36, 2, false, true);
+    QCOMPARE(editor.selectedText(), QStringLiteral("SELECT"));
+    router.routeMouse(0, 36, 2, true, true); // release with motion bit set
+    QCOMPARE(router.implicitMouseGrabItem(), nullptr);
+    router.routeMouse(0, 38, 4, false, true);
+    QCOMPARE(editor.selectedText(), QStringLiteral("SELECT"));
+
+    // cancelMouseGrab() (e.g. on focus loss) ends both the grab and TextArea selection mode.
+    router.routeMouse(0, 30, 3, false, false);
+    QCOMPARE(router.implicitMouseGrabItem(), static_cast<Item*>(&editor));
+    router.cancelMouseGrab();
+    QCOMPARE(router.implicitMouseGrabItem(), nullptr);
+    router.routeMouse(0, 38, 4, false, true);
+    QCOMPARE(editor.selectedText(), QString());
 }
 
 QTEST_MAIN(TestInputRouter)

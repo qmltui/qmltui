@@ -4,8 +4,11 @@ Runner captures real ANSI terminal bytes as [asciicast v2](https://docs.asciinem
 including colors and attributes. No recorder process or desktop capture is needed.
 Register a demo scenario with `CLOCK REAL RECORD <relative-path.cast>` (or `CLOCK VIRTUAL RECORD <relative-path.cast>` for deterministic frame stepping); advance time
 with `sleep()` or `advanceTime()` to create visible holds. `marker(label)` names
-steps. `stopRecording()` closes the current cast; `startRecording(relativePath)`
-starts another with a full repaint. See the [Runner API](../cpp-classes/runner.md).
+steps, `pauseRecording()` / `resumeRecording()` freeze cast timestamps across
+setup or background churn, `stopRecording()` closes the current cast, and
+`startRecording(relativePath, { maxIdleMs })` starts another with a full repaint
+(pass `--max-idle-ms <ms>` on the CLI or `maxIdleMs` in JS to cap inter-event
+idle gaps). See the [Runner API](../cpp-classes/runner.md).
 
 In `examples/CMakeLists.txt`, `QMLTUI_RECORD_DIR` points to `docs/assets/casts/` and
 `QMLTUI_RECORD_POST_COMMAND` invokes `agg` (resolved at CMake **configure** time via `find_program(QMLTUI_AGG_EXECUTABLE NAMES agg)`) automatically

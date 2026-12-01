@@ -172,9 +172,18 @@ QString formatStep(const RecordedStep& step) {
         return QStringLiteral("    app.waitForItem(%1);").arg(params.join(QStringLiteral(", ")));
     }
     if (cmd == QLatin1String("startRecording")) {
+        const int maxIdleMs = a.value(QStringLiteral("maxIdleMs")).toInt(0);
+        if (maxIdleMs > 0) {
+            return QStringLiteral("    app.startRecording(%1, { maxIdleMs: %2 });")
+                .arg(jsString(a.value(QStringLiteral("path")).toString()))
+                .arg(maxIdleMs);
+        }
         return QStringLiteral("    app.startRecording(%1);")
             .arg(jsString(a.value(QStringLiteral("path")).toString()));
     }
+    if (cmd == QLatin1String("pauseRecording")) return QStringLiteral("    app.pauseRecording();");
+    if (cmd == QLatin1String("resumeRecording"))
+        return QStringLiteral("    app.resumeRecording();");
     if (cmd == QLatin1String("stopRecording")) return QStringLiteral("    app.stopRecording();");
     if (cmd == QLatin1String("marker")) {
         return QStringLiteral("    app.marker(%1);")
@@ -218,6 +227,8 @@ bool isExportableCommand(const QString& cmd) {
         QStringLiteral("expectScrollbackText"),
         QStringLiteral("expectNoScrollbackText"),
         QStringLiteral("startRecording"),
+        QStringLiteral("pauseRecording"),
+        QStringLiteral("resumeRecording"),
         QStringLiteral("stopRecording"),
         QStringLiteral("marker"),
         QStringLiteral("eval"),

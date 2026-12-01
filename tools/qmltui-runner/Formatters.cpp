@@ -1,15 +1,236 @@
 #include "Formatters.h"
 
+#include <QChar>
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QStringList>
+#include <QTextBoundaryFinder>
 #include <algorithm>
 
 namespace qmltui::runner_cli {
 
-QByteArray renderLiveAnsiFrame(const QByteArray& ansiFrame, const QByteArray& scrollbackAnsi) {
+namespace {
+
+bool isWideCodePoint(char32_t cp) {
+    if (cp < 0x1100) return false;
+    return (cp <= 0x115F) || (cp == 0x2329 || cp == 0x232A) || (cp >= 0x231A && cp <= 0x231B) ||
+           (cp >= 0x23E9 && cp <= 0x23EC) || (cp == 0x23F0 || cp == 0x23F3) ||
+           (cp >= 0x25FD && cp <= 0x25FE) || (cp >= 0x2614 && cp <= 0x2615) ||
+           (cp >= 0x2648 && cp <= 0x2653) || (cp == 0x267F || cp == 0x2693 || cp == 0x26A1) ||
+           (cp >= 0x26AA && cp <= 0x26AB) || (cp >= 0x26BD && cp <= 0x26BE) ||
+           (cp >= 0x26C4 && cp <= 0x26C5) || (cp == 0x26CE || cp == 0x26D4 || cp == 0x26EA) ||
+           (cp >= 0x26F2 && cp <= 0x26F3) || (cp == 0x26F5 || cp == 0x26FA || cp == 0x26FD) ||
+           (cp == 0x2705) || (cp >= 0x270A && cp <= 0x270B) ||
+           (cp == 0x2728 || cp == 0x274C || cp == 0x274E) || (cp >= 0x2753 && cp <= 0x2755) ||
+           (cp == 0x2757) || (cp >= 0x2795 && cp <= 0x2797) || (cp == 0x27B0 || cp == 0x27BF) ||
+           (cp >= 0x2B1B && cp <= 0x2B1C) || (cp == 0x2B50 || cp == 0x2B55) ||
+           (cp >= 0x2E80 && cp <= 0x303E) || (cp >= 0x3040 && cp <= 0xA4CF && cp != 0x303F) ||
+           (cp >= 0xA960 && cp <= 0xA97F) || (cp >= 0xAC00 && cp <= 0xD7A3) ||
+           (cp >= 0xF900 && cp <= 0xFAFF) || (cp >= 0xFE10 && cp <= 0xFE19) ||
+           (cp >= 0xFE30 && cp <= 0xFE6F) || (cp >= 0xFF01 && cp <= 0xFF60) ||
+           (cp >= 0xFFE0 && cp <= 0xFFE6) || (cp >= 0x16FE0 && cp <= 0x16FFF) ||
+           (cp >= 0x17000 && cp <= 0x187F7) || (cp >= 0x18800 && cp <= 0x18CD5) ||
+           (cp >= 0x18D00 && cp <= 0x18D08) || (cp >= 0x1AFF0 && cp <= 0x1B2FF) ||
+           (cp >= 0x1CF00 && cp <= 0x1CFCF) || (cp == 0x1F004 || cp == 0x1F0CF || cp == 0x1F18E) ||
+           (cp >= 0x1F191 && cp <= 0x1F19A) || (cp >= 0x1F200 && cp <= 0x1F2FF) ||
+           (cp >= 0x1F300 && cp <= 0x1F64F) || (cp >= 0x1F680 && cp <= 0x1F6FF) ||
+           (cp >= 0x1F7E0 && cp <= 0x1F7EB) || (cp >= 0x1F900 && cp <= 0x1FAFF) ||
+           (cp >= 0x20000 && cp <= 0x3FFFD);
+}
+
+int graphemeDisplayWidth(QStringView cluster) {
+    if (cluster.isEmpty()) return 0;
+    if (cluster.size() == 1) {
+        const char16_t u = cluster.at(0).unicode();
+        if (u >= 0x20 && u < 0x7F) return 1;
+    }
+    int width = 0;
+    bool emojiPresentation = false;
+    bool regionalIndicator = false;
+    bool keycap = false;
+    for (qsizetype i = 0; i < cluster.size(); ++i) {
+        char32_t cp = cluster.at(i).unicode();
+        if (QChar::isHighSurrogate(static_cast<char16_t>(cp)) && i + 1 < cluster.size() &&
+            QChar::isLowSurrogate(cluster.at(i + 1).unicode())) {
+            cp = QChar::surrogateToUcs4(static_cast<char16_t>(cp), cluster.at(++i).unicode());
+        }
+        if (cp == 0xFE0F) {
+            emojiPresentation = true;
+            continue;
+        }
+        if (cp >= 0x1F1E6 && cp <= 0x1F1FF) {
+            regionalIndicator = true;
+            continue;
+        }
+        if (cp == 0x20E3) {
+            keycap = true;
+            continue;
+        }
+        if (cp < 0x20 || cp == 0x7F || (cp >= 0x80 && cp <= 0x9F)) continue;
+        if ((cp >= 0x1160 && cp <= 0x11FF) || (cp >= 0xD7B0 && cp <= 0xD7FF)) continue;
+        const QChar::Category cat = QChar::category(cp);
+        if (cat == QChar::Mark_NonSpacing || cat == QChar::Mark_Enclosing ||
+            cat == QChar::Other_Format) {
+            continue;
+        }
+        width = (std::max)(width, isWideCodePoint(cp) ? 2 : 1);
+    }
+    if (emojiPresentation || regionalIndicator || keycap) return 2;
+    return width;
+}
+
+} // namespace
+
+QByteArray truncateAnsiLine(const QByteArray& line, int maxCols) {
+    if (maxCols <= 0 || line.isEmpty()) return {};
+    QByteArray out;
+    out.reserve(line.size());
+    const qsizetype n = line.size();
+    qsizetype i = 0;
+    int usedCols = 0;
+    bool inOsc8 = false;
+    bool reachedLimit = false;
+
+    while (i < n) {
+        if (line.at(i) == '\x1b') {
+            if (i + 1 >= n) break;
+            const char next = line.at(i + 1);
+            if (next == '[') {
+                qsizetype j = i + 2;
+                while (j < n && static_cast<unsigned char>(line.at(j)) >= 0x30 &&
+                       static_cast<unsigned char>(line.at(j)) <= 0x3F) {
+                    ++j;
+                }
+                while (j < n && static_cast<unsigned char>(line.at(j)) >= 0x20 &&
+                       static_cast<unsigned char>(line.at(j)) <= 0x2F) {
+                    ++j;
+                }
+                if (j < n && static_cast<unsigned char>(line.at(j)) >= 0x40 &&
+                    static_cast<unsigned char>(line.at(j)) <= 0x7E) {
+                    ++j;
+                }
+                out.append(line.constData() + i, j - i);
+                i = j;
+                continue;
+            }
+            if (next == ']') {
+                const qsizetype payloadStart = i + 2;
+                qsizetype j = payloadStart;
+                qsizetype payloadEnd = n;
+                while (j < n) {
+                    if (line.at(j) == '\x07') {
+                        payloadEnd = j;
+                        ++j;
+                        break;
+                    }
+                    if (line.at(j) == '\x1b' && j + 1 < n && line.at(j + 1) == '\\') {
+                        payloadEnd = j;
+                        j += 2;
+                        break;
+                    }
+                    ++j;
+                }
+                if (payloadEnd - payloadStart >= 2 && line.at(payloadStart) == '8' &&
+                    line.at(payloadStart + 1) == ';') {
+                    const qsizetype secondSemi = line.indexOf(';', payloadStart + 2);
+                    if (secondSemi >= 0 && secondSemi < payloadEnd)
+                        inOsc8 = (payloadEnd - (secondSemi + 1)) > 0;
+                }
+                out.append(line.constData() + i, j - i);
+                i = j;
+                continue;
+            }
+            qsizetype j = i + 1;
+            while (j < n && static_cast<unsigned char>(line.at(j)) >= 0x20 &&
+                   static_cast<unsigned char>(line.at(j)) <= 0x2F) {
+                ++j;
+            }
+            if (j < n) ++j;
+            out.append(line.constData() + i, j - i);
+            i = j;
+            continue;
+        }
+
+        const qsizetype nextEsc = line.indexOf('\x1b', i);
+        const qsizetype spanEnd = nextEsc < 0 ? n : nextEsc;
+        bool allPrintableAscii = true;
+        for (qsizetype k = i; k < spanEnd; ++k) {
+            const unsigned char ch = static_cast<unsigned char>(line.at(k));
+            if (ch < 0x20 || ch >= 0x7F) {
+                allPrintableAscii = false;
+                break;
+            }
+        }
+        if (allPrintableAscii) {
+            const qsizetype remaining = static_cast<qsizetype>(maxCols - usedCols);
+            const qsizetype take = (std::min)(spanEnd - i, remaining);
+            out.append(line.constData() + i, take);
+            usedCols += static_cast<int>(take);
+            i += take;
+            if (usedCols >= maxCols) {
+                reachedLimit = true;
+                break;
+            }
+            continue;
+        }
+
+        const QString segment = QString::fromUtf8(line.constData() + i, spanEnd - i);
+        QTextBoundaryFinder finder(QTextBoundaryFinder::Grapheme, segment);
+        qsizetype pos = 0;
+        while (pos < segment.size()) {
+            qsizetype nextBoundary = finder.toNextBoundary();
+            if (nextBoundary <= pos || nextBoundary > segment.size()) nextBoundary = segment.size();
+            const QStringView cluster(segment.constData() + pos, nextBoundary - pos);
+            const int width = graphemeDisplayWidth(cluster);
+            if (usedCols + width > maxCols) {
+                reachedLimit = true;
+                break;
+            }
+            out.append(cluster.toUtf8());
+            usedCols += width;
+            pos = nextBoundary;
+            if (usedCols >= maxCols) {
+                reachedLimit = true;
+                break;
+            }
+        }
+        if (reachedLimit) break;
+        i = spanEnd;
+    }
+
+    if (inOsc8) out.append("\033]8;;\033\\");
+    return out;
+}
+
+QByteArray renderLiveAnsiFrame(const QByteArray& ansiFrame, const QByteArray& scrollbackAnsi,
+                               const QSize& maxViewport, const QString& footerNotice) {
     QByteArray out;
     out.reserve(ansiFrame.size() + scrollbackAnsi.size() + 256);
+    if (maxViewport.isValid() && !footerNotice.isEmpty()) {
+        const int hostCols = (std::max)(1, maxViewport.width());
+        const int hostRows = (std::max)(1, maxViewport.height());
+        QList<QByteArray> allLines;
+        if (!scrollbackAnsi.isEmpty()) allLines.append(scrollbackAnsi.split('\n'));
+        allLines.append(ansiFrame.split('\n'));
+        const qsizetype visibleRows =
+            (std::min)(allLines.size(), static_cast<qsizetype>((std::max)(0, hostRows - 1)));
+        // Truncate each row to hostCols visible cells so columns past the right
+        // edge never overwrite the final column; keep ?7l as a belt-and-suspenders
+        // guard against terminal width disagreement.
+        out.append("\033[?2026h\033[?7l\033[H");
+        for (qsizetype i = 0; i < visibleRows; ++i) {
+            out.append(truncateAnsiLine(allLines.at(i), hostCols));
+            out.append("\033[0m\033[K");
+            if (i + 1 < visibleRows) out.append("\r\n");
+        }
+        out.append("\033[0m\033[J\033[");
+        out.append(QByteArray::number(hostRows));
+        out.append(";1H\033[7m");
+        out.append(footerNotice.left(hostCols).toUtf8());
+        out.append("\033[K\033[0m\033[?7h\033[?2026l");
+        return out;
+    }
+
     // Synchronized update (?2026h) + cursor home (H) keeps frames tear-free.
     out.append("\033[?2026h\033[H");
     const auto appendClearedLines = [&](const QByteArray& block) {
@@ -27,6 +248,60 @@ QByteArray renderLiveAnsiFrame(const QByteArray& ansiFrame, const QByteArray& sc
     appendClearedLines(ansiFrame);
     out.append("\033[0m\033[J\033[?2026l");
     return out;
+}
+
+QString formatSessionStatus(const QJsonObject& status) {
+    QStringList out;
+    const QString id = status.value(QStringLiteral("session")).toString();
+    const qint64 pid = status.value(QStringLiteral("pid")).toInteger();
+    const qint64 daemonPid = status.value(QStringLiteral("daemonPid")).toInteger();
+    const QString program = status.value(QStringLiteral("program")).toString();
+    QString header = QStringLiteral("Session: %1 (pid=%2").arg(id).arg(pid);
+    if (daemonPid > 0) header += QStringLiteral(", daemonPid=%1").arg(daemonPid);
+    if (!program.isEmpty()) header += QStringLiteral(", program=%1").arg(program);
+    header += QLatin1Char(')');
+    out << header;
+
+    const QJsonObject vp = status.value(QStringLiteral("viewport")).toObject();
+    const int cols = vp.value(QStringLiteral("columns")).toInt();
+    const int rows = vp.value(QStringLiteral("rows")).toInt();
+    const bool live = status.value(QStringLiteral("live")).toBool(false);
+    const int watchers = status.value(QStringLiteral("watchers")).toInt(0);
+    const int steps = status.value(QStringLiteral("stepCount")).toInt(0);
+    const int idleTimeoutMs = status.value(QStringLiteral("idleTimeoutMs")).toInt(0);
+    out << QStringLiteral(
+               "Mode: %1  Clock: %2  Viewport: %3x%4  Live: %5  Watchers: %6  Steps: %7  "
+               "IdleTimeout: %8")
+               .arg(status.value(QStringLiteral("mode")).toString(),
+                    status.value(QStringLiteral("clock")).toString())
+               .arg(cols)
+               .arg(rows)
+               .arg(live ? QStringLiteral("on") : QStringLiteral("off"))
+               .arg(watchers)
+               .arg(steps)
+               .arg(idleTimeoutMs > 0 ? QStringLiteral("%1ms").arg(idleTimeoutMs)
+                                      : QStringLiteral("disabled"));
+
+    const QJsonObject rec = status.value(QStringLiteral("recording")).toObject();
+    if (rec.value(QStringLiteral("active")).toBool()) {
+        const bool paused = rec.value(QStringLiteral("paused")).toBool();
+        QString recLine = QStringLiteral("Recording: %1 (%2)")
+                              .arg(paused ? QStringLiteral("paused") : QStringLiteral("active"),
+                                   rec.value(QStringLiteral("path")).toString());
+        const int maxIdle = rec.value(QStringLiteral("maxIdleMs")).toInt(0);
+        if (maxIdle > 0) recLine += QStringLiteral(" [maxIdleMs=%1]").arg(maxIdle);
+        out << recLine;
+    } else {
+        out << QStringLiteral("Recording: off");
+    }
+
+    const QString artifacts = status.value(QStringLiteral("artifacts")).toString();
+    if (!artifacts.isEmpty()) out << QStringLiteral("Artifacts: %1").arg(artifacts);
+
+    const QString statsLine =
+        formatFrameStatsLine(status.value(QStringLiteral("frameStats")).toObject());
+    if (!statsLine.isEmpty()) out << statsLine;
+    return out.join(QLatin1Char('\n')) + QLatin1Char('\n');
 }
 
 QString formatRulerFrame(const QString& text, int cols, int rows, bool showRuler) {

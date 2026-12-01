@@ -18,6 +18,8 @@ struct StepOptions {
     bool showTree = false;
     bool includeHidden = false;
     bool noRecord = false;
+    bool quiet = false;
+    bool fit = false;
     bool json = false;
     bool allLogs = false;
     bool batch = false;
@@ -27,6 +29,7 @@ struct StepOptions {
     int occurrence = 0;
     int fromRow = 0;
     int timeoutMs = -1;
+    int maxIdleMs = 0;
     QString outputPath;
     QString exportPath;
     bool stopAll = false;
@@ -41,6 +44,7 @@ struct ParsedSessionStep {
     bool showStyled = false;
     bool showScrollback = false;
     bool showTree = false;
+    bool suppressOutput = false;
 };
 
 bool parseIntValue(const QString& raw, const QString& label, int minVal, int maxVal, int* out,

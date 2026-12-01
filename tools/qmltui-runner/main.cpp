@@ -305,6 +305,9 @@ int main(int argc, char** argv) {
           QCommandLineOption("clock", "Clock: real or virtual.", "clock", "real"),
           QCommandLineOption("record", "Record asciicast beneath the artifact directory.",
                              "relative-path"),
+          QCommandLineOption("max-idle-ms",
+                             "Cap inter-event idle gaps in recorded .cast (0=off, 1..300000).",
+                             "ms", "0"),
           QCommandLineOption("operation-timeout-ms", "Operation timeout (1..30000).", "ms", "2000"),
           QCommandLineOption("timeout-ms", "Scenario timeout (1..300000).", "ms", "300000"),
           QCommandLineOption("startup-timeout-ms", "Activation timeout (1..300000).", "ms", "5000"),
@@ -355,15 +358,18 @@ int main(int argc, char** argv) {
 
     QMap<QString, int> numbers;
     for (const auto& name : {"columns", "rows", "operation-timeout-ms", "timeout-ms",
-                             "startup-timeout-ms", "capture-after-ms", "idle-ms"}) {
+                             "startup-timeout-ms", "capture-after-ms", "idle-ms", "max-idle-ms"}) {
         const QString key = QString::fromLatin1(name);
-        if ((key == "capture-after-ms" || key == "idle-ms") && !parser.isSet(name)) continue;
+        if ((key == "capture-after-ms" || key == "idle-ms" || key == "max-idle-ms") &&
+            !parser.isSet(name))
+            continue;
         bool ok = false;
         const int value = parser.value(name).toInt(&ok);
-        const int maximum = key == "columns" || key == "rows"                    ? 1000
-                            : key == "timeout-ms" || key == "startup-timeout-ms" ? 300000
-                                                                                 : 30000;
-        const int minimum = key == "capture-after-ms" ? 0 : 1;
+        const int maximum =
+            key == "columns" || key == "rows"                                            ? 1000
+            : key == "timeout-ms" || key == "startup-timeout-ms" || key == "max-idle-ms" ? 300000
+                                                                                         : 30000;
+        const int minimum = (key == "capture-after-ms" || key == "max-idle-ms") ? 0 : 1;
         if (!ok || value < minimum || value > maximum)
             return error(QStringLiteral("Invalid --%1: expected %2..%3.")
                              .arg(key)
@@ -381,6 +387,8 @@ int main(int argc, char** argv) {
         return error("--clock must be real or virtual.");
     if (parser.isSet("record") && parser.isSet("live"))
         return error("--record cannot be combined with --live.");
+    if (parser.isSet("max-idle-ms") && !parser.isSet("record"))
+        return error("--max-idle-ms requires --record.");
 
     QString script = parser.value("script");
     if (parser.isSet("script")) {
@@ -442,6 +450,7 @@ int main(int argc, char** argv) {
         cfg.startupTimeoutMs = numbers["startup-timeout-ms"];
         cfg.artifactDir = artifacts;
         cfg.recordPath = parser.isSet("record") ? recording : QString();
+        cfg.recordMaxIdleMs = numbers.value(QStringLiteral("max-idle-ms"), 0);
         cfg.environment = QProcessEnvironment::systemEnvironment();
         return qmltui::runner_cli::runInteractiveStdioMode(cfg);
     }
@@ -494,7 +503,11 @@ int main(int argc, char** argv) {
     set("HANDSHAKE_PATH", handshake);
     set("HANDSHAKE_TOKEN", token);
     if (parser.isSet("styled")) set("FINAL_STYLED", "1");
-    if (parser.isSet("record")) set("RECORD", QDir(artifacts).filePath(recording));
+    if (parser.isSet("record")) {
+        set("RECORD", QDir(artifacts).filePath(recording));
+        const int maxIdleMs = numbers.value(QStringLiteral("max-idle-ms"), 0);
+        if (maxIdleMs > 0) set("RECORD_MAX_IDLE_MS", QString::number(maxIdleMs));
+    }
     environment.insert("QT_FORCE_STDERR_LOGGING", "1");
     if ((hasProbeModifiers || parser.isSet("print") || parser.isSet("ruler")) &&
         !environment.contains("QMLTUI_DEBUG_PAINT_DIRTY")) {

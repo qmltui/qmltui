@@ -1,6 +1,7 @@
 #include <QCoreApplication>
 #include <QDir>
 #include <QFile>
+#include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QProcess>
@@ -140,6 +141,10 @@ private slots:
             << QStringList{"--capture-after-ms", "100", "--timeout-ms", "100"};
         QTest::newRow("record-live") << QStringList{"--eval", "x", "--record", "x.cast", "--live"};
         QTest::newRow("record-traversal") << QStringList{"--eval", "x", "--record", "../x.cast"};
+        QTest::newRow("max-idle-without-record")
+            << QStringList{"--eval", "x", "--max-idle-ms", "500"};
+        QTest::newRow("max-idle-negative")
+            << QStringList{"--eval", "x", "--record", "x.cast", "--max-idle-ms", "-1"};
         QTest::newRow("empty-eval") << QStringList{"--eval", " "};
         QTest::newRow("missing-script") << QStringList{"--script", "/does-not-exist/test.js"};
         QTest::newRow("bad-sizes") << QStringList{"--sizes", "80x0"};
@@ -218,6 +223,16 @@ private slots:
                            "--clock",  "virtual",
                            "--record", "tour.cast"}
             << 0 << QString("tour.cast");
+        QTest::newRow("virtual-record-max-idle")
+            << QStringList{"--eval",
+                           "app.marker('a'); app.advanceTime(2000); app.marker('b');",
+                           "--clock",
+                           "virtual",
+                           "--record",
+                           "tour.cast",
+                           "--max-idle-ms",
+                           "200"}
+            << 0 << QString("tour.cast");
         QTest::newRow("failure") << QStringList{"--eval", "app.fail('intentional')"} << 1
                                  << QString("failure.txt");
         QTest::newRow("module") << QStringList{"--script", QStringLiteral(QMLTUI_SCENARIOS) +
@@ -237,10 +252,20 @@ private slots:
         QVERIFY2(result.code == expected, result.err.constData());
         const QByteArray bytes = readFile(QDir(directory).filePath(artifact));
         QVERIFY(!bytes.isEmpty());
-        if (artifact != "tour.cast")
+        if (artifact != "tour.cast") {
             QVERIFY(bytes.contains("TESTRUNNER FIXTURE"));
-        else
+        } else {
             QVERIFY(bytes.contains("\"version\":2"));
+            if (options.contains("--max-idle-ms")) {
+                const QList<QByteArray> lines = bytes.trimmed().split('\n');
+                QVERIFY(lines.size() >= 3);
+                const QJsonArray lastEvent = QJsonDocument::fromJson(lines.last()).array();
+                QVERIFY(lastEvent.size() == 3);
+                QVERIFY2(lastEvent.at(0).toDouble() <= 0.4,
+                         qPrintable(QStringLiteral("Expected clamped cast <= 0.4s, got %1")
+                                        .arg(lastEvent.at(0).toDouble())));
+            }
+        }
         if (options.contains("--live"))
             QVERIFY(result.out.contains('\x1b'));
         else

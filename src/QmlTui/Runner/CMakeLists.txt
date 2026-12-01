@@ -15,6 +15,7 @@ add_library(QmlTuiRunner STATIC
     MemoryTerminalBackend.cpp
 )
 set_target_properties(QmlTuiRunner PROPERTIES POSITION_INDEPENDENT_CODE ON)
+target_compile_definitions(QmlTuiRunner PRIVATE QMLTUI_VERSION="${PROJECT_VERSION}")
 
 # Configuring the Runner target is what makes the scenario helpers
 # (qmltui_add_scenario, qmltui_add_scenario_test, qmltui_scenario_editor_support)

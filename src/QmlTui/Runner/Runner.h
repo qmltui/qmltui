@@ -185,9 +185,20 @@ public:
     // Starts an asciicast recording at relativePath beneath the artifact
     // directory, closing any recording in progress, and opens it with a full
     // repaint. Recording sessions are armed by QMLTUI_RUNNER_RECORD (CMake
-    // RECORD); without it the call fails.
-    Q_INVOKABLE void startRecording(const QString& relativePath);
+    // RECORD) or interactive sessions; without it the call fails. When
+    // maxIdleMs > 0, inter-event idle gaps in the written .cast are capped to
+    // maxIdleMs milliseconds.
+    Q_INVOKABLE void startRecording(const QString& relativePath, int maxIdleMs = 0);
+    // Freezes cast timestamp accumulation and discards incoming terminal output
+    // until resumeRecording() is called.
+    Q_INVOKABLE void pauseRecording();
+    // Resumes a paused recording without advancing timestamps across the pause,
+    // syncing viewport dimensions if resized and emitting a full repaint.
+    Q_INVOKABLE void resumeRecording();
     Q_INVOKABLE void stopRecording();
+    // Writes an asciicast "m" chapter marker at the current cast timestamp.
+    // While paused, attaches the marker to the frozen pause seam timestamp
+    // (before any resize or full repaint emitted on resume).
     Q_INVOKABLE void marker(const QString& label);
 
     Q_INVOKABLE QString frameText();
@@ -320,10 +331,11 @@ private:
     bool ensureScrollbackSession(const char* operation);
     void armRecording();
     void armRecordingCapabilities();
-    bool openCast(const QString& requestedPath, QString* error);
+    bool openCast(const QString& requestedPath, QString* error, int maxIdleMs = 0);
     void closeCast();
     void drainCast();
-    double castSeconds() const;
+    qint64 castElapsedMs() const;
+    QJsonObject recordingStateJson() const;
     QString scrollbackTextFrom(int fromRow, bool styled, QString* error) const;
     int validateTimeout(int timeoutMs);
     int resolveExpectTimeout(int timeoutMs);
@@ -383,6 +395,13 @@ private:
     QStringList m_updatedSnapshots;
     std::unique_ptr<CastRecorder> m_cast;
     qint64 m_castStartMs = 0;
+    qint64 m_castPausedAtMs = 0;
+    qint64 m_castPausedAccumMs = 0;
+    bool m_castPaused = false;
+    int m_castWidth = 0;
+    int m_castHeight = 0;
+    int m_castMaxIdleMs = 0;
+    QString m_castCurrentPath;
     QStringList m_castPaths;
     bool m_recordingArmed = false;
     bool m_updateSnapshots = false;

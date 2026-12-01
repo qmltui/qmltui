@@ -3,6 +3,7 @@
 #include <QCoreApplication>
 #include <QDeadlineTimer>
 #include <QDir>
+#include <QElapsedTimer>
 #include <QEventLoop>
 #include <QFile>
 #include <QFileInfo>
@@ -32,6 +33,21 @@ QJsonObject readJsonObject(const QString& path) {
     QFile file(path);
     if (!file.open(QIODevice::ReadOnly)) return {};
     return QJsonDocument::fromJson(file.readAll()).object();
+}
+
+bool containsTerminalControlSequence(const QByteArray& bytes) {
+    if (!bytes.contains('\x1b')) return false;
+    static const QByteArray sequences[] = {
+        QByteArrayLiteral("\x1b[?1049h"), QByteArrayLiteral("\x1b[?25l"),
+        QByteArrayLiteral("\x1b[?2004h"), QByteArrayLiteral("\x1b[c"),
+        QByteArrayLiteral("\x1b[?u"),     QByteArrayLiteral("\x1b[?2026$p"),
+        QByteArrayLiteral("\x1b[6n"),     QByteArrayLiteral("\x1b[?1000h"),
+        QByteArrayLiteral("\x1b[?1006h"),
+    };
+    for (const QByteArray& seq : sequences) {
+        if (bytes.contains(seq)) return true;
+    }
+    return false;
 }
 
 void terminateProcess(QProcess& process) {
@@ -104,7 +120,12 @@ void ChildSession::processStdoutLine(const QByteArray& rawLine) {
 }
 
 void ChildSession::drainStdout() {
-    m_stdoutBuffer.append(m_process.readAllStandardOutput());
+    const QByteArray chunk = m_process.readAllStandardOutput();
+    if (!chunk.isEmpty()) m_stdoutBuffer.append(chunk);
+    if (!m_readyReceived && !m_sawRawTerminalOutput &&
+        containsTerminalControlSequence(m_stdoutBuffer)) {
+        m_sawRawTerminalOutput = true;
+    }
     qsizetype newline = -1;
     while ((newline = m_stdoutBuffer.indexOf('\n')) >= 0) {
         const QByteArray line = m_stdoutBuffer.left(newline);
@@ -196,6 +217,9 @@ bool ChildSession::start(const LaunchConfig& config, QJsonObject* readyInfo, QSt
     m_artifactDir = config.artifactDir;
     m_clock = config.clock;
     m_operationTimeoutMs = config.operationTimeoutMs;
+    m_readyReceived = false;
+    m_sawRawTerminalOutput = false;
+    m_recordingState = {};
 
     QProcessEnvironment env = config.environment.isEmpty()
                                   ? QProcessEnvironment::systemEnvironment()
@@ -218,9 +242,14 @@ bool ChildSession::start(const LaunchConfig& config, QJsonObject* readyInfo, QSt
     setRunnerEnv(QStringLiteral("HANDSHAKE_TOKEN"), handshakeToken);
     setRunnerEnv(QStringLiteral("LIVE"), QStringLiteral("0"));
     if (config.liveStream) setRunnerEnv(QStringLiteral("LIVE_STREAM"), QStringLiteral("1"));
-    if (!config.recordPath.isEmpty())
+    if (!config.recordPath.isEmpty()) {
         setRunnerEnv(QStringLiteral("RECORD"),
                      QDir(config.artifactDir).filePath(config.recordPath));
+        if (config.recordMaxIdleMs > 0) {
+            setRunnerEnv(QStringLiteral("RECORD_MAX_IDLE_MS"),
+                         QString::number(config.recordMaxIdleMs));
+        }
+    }
 
     env.insert(QStringLiteral("QT_FORCE_STDERR_LOGGING"), QStringLiteral("1"));
     if (!env.contains(QStringLiteral("QMLTUI_DEBUG_PAINT_DIRTY")))
@@ -240,41 +269,115 @@ bool ChildSession::start(const LaunchConfig& config, QJsonObject* readyInfo, QSt
     m_pid = m_process.processId();
 
     bool handshakeOk = false;
+    bool handshakeInvalid = false;
+    bool handshakeHasInteractiveField = false;
+    bool handshakeNonInteractive = false;
+    QString handshakeMode;
+    QElapsedTimer rawTerminalGrace;
     QJsonObject ready;
-    while (!deadline.hasExpired()) {
-        if (!handshakeOk && QFileInfo::exists(handshakePath)) {
-            const QJsonObject ack = readJsonObject(handshakePath);
-            if (ack.value(QStringLiteral("protocolVersion")).toInt(-1) != 1 ||
-                ack.value(QStringLiteral("token")).toString() != handshakeToken ||
-                ack.value(QStringLiteral("pid")).toInteger(-1) != m_pid) {
-                terminateProcess(m_process);
-                if (error) *error = QStringLiteral("Invalid Runner activation handshake.");
-                return false;
-            }
-            handshakeOk = true;
+    const auto inspectHandshakeFile = [&] {
+        if (handshakeOk || handshakeNonInteractive || handshakeInvalid ||
+            !QFileInfo::exists(handshakePath)) {
+            return;
         }
+        const QJsonObject ack = readJsonObject(handshakePath);
+        if (ack.value(QStringLiteral("protocolVersion")).toInt(-1) != 1 ||
+            ack.value(QStringLiteral("token")).toString() != handshakeToken ||
+            ack.value(QStringLiteral("pid")).toInteger(-1) != m_pid) {
+            handshakeInvalid = true;
+            return;
+        }
+        handshakeHasInteractiveField = ack.contains(QStringLiteral("interactive"));
+        handshakeMode = ack.value(QStringLiteral("mode")).toString();
+        if (handshakeHasInteractiveField && !ack.value(QStringLiteral("interactive")).toBool()) {
+            handshakeNonInteractive = true;
+            return;
+        }
+        handshakeOk = true;
+    };
+
+    while (!deadline.hasExpired()) {
+        inspectHandshakeFile();
+        if (handshakeInvalid || handshakeNonInteractive) break;
         const int slice = static_cast<int>(
             (std::min<qint64>)(50, (std::max<qint64>)(1, deadline.remainingTime())));
         if (waitForEventOrReply(-1, slice, &ready)) break;
         if (m_exited) break;
+        if (!handshakeOk && m_sawRawTerminalOutput) {
+            if (!rawTerminalGrace.isValid())
+                rawTerminalGrace.start();
+            else if (rawTerminalGrace.elapsed() >= 200)
+                break;
+        }
+    }
+    inspectHandshakeFile();
+    if (handshakeInvalid) {
+        terminateProcess(m_process);
+        if (error) *error = QStringLiteral("Invalid Runner activation handshake.");
+        return false;
     }
 
     if (ready.isEmpty()) {
+        drainStdout();
         drainStderr();
         terminateProcess(m_process);
-        QString detail =
-            handshakeOk
-                ? QStringLiteral(
-                      "Application activated Runner but did not emit initial ready frame.")
-                : QStringLiteral(
-                      "Runner did not activate. Link an interactive-capable QmlTui::Runner or "
-                      "increase --startup-timeout-ms.");
-        if (!m_allLogs.isEmpty())
+        QString detail;
+        if (handshakeNonInteractive) {
+            detail =
+                QStringLiteral(
+                    "Target binary completed a non-interactive Runner handshake%1 instead of "
+                    "interactive session mode. Ensure the target is not hard-coded to an "
+                    "embedded scenario and links an interactive-capable QmlTui::Runner "
+                    "(QmlTui >= 0.7).")
+                    .arg(handshakeMode.isEmpty() ? QString()
+                                                 : QStringLiteral(" (mode=%1)").arg(handshakeMode));
+        } else if (handshakeOk) {
+            const QJsonObject resObj =
+                readJsonObject(QDir(m_artifactDir).filePath(QStringLiteral("result.json")));
+            const QString resMode = resObj.value(QStringLiteral("mode")).toString();
+            if (!handshakeHasInteractiveField ||
+                (!resMode.isEmpty() && resMode != QLatin1String("interactive"))) {
+                detail = QStringLiteral(
+                    "Target binary completed a Runner handshake without interactive session "
+                    "support (no ready event received). It appears to link an older "
+                    "QmlTui::Runner without interactive session support or run an embedded "
+                    "scenario; rebuild against QmlTui >= 0.7.");
+            } else {
+                detail =
+                    QStringLiteral("Application activated Runner interactive mode but did not emit "
+                                   "initial ready frame within %1 ms.")
+                        .arg(config.startupTimeoutMs);
+            }
+        } else if (m_sawRawTerminalOutput) {
+            detail = QStringLiteral(
+                "Target binary wrote raw terminal control sequences to stdout instead of "
+                "activating Runner interactive mode. It either does not link QmlTui::Runner or "
+                "links an older QmlTui::Runner (pre-0.7) without interactive session support; "
+                "rebuild against QmlTui >= 0.7.");
+        } else if (m_exited) {
+            detail = QStringLiteral(
+                         "Application exited (%1, exitCode=%2) before activating Runner "
+                         "interactive mode. Ensure it links an interactive-capable QmlTui::Runner "
+                         "(rebuild if linked against QmlTui < 0.7) and calls "
+                         "Runner::startFromEnvironment() for C++-created Terminals.")
+                         .arg(m_exitStatus == QProcess::NormalExit ? QStringLiteral("normal")
+                                                                   : QStringLiteral("crash"))
+                         .arg(m_exitCode);
+        } else {
+            detail = QStringLiteral(
+                         "Runner interactive mode did not activate within %1 ms. Ensure the "
+                         "target binary links an interactive-capable QmlTui::Runner (rebuild if "
+                         "linked against QmlTui < 0.7), calls Runner::startFromEnvironment() for "
+                         "C++-created Terminals, or increase --startup-timeout-ms.")
+                         .arg(config.startupTimeoutMs);
+        }
+        if (!m_allLogs.isEmpty() && !m_sawRawTerminalOutput)
             detail += QStringLiteral("\nLogs:\n") + m_allLogs.join(QLatin1Char('\n'));
         if (error) *error = detail;
         return false;
     }
 
+    m_readyReceived = true;
     m_mode = ready.value(QStringLiteral("mode")).toString(QStringLiteral("AltScreen"));
     m_clock = ready.value(QStringLiteral("clock")).toString(config.clock);
     m_viewport = ready.value(QStringLiteral("viewport")).toObject();
@@ -283,6 +386,7 @@ bool ChildSession::start(const LaunchConfig& config, QJsonObject* readyInfo, QSt
     m_lastFrame = ready.value(QStringLiteral("frame")).toString();
     m_lastFrameCount = ready.value(QStringLiteral("frameCount")).toInt(0);
     m_lastFrameStats = ready.value(QStringLiteral("frameStats")).toObject();
+    m_recordingState = ready.value(QStringLiteral("recording")).toObject();
     if (ready.contains(QStringLiteral("ansi"))) {
         QJsonObject frameEv{{QStringLiteral("event"), QStringLiteral("frame")},
                             {QStringLiteral("frameCount"), m_lastFrameCount},
@@ -338,16 +442,18 @@ QJsonObject ChildSession::executeCommand(const QString& cmd, const QJsonObject& 
                            {QStringLiteral("stepCount"), static_cast<int>(m_history.size())}};
     }
     if (cmd == QLatin1String("info")) {
-        return QJsonObject{{QStringLiteral("ok"), true},
-                           {QStringLiteral("running"), isRunning()},
-                           {QStringLiteral("pid"), m_pid},
-                           {QStringLiteral("mode"), m_mode},
-                           {QStringLiteral("clock"), m_clock},
-                           {QStringLiteral("viewport"), m_viewport},
-                           {QStringLiteral("artifacts"), m_artifactDir},
-                           {QStringLiteral("frameCount"), m_lastFrameCount},
-                           {QStringLiteral("frameStats"), m_lastFrameStats},
-                           {QStringLiteral("stepCount"), static_cast<int>(m_history.size())}};
+        QJsonObject info{{QStringLiteral("ok"), true},
+                         {QStringLiteral("running"), isRunning()},
+                         {QStringLiteral("pid"), m_pid},
+                         {QStringLiteral("mode"), m_mode},
+                         {QStringLiteral("clock"), m_clock},
+                         {QStringLiteral("viewport"), m_viewport},
+                         {QStringLiteral("artifacts"), m_artifactDir},
+                         {QStringLiteral("frameCount"), m_lastFrameCount},
+                         {QStringLiteral("frameStats"), m_lastFrameStats},
+                         {QStringLiteral("stepCount"), static_cast<int>(m_history.size())}};
+        if (!m_recordingState.isEmpty()) info.insert(QStringLiteral("recording"), m_recordingState);
+        return info;
     }
 
     if (m_exited || m_process.state() != QProcess::Running) {
@@ -431,16 +537,22 @@ QJsonObject ChildSession::executeCommand(const QString& cmd, const QJsonObject& 
         m_lastFrameCount = reply.value(QStringLiteral("frameCount")).toInt(m_lastFrameCount);
     if (reply.contains(QStringLiteral("frameStats")))
         m_lastFrameStats = reply.value(QStringLiteral("frameStats")).toObject();
-    if (cmd == QLatin1String("setLiveStream") && reply.contains(QStringLiteral("ansi"))) {
-        QJsonObject frameEv{{QStringLiteral("event"), QStringLiteral("frame")},
-                            {QStringLiteral("frameCount"), m_lastFrameCount},
-                            {QStringLiteral("viewport"), m_viewport},
-                            {QStringLiteral("ansi"), reply.value(QStringLiteral("ansi"))}};
-        if (reply.contains(QStringLiteral("scrollbackAnsi"))) {
-            frameEv.insert(QStringLiteral("scrollbackAnsi"),
-                           reply.value(QStringLiteral("scrollbackAnsi")));
+    if (cmd == QLatin1String("setLiveStream")) {
+        if (!reply.value(QStringLiteral("liveStream")).toBool(false)) {
+            m_lastLiveFrameEvent = {};
+        } else if (reply.contains(QStringLiteral("ansi"))) {
+            QJsonObject frameEv{{QStringLiteral("event"), QStringLiteral("frame")},
+                                {QStringLiteral("frameCount"), m_lastFrameCount},
+                                {QStringLiteral("viewport"), m_viewport},
+                                {QStringLiteral("ansi"), reply.value(QStringLiteral("ansi"))}};
+            if (reply.contains(QStringLiteral("scrollbackAnsi"))) {
+                frameEv.insert(QStringLiteral("scrollbackAnsi"),
+                               reply.value(QStringLiteral("scrollbackAnsi")));
+            }
+            m_lastLiveFrameEvent = frameEv;
         }
-        m_lastLiveFrameEvent = frameEv;
+    } else if (cmd != QLatin1String("ping")) {
+        m_recordingState = reply.value(QStringLiteral("recording")).toObject();
     }
 
     if (reply.value(QStringLiteral("ok")).toBool() &&

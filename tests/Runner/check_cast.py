@@ -18,6 +18,7 @@ def main() -> int:
     parser.add_argument("--min-events", type=int, default=1)
     parser.add_argument("--resize")
     parser.add_argument("--min-duration", type=float, default=0)
+    parser.add_argument("--max-duration", type=float, default=None)
     args = parser.parse_args()
 
     with open(args.cast, encoding="utf-8") as handle:
@@ -61,6 +62,8 @@ def main() -> int:
         print(f"missing resize {args.resize}"); return 1
     if last < args.min_duration:
         print(f"duration {last} below {args.min_duration}"); return 1
+    if args.max_duration is not None and last > args.max_duration:
+        print(f"duration {last} above {args.max_duration}"); return 1
     if "\x1b[38;2;" not in output and "\x1b[48;2;" not in output:
         print("missing TrueColor output"); return 1
     for probe in ("\x1b[c", "\x1b[?u", "\x1b[?2026$p", "\x1b[16t"):

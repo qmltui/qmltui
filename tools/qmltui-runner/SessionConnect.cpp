@@ -29,11 +29,13 @@ void printConnectHelp() {
   eval <js-code> [--no-record]         frame [--diff] [--styled] [--scrollback]
   scrollback [--from-row N] [--styled] tree [--include-hidden]
   cell <x> <y> / find-text / item-rect stats / logs [--all]
-  marker <label> / record start|stop   export [-o <file>]
-  list                                 List active sessions
-  mode on|off|diff|ruler|plain         Change default output after each step
+  marker <label>                       Write an asciicast chapter marker
+  record start <rel.cast> [--max-idle-ms <ms>] | pause | resume | stop
+  export [-o <file>]                   Export successful steps to .js scenario
+  status / list                        Show session status or list active sessions
+  mode on|off|diff|ruler|plain|quiet   Change default output after each step
   detach | exit | quit (or Ctrl+D)     Leave console (keeps session running)
-  stop [--export <file>]               Stop the session and leave console
+  stop [--export <file>] [--quiet]     Stop the session and leave console
 )";
 }
 
@@ -42,6 +44,22 @@ void printStepReply(const ParsedSessionStep& step, const QJsonObject& reply) {
         QTextStream(stdout) << QString::fromUtf8(
                                    QJsonDocument(reply).toJson(QJsonDocument::Compact))
                             << '\n';
+        return;
+    }
+    if (step.suppressOutput) {
+        if (!reply.value(QStringLiteral("ok")).toBool()) {
+            const QString errMsg = reply.value(QStringLiteral("error")).toString();
+            if (!errMsg.isEmpty()) QTextStream(stderr) << "Error: " << errMsg << '\n';
+        } else {
+            const QJsonObject stats = reply.value(QStringLiteral("frameStats")).toObject();
+            const int dirty = stats.value(QStringLiteral("dirtyDuringPaint")).toInt();
+            if (dirty > 0) {
+                QTextStream(stderr)
+                    << "WARNING: dirtyDuringPaint detected (frame=" << dirty
+                    << ", total=" << stats.value(QStringLiteral("dirtyDuringPaintTotal")).toInt()
+                    << ")\n";
+            }
+        }
         return;
     }
     if (step.verb == QLatin1String("tree") && reply.value(QStringLiteral("ok")).toBool()) {
@@ -72,14 +90,20 @@ int runSessionConnect(const QStringList& args, bool defaultBatch) {
     QStringList positional;
     QString err;
     const QString connectVerb = defaultBatch ? QStringLiteral("batch") : QStringLiteral("connect");
-    const QStringList allowedConnectFlags = {
-        QStringLiteral("--session"),  QStringLiteral("--ruler"),
-        QStringLiteral("--no-ruler"), QStringLiteral("--plain"),
-        QStringLiteral("--no-frame"), QStringLiteral("--diff"),
-        QStringLiteral("--styled"),   QStringLiteral("--scrollback"),
-        QStringLiteral("--tree"),     QStringLiteral("--include-hidden"),
-        QStringLiteral("--batch"),    QStringLiteral("--continue-on-error"),
-        QStringLiteral("--json")};
+    const QStringList allowedConnectFlags = {QStringLiteral("--session"),
+                                             QStringLiteral("--ruler"),
+                                             QStringLiteral("--no-ruler"),
+                                             QStringLiteral("--plain"),
+                                             QStringLiteral("--no-frame"),
+                                             QStringLiteral("--diff"),
+                                             QStringLiteral("--quiet"),
+                                             QStringLiteral("--styled"),
+                                             QStringLiteral("--scrollback"),
+                                             QStringLiteral("--tree"),
+                                             QStringLiteral("--include-hidden"),
+                                             QStringLiteral("--batch"),
+                                             QStringLiteral("--continue-on-error"),
+                                             QStringLiteral("--json")};
     if (!parseStepArgs(args, &defaults, &positional, &err) ||
         !validateAllowedFlags(connectVerb, defaults.explicitFlags, allowedConnectFlags, &err)) {
         if (defaults.json) {
@@ -93,10 +117,19 @@ int runSessionConnect(const QStringList& args, bool defaultBatch) {
         }
         return 2;
     }
+    if (defaults.quiet && defaults.json) {
+        const QString msg = QStringLiteral("--quiet cannot be combined with --json.");
+        QTextStream(stdout) << QString::fromUtf8(
+                                   QJsonDocument(QJsonObject{{QStringLiteral("ok"), false},
+                                                             {QStringLiteral("error"), msg}})
+                                       .toJson(QJsonDocument::Compact))
+                            << '\n';
+        return 2;
+    }
     if (positional.size() > 1) {
         const QString usage = QStringLiteral(
             "Usage: qmltui-runner session connect [session-id] [--no-frame] [--diff] "
-            "[--no-ruler|--plain] [--batch] [--continue-on-error] [--json]");
+            "[--no-ruler|--plain] [--quiet] [--batch] [--continue-on-error] [--json]");
         if (defaults.json) {
             QTextStream(stdout) << QString::fromUtf8(
                                        QJsonDocument(QJsonObject{{QStringLiteral("ok"), false},
@@ -169,7 +202,7 @@ int runSessionConnect(const QStringList& args, bool defaultBatch) {
         }
         if (verb == QLatin1String("mode")) {
             if (rest.size() != 1) {
-                QTextStream(stderr) << "Usage: mode on|off|diff|ruler|plain\n";
+                QTextStream(stderr) << "Usage: mode on|off|diff|ruler|plain|quiet\n";
                 lastExitCode = 2;
                 if (defaults.batch && !defaults.continueOnError) return 2;
                 continue;
@@ -179,25 +212,64 @@ int runSessionConnect(const QStringList& args, bool defaultBatch) {
                 defaults.includeFrame = true;
                 defaults.showRuler = true;
                 defaults.showDiff = false;
+                defaults.quiet = false;
             } else if (setting == QLatin1String("plain")) {
                 defaults.includeFrame = true;
                 defaults.showRuler = false;
                 defaults.showDiff = false;
+                defaults.quiet = false;
             } else if (setting == QLatin1String("off")) {
                 defaults.includeFrame = false;
                 defaults.showDiff = false;
+                defaults.quiet = false;
             } else if (setting == QLatin1String("diff")) {
                 defaults.includeFrame = true;
                 defaults.showDiff = true;
+                defaults.quiet = false;
+            } else if (setting == QLatin1String("quiet")) {
+                defaults.includeFrame = false;
+                defaults.showDiff = false;
+                defaults.quiet = true;
             } else {
                 QTextStream(stderr) << "Unknown mode \"" << setting
-                                    << "\": expected on, off, diff, ruler, or plain.\n";
+                                    << "\": expected on, off, diff, ruler, plain, or quiet.\n";
                 lastExitCode = 2;
                 if (defaults.batch && !defaults.continueOnError) return 2;
                 continue;
             }
             if (interactivePrompt)
                 QTextStream(stderr) << "Default frame output set to: " << setting << '\n';
+            continue;
+        }
+        if (verb == QLatin1String("status")) {
+            StepOptions statusOpts = defaults;
+            QStringList statusPos;
+            err.clear();
+            if (!parseStepArgs(rest, &statusOpts, &statusPos, &err) ||
+                !validateAllowedFlags(QStringLiteral("status"), statusOpts.explicitFlags,
+                                      {QStringLiteral("--json")}, &err) ||
+                !statusPos.isEmpty()) {
+                QTextStream(stderr)
+                    << "Error: " << (err.isEmpty() ? QStringLiteral("Usage: status [--json]") : err)
+                    << '\n';
+                lastExitCode = 2;
+                if (defaults.batch && !defaults.continueOnError) return 2;
+                continue;
+            }
+            QJsonObject reply;
+            if (!sendSessionRequest(session.socketName,
+                                    QJsonObject{{QStringLiteral("cmd"), QStringLiteral("ping")}},
+                                    &reply, &err, 5000)) {
+                QTextStream(stderr) << "Error: " << err << '\n';
+                return 2;
+            }
+            if (statusOpts.json) {
+                QTextStream(stdout)
+                    << QString::fromUtf8(QJsonDocument(reply).toJson(QJsonDocument::Compact))
+                    << '\n';
+            } else {
+                QTextStream(stdout) << formatSessionStatus(reply);
+            }
             continue;
         }
         if (verb == QLatin1String("list")) {
@@ -270,13 +342,21 @@ int runSessionConnect(const QStringList& args, bool defaultBatch) {
             err.clear();
             if (!parseStepArgs(rest, &stopOpts, &stopPos, &err) ||
                 !validateAllowedFlags(QStringLiteral("stop"), stopOpts.explicitFlags,
-                                      {QStringLiteral("--export"), QStringLiteral("--json")},
+                                      {QStringLiteral("--export"), QStringLiteral("--quiet"),
+                                       QStringLiteral("--json")},
                                       &err) ||
                 !stopPos.isEmpty()) {
                 QTextStream(stderr)
                     << "Error: "
-                    << (err.isEmpty() ? QStringLiteral("Usage: stop [--export <file>]") : err)
+                    << (err.isEmpty() ? QStringLiteral("Usage: stop [--export <file>] [--quiet]")
+                                      : err)
                     << '\n';
+                lastExitCode = 2;
+                if (defaults.batch && !defaults.continueOnError) return 2;
+                continue;
+            }
+            if (stopOpts.quiet && stopOpts.json) {
+                QTextStream(stderr) << "Error: --quiet cannot be combined with --json.\n";
                 lastExitCode = 2;
                 if (defaults.batch && !defaults.continueOnError) return 2;
                 continue;
@@ -302,7 +382,7 @@ int runSessionConnect(const QStringList& args, bool defaultBatch) {
             } else if (!stoppedOk) {
                 QTextStream(stderr)
                     << "Error: " << reply.value(QStringLiteral("error")).toString() << '\n';
-            } else {
+            } else if (!stopOpts.quiet) {
                 QTextStream out(stdout);
                 out << "Stopped session " << session.id
                     << " (artifacts: " << reply.value(QStringLiteral("artifacts")).toString()

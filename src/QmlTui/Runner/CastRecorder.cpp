@@ -4,10 +4,12 @@
 #include <QJsonDocument>
 #include <QJsonObject>
 
+#include <algorithm>
+
 namespace qmltui {
 
 bool CastRecorder::open(const QString& path, int columns, int rows, const QString& title,
-                        QString* error) {
+                        QString* error, int maxIdleMs) {
     close();
     m_file.setFileName(path);
     if (!m_file.open(QIODevice::WriteOnly | QIODevice::Truncate)) {
@@ -38,23 +40,35 @@ bool CastRecorder::open(const QString& path, int columns, int rows, const QStrin
         m_file.close();
         return false;
     }
+    m_maxIdleMs = (std::max)(0, maxIdleMs);
+    m_lastRawMs = 0;
+    m_emittedMs = 0;
     return true;
 }
 
-void CastRecorder::output(double seconds, const std::string& bytes) {
-    event(seconds, "o", QString::fromUtf8(bytes.data(), static_cast<qsizetype>(bytes.size())));
+void CastRecorder::output(qint64 elapsedMs, const std::string& bytes) {
+    event(elapsedMs, "o", QString::fromUtf8(bytes.data(), static_cast<qsizetype>(bytes.size())));
 }
 
-void CastRecorder::marker(double seconds, const QString& label) {
-    event(seconds, "m", label);
+void CastRecorder::marker(qint64 elapsedMs, const QString& label) {
+    event(elapsedMs, "m", label);
 }
 
-void CastRecorder::resize(double seconds, int columns, int rows) {
-    event(seconds, "r", QStringLiteral("%1x%2").arg(columns).arg(rows));
+void CastRecorder::resize(qint64 elapsedMs, int columns, int rows) {
+    event(elapsedMs, "r", QStringLiteral("%1x%2").arg(columns).arg(rows));
 }
 
-void CastRecorder::event(double seconds, const char* code, const QString& data) {
+void CastRecorder::event(qint64 elapsedMs, const char* code, const QString& data) {
     if (!m_file.isOpen()) return;
+    const qint64 rawMs = (std::max<qint64>)(0, elapsedMs);
+    qint64 outMs = rawMs;
+    if (m_maxIdleMs > 0) {
+        const qint64 rawDelta = (std::max<qint64>)(0, rawMs - m_lastRawMs);
+        m_lastRawMs = (std::max)(m_lastRawMs, rawMs);
+        m_emittedMs += (std::min)(rawDelta, m_maxIdleMs);
+        outMs = m_emittedMs;
+    }
+    const double seconds = static_cast<double>(outMs) / 1000.0;
     const QJsonArray line{seconds, QString::fromLatin1(code), data};
     const QByteArray lineBytes = QJsonDocument(line).toJson(QJsonDocument::Compact);
     if (m_file.write(lineBytes) != lineBytes.size() || m_file.write("\n") != 1) {
@@ -64,6 +78,9 @@ void CastRecorder::event(double seconds, const char* code, const QString& data) 
 
 void CastRecorder::close() {
     if (m_file.isOpen()) m_file.close();
+    m_maxIdleMs = 0;
+    m_lastRawMs = 0;
+    m_emittedMs = 0;
 }
 
 } // namespace qmltui

@@ -115,7 +115,7 @@ int main(int argc, char* argv[]) {
    qmltui-runner --script tour.js --clock virtual --columns 90 --rows 28 \
      --record tour.cast --artifacts /tmp/demo-cast -- ./build/my_app
    ```
-   Under `--clock virtual`, timestamps advance strictly via `app.sleep(ms)` / `app.advanceTime(ms)`, producing byte-identical `.cast` files across machines. Use `app.marker("Step title")` for chapter markers, and `app.stopRecording()` / `app.startRecording("part2.cast")` when splitting clips.
+   Under `--clock virtual`, timestamps advance strictly via `app.sleep(ms)` / `app.advanceTime(ms)`, producing byte-identical `.cast` files across machines. Use `app.marker("Step title")` for chapter markers, `app.pauseRecording()` / `app.resumeRecording()` to skip setup or churn without advancing cast timestamps, `--max-idle-ms <ms>` (or `app.startRecording("part2.cast", { maxIdleMs })`) to cap inter-event idle gaps, and `app.stopRecording()` / `app.startRecording("part2.cast")` when splitting clips.
 2. **GIF rendering with `agg`**:
    Convert `.cast` to `.gif` with Asciinema's `agg` (`agg --renderer resvg --font-size 24 --line-height 1.08 tour.cast tour.gif`) or register `RECORD tour.cast` in CMake and run `ctest --test-dir build -L Demo --output-on-failure`.
 

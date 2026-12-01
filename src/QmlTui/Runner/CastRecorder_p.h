@@ -15,19 +15,24 @@ namespace qmltui {
 // a byte-identical cast.
 class CastRecorder {
 public:
-    bool open(const QString& path, int columns, int rows, const QString& title, QString* error);
+    bool open(const QString& path, int columns, int rows, const QString& title, QString* error,
+              int maxIdleMs = 0);
     bool isOpen() const { return m_file.isOpen(); }
     QString path() const { return m_file.fileName(); }
+    int maxIdleMs() const { return static_cast<int>(m_maxIdleMs); }
 
-    void output(double seconds, const std::string& bytes);
-    void marker(double seconds, const QString& label);
-    void resize(double seconds, int columns, int rows);
+    void output(qint64 elapsedMs, const std::string& bytes);
+    void marker(qint64 elapsedMs, const QString& label);
+    void resize(qint64 elapsedMs, int columns, int rows);
     void close();
 
 private:
-    void event(double seconds, const char* code, const QString& data);
+    void event(qint64 elapsedMs, const char* code, const QString& data);
 
     QFile m_file;
+    qint64 m_maxIdleMs = 0;
+    qint64 m_lastRawMs = 0;
+    qint64 m_emittedMs = 0;
 };
 
 } // namespace qmltui

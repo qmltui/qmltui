@@ -210,6 +210,8 @@ void Runner::startInteractiveSession() {
     ready.insert(QStringLiteral("frameStats"), QJsonObject::fromVariantMap(frameStats()));
     if (Clock::isVirtual())
         ready.insert(QStringLiteral("virtualTimeMs"), Clock::instance()->elapsed());
+    const QJsonObject rec = recordingStateJson();
+    if (!rec.isEmpty()) ready.insert(QStringLiteral("recording"), rec);
     if (m_liveStream) {
         const QByteArray ansi = currentAnsiFrameBytes();
         if (!ansi.isEmpty())
@@ -649,18 +651,52 @@ void Runner::processInteractiveLine(const QByteArray& rawLine) {
         resultValue = frameCount();
     } else if (cmd == QLatin1String("startRecording")) {
         QString path;
-        if (requireStringArg(args, QStringLiteral("path"), &path, &argError))
-            startRecording(path);
-        else
+        if (requireStringArg(args, QStringLiteral("path"), &path, &argError)) {
+            const int maxIdleMs = optionalIntArg(args, QStringLiteral("maxIdleMs"), 0);
+            startRecording(path, maxIdleMs);
+        } else {
             failArg();
+        }
+    } else if (cmd == QLatin1String("pauseRecording")) {
+        if (!m_cast || !m_cast->isOpen()) {
+            failScenario(QStringLiteral("Cannot pause recording: no recording is in progress"),
+                         false);
+        } else if (m_castPaused) {
+            failScenario(QStringLiteral("Cannot pause recording: recording is already paused"),
+                         false);
+        } else {
+            pauseRecording();
+        }
+    } else if (cmd == QLatin1String("resumeRecording")) {
+        if (!m_cast || !m_cast->isOpen()) {
+            failScenario(QStringLiteral("Cannot resume recording: no recording is in progress"),
+                         false);
+        } else if (!m_castPaused) {
+            failScenario(QStringLiteral("Cannot resume recording: recording is not paused"), false);
+        } else {
+            resumeRecording();
+        }
     } else if (cmd == QLatin1String("stopRecording")) {
-        stopRecording();
+        if (!m_cast || !m_cast->isOpen()) {
+            failScenario(QStringLiteral("Cannot stop recording: no recording is in progress"),
+                         false);
+        } else {
+            stopRecording();
+        }
     } else if (cmd == QLatin1String("marker")) {
         QString label;
-        if (requireStringArg(args, QStringLiteral("label"), &label, &argError))
-            marker(label);
-        else
+        if (requireStringArg(args, QStringLiteral("label"), &label, &argError)) {
+            if (!m_cast || !m_cast->isOpen()) {
+                failScenario(
+                    QStringLiteral("Cannot write marker \"%1\": no recording is in progress")
+                        .arg(label),
+                    false);
+            } else {
+                marker(label);
+            }
+        } else {
             failArg();
+        }
     } else if (cmd == QLatin1String("eval")) {
         QString code;
         if (requireStringArg(args, QStringLiteral("code"), &code, &argError)) {
@@ -758,6 +794,8 @@ void Runner::processInteractiveLine(const QByteArray& rawLine) {
                  Clock::isVirtual() ? QStringLiteral("virtual") : QStringLiteral("real"));
     if (Clock::isVirtual())
         reply.insert(QStringLiteral("virtualTimeMs"), Clock::instance()->elapsed());
+    const QJsonObject rec = recordingStateJson();
+    if (!rec.isEmpty()) reply.insert(QStringLiteral("recording"), rec);
     if (m_appQuitRequested) reply.insert(QStringLiteral("exiting"), true);
 
     if (includeFrame && frameError.isEmpty()) reply.insert(QStringLiteral("frame"), frameAfter);

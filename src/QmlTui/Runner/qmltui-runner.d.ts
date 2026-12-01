@@ -125,6 +125,11 @@ interface QmlTuiItemTreeOptions {
     includeHidden?: boolean;
 }
 
+interface QmlTuiRecordOptions {
+    /** Maximum idle gap between recorded events in milliseconds (0 = unlimited, 1..300000). */
+    maxIdleMs?: number;
+}
+
 interface QmlTuiSize {
     columns: number;
     rows: number;
@@ -317,10 +322,15 @@ interface Runner {
                              options?: QmlTuiScrollbackOptions & QmlTuiTimeoutOptions): void;
 
     /** Starts an asciicast at an artifact path (needs QMLTUI_RUNNER_RECORD); closes any open one and opens with a full repaint. */
-    startRecording(relativePath: string): void;
+    startRecording(relativePath: string, maxIdleMs?: number): void;
+    startRecording(relativePath: string, options?: QmlTuiRecordOptions): void;
+    /** Freezes timestamp accumulation and frame capture on the active recording until resumeRecording(). */
+    pauseRecording(): void;
+    /** Resumes a paused recording without advancing timestamps across the pause, emitting a full repaint. */
+    resumeRecording(): void;
     /** Closes the recording in progress. */
     stopRecording(): void;
-    /** Writes a labelled marker event into the recording in progress. */
+    /** Writes a labelled marker event at the current cast timestamp (or at the frozen pause seam timestamp while paused, before any resume resize/repaint). */
     marker(label: string): void;
 
     /** Normalized text of the current committed frame, without waiting. */

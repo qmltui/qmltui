@@ -1,6 +1,7 @@
 #include "SessionDaemon.h"
 #include "ChildSession.h"
 #include "Formatters.h"
+#include "LiveConsole.h"
 #include "TerminalSize.h"
 
 #include <QCoreApplication>
@@ -27,8 +28,6 @@
 #endif
 
 #include <algorithm>
-#include <csignal>
-#include <cstdio>
 #include <functional>
 #include <memory>
 
@@ -293,17 +292,28 @@ QList<SessionInfo> listActiveSessions() {
 
 bool resolveActiveSession(const QString& requestedId, SessionInfo* out, QString* error) {
     const QList<SessionInfo> sessions = listActiveSessions();
-    if (!requestedId.isEmpty()) {
+    QString effectiveId = requestedId.trimmed();
+    bool fromEnv = false;
+    if (effectiveId.isEmpty()) {
+        effectiveId = qEnvironmentVariable("QMLTUI_RUNNER_SESSION").trimmed();
+        fromEnv = !effectiveId.isEmpty();
+    }
+    if (!effectiveId.isEmpty()) {
         for (const SessionInfo& s : sessions) {
-            if (s.id == requestedId) {
+            if (s.id == effectiveId) {
                 if (out) *out = s;
                 return true;
             }
         }
         if (error) {
             *error =
-                QStringLiteral("No active session named \"%1\". Run `qmltui-runner session list`.")
-                    .arg(requestedId);
+                fromEnv
+                    ? QStringLiteral("No active session named \"%1\" (from QMLTUI_RUNNER_SESSION). "
+                                     "Run `qmltui-runner session list`.")
+                          .arg(effectiveId)
+                    : QStringLiteral(
+                          "No active session named \"%1\". Run `qmltui-runner session list`.")
+                          .arg(effectiveId);
         }
         return false;
     }
@@ -337,35 +347,24 @@ bool resolveActiveSession(const QString& requestedId, SessionInfo* out, QString*
 
 namespace {
 
-volatile std::sig_atomic_t g_liveSignalStop = 0;
-
-void handleLiveStopSignal(int) {
-    g_liveSignalStop = 1;
-}
-
-void writeStdoutBytes(const QByteArray& bytes) {
-    if (bytes.isEmpty()) return;
-    std::fwrite(bytes.constData(), 1, static_cast<size_t>(bytes.size()), stdout);
-    std::fflush(stdout);
-}
-
-void enterLiveScreen(const QString& title) {
+bool enterLiveScreen(const QString& title) {
     QByteArray seq("\033[?1049h\033[?25l\033[2J\033[H");
     if (!title.isEmpty()) seq += "\033]0;" + title.toUtf8() + "\033\\";
-    writeStdoutBytes(seq);
+    return writeLiveStdoutBytes(seq);
 }
 
 void leaveLiveScreen() {
-    writeStdoutBytes(QByteArrayLiteral("\033[0m\033[?25h\033[?1049l"));
+    writeLiveStdoutBestEffort(QByteArrayLiteral("\033[0m\033[?7h\033[?25h\033[?1049l"));
 }
 
-void paintLiveFrameEvent(const QJsonObject& ev) {
+bool paintLiveFrameEvent(const QJsonObject& ev, const QSize& maxViewport = {},
+                         const QString& footerNotice = {}) {
     const QByteArray ansi =
         QByteArray::fromBase64(ev.value(QStringLiteral("ansi")).toString().toLatin1());
-    if (ansi.isEmpty()) return;
+    if (ansi.isEmpty()) return !isLiveStopRequested();
     const QByteArray sbAnsi =
         QByteArray::fromBase64(ev.value(QStringLiteral("scrollbackAnsi")).toString().toLatin1());
-    writeStdoutBytes(renderLiveAnsiFrame(ansi, sbAnsi));
+    return writeLiveStdoutBytes(renderLiveAnsiFrame(ansi, sbAnsi, maxViewport, footerNotice));
 }
 
 int runSessionDaemonCore(const QJsonObject& spec, bool foregroundLive) {
@@ -415,6 +414,7 @@ int runSessionDaemonCore(const QJsonObject& spec, bool foregroundLive) {
     cfg.startupTimeoutMs = spec.value(QStringLiteral("startupTimeoutMs")).toInt(5000);
     cfg.artifactDir = spec.value(QStringLiteral("artifactDir")).toString();
     cfg.recordPath = spec.value(QStringLiteral("recordPath")).toString();
+    cfg.recordMaxIdleMs = spec.value(QStringLiteral("recordMaxIdleMs")).toInt(0);
     cfg.liveStream = foregroundLive;
 
     ChildSession child;
@@ -466,12 +466,11 @@ int runSessionDaemonCore(const QJsonObject& spec, bool foregroundLive) {
 
     bool screenEntered = false;
     if (foregroundLive) {
-        g_liveSignalStop = 0;
-        std::signal(SIGINT, handleLiveStopSignal);
-        std::signal(SIGTERM, handleLiveStopSignal);
-        enterLiveScreen(QStringLiteral("qmltui-runner session: %1").arg(sessionId));
+        installLiveStopSignalHandlers();
+        (void)enterLiveScreen(QStringLiteral("qmltui-runner session: %1").arg(sessionId));
         screenEntered = true;
-        if (!child.lastLiveFrameEvent().isEmpty()) paintLiveFrameEvent(child.lastLiveFrameEvent());
+        if (!child.lastLiveFrameEvent().isEmpty())
+            (void)paintLiveFrameEvent(child.lastLiveFrameEvent());
     }
 
     struct PendingRequest {
@@ -571,7 +570,16 @@ int runSessionDaemonCore(const QJsonObject& spec, bool foregroundLive) {
     };
 
     QObject::connect(&child, &ChildSession::liveFrameReceived, &loop, [&](const QJsonObject& ev) {
-        if (foregroundLive && screenEntered) paintLiveFrameEvent(ev);
+        if (foregroundLive && screenEntered) {
+            if (!paintLiveFrameEvent(ev) && isLiveStopRequested()) {
+                stopRequested = true;
+                if (!handlingRequest) {
+                    (void)child.stop();
+                    cleanupAndQuit();
+                    return;
+                }
+            }
+        }
         broadcastToWatchers(ev);
     });
 
@@ -721,7 +729,7 @@ int runSessionDaemonCore(const QJsonObject& spec, bool foregroundLive) {
     if (foregroundLive) {
         signalTimer.setInterval(50);
         QObject::connect(&signalTimer, &QTimer::timeout, &loop, [&] {
-            if (g_liveSignalStop != 0) {
+            if (isLiveStopRequested()) {
                 signalTimer.stop();
                 stopRequested = true;
                 if (!handlingRequest) {
@@ -775,7 +783,9 @@ int runSessionDaemonCore(const QJsonObject& spec, bool foregroundLive) {
             QJsonObject reply = child.executeCommand(QStringLiteral("info"));
             reply.insert(QStringLiteral("session"), sessionId);
             reply.insert(QStringLiteral("daemonPid"), QCoreApplication::applicationPid());
+            reply.insert(QStringLiteral("program"), cfg.program);
             reply.insert(QStringLiteral("live"), foregroundLive);
+            reply.insert(QStringLiteral("watchers"), static_cast<int>(watchers.size()));
             reply.insert(QStringLiteral("idleTimeoutMs"), idleTimeoutMs);
             sendReply(client, reply);
             return;
@@ -791,15 +801,16 @@ int runSessionDaemonCore(const QJsonObject& spec, bool foregroundLive) {
                     scheduleProcessQueue();
                 }
             });
-            const QJsonObject initial = child.lastLiveFrameEvent();
-            if (!initial.isEmpty()) {
-                const QByteArray bytes =
-                    QJsonDocument(initial).toJson(QJsonDocument::Compact) + '\n';
-                client->write(bytes);
-                client->flush();
-            }
-            if (!childLiveStreamEnabled) {
-                desiredLiveStream = true;
+            desiredLiveStream = true;
+            if (childLiveStreamEnabled) {
+                const QJsonObject initial = child.lastLiveFrameEvent();
+                if (!initial.isEmpty()) {
+                    const QByteArray bytes =
+                        QJsonDocument(initial).toJson(QJsonDocument::Compact) + '\n';
+                    client->write(bytes);
+                    client->flush();
+                }
+            } else {
                 scheduleProcessQueue();
             }
             return;
@@ -869,7 +880,47 @@ int runLiveSessionDaemon(const QJsonObject& launchSpec) {
     return runSessionDaemonCore(launchSpec, /*foregroundLive=*/true);
 }
 
-int runSessionWatch(const SessionInfo& session) {
+int runSessionWatch(const SessionInfo& session, bool fitToTerminal) {
+    int sessionCols = session.viewport.value(QStringLiteral("columns")).toInt(0);
+    int sessionRows = session.viewport.value(QStringLiteral("rows")).toInt(0);
+    QSize lastHostSize = queryHostTerminalSize();
+
+    const auto requestFitResize = [&](const QSize& targetSize) {
+        QJsonObject resizeReply;
+        QString resizeErr;
+        const QJsonObject resizeReq{
+            {QStringLiteral("cmd"), QStringLiteral("resize")},
+            {QStringLiteral("args"), QJsonObject{{QStringLiteral("columns"), targetSize.width()},
+                                                 {QStringLiteral("rows"), targetSize.height()},
+                                                 {QStringLiteral("record"), false}}},
+            {QStringLiteral("include"), QJsonObject{{QStringLiteral("frame"), false}}}};
+        if (sendSessionRequest(session.socketName, resizeReq, &resizeReply, &resizeErr, 3000) &&
+            resizeReply.value(QStringLiteral("ok")).toBool()) {
+            sessionCols = targetSize.width();
+            sessionRows = targetSize.height();
+        }
+    };
+
+    if (fitToTerminal) {
+        if (lastHostSize.isValid()) {
+            if (lastHostSize.width() != sessionCols || lastHostSize.height() != sessionRows)
+                requestFitResize(lastHostSize);
+        } else {
+            QTextStream errOut(stderr);
+            errOut << "qmltui-runner session: warning: --fit ignored because terminal dimensions "
+                      "could not be queried.\n";
+            errOut.flush();
+        }
+    } else if (lastHostSize.isValid() && sessionCols > 0 && sessionRows > 0 &&
+               (lastHostSize.width() < sessionCols || lastHostSize.height() < sessionRows)) {
+        QTextStream errOut(stderr);
+        errOut << "qmltui-runner session: warning: session viewport is " << sessionCols << 'x'
+               << sessionRows << ", current terminal is " << lastHostSize.width() << 'x'
+               << lastHostSize.height()
+               << " -- resize terminal (or pass --fit) for unclipped output\n";
+        errOut.flush();
+    }
+
     std::unique_ptr<QLocalSocket> socketPtr;
     QString connErr;
     if (!connectLocalSocket(&socketPtr, session.socketName, 2000, &connErr)) {
@@ -886,10 +937,27 @@ int runSessionWatch(const SessionInfo& session) {
         return 2;
     }
 
-    g_liveSignalStop = 0;
-    std::signal(SIGINT, handleLiveStopSignal);
-    std::signal(SIGTERM, handleLiveStopSignal);
-    enterLiveScreen(QStringLiteral("qmltui-runner watch: %1").arg(session.id));
+    installLiveStopSignalHandlers();
+    (void)enterLiveScreen(QStringLiteral("qmltui-runner watch: %1").arg(session.id));
+
+    QJsonObject lastFrameEvent;
+    const auto paintWatchedFrame = [&](const QJsonObject& ev, const QSize& ttySize) -> bool {
+        const QJsonObject vp = ev.value(QStringLiteral("viewport")).toObject();
+        const int frameCols = vp.value(QStringLiteral("columns")).toInt(sessionCols);
+        const int frameRows = vp.value(QStringLiteral("rows")).toInt(sessionRows);
+        if (ttySize.isValid() && frameCols > 0 && frameRows > 0 &&
+            (ttySize.width() < frameCols || ttySize.height() < frameRows)) {
+            const QString notice =
+                QStringLiteral(" Session viewport is %1x%2, current terminal is %3x%4 -- "
+                               "resize terminal or pass --fit ")
+                    .arg(frameCols)
+                    .arg(frameRows)
+                    .arg(ttySize.width())
+                    .arg(ttySize.height());
+            return paintLiveFrameEvent(ev, ttySize, notice);
+        }
+        return paintLiveFrameEvent(ev);
+    };
 
     QEventLoop loop;
     QByteArray buffer;
@@ -905,7 +973,11 @@ int runSessionWatch(const SessionInfo& session) {
             const QJsonObject obj = doc.object();
             const QString ev = obj.value(QStringLiteral("event")).toString();
             if (ev == QLatin1String("frame")) {
-                paintLiveFrameEvent(obj);
+                lastFrameEvent = obj;
+                if (!paintWatchedFrame(obj, lastHostSize) && isLiveStopRequested()) {
+                    loop.quit();
+                    return;
+                }
             } else if (ev == QLatin1String("exited")) {
                 loop.quit();
                 return;
@@ -916,12 +988,30 @@ int runSessionWatch(const SessionInfo& session) {
 
     QTimer signalTimer;
     signalTimer.setInterval(50);
+    int resizePollTicks = 0;
     QObject::connect(&signalTimer, &QTimer::timeout, &loop, [&] {
-        if (g_liveSignalStop != 0) loop.quit();
+        if (isLiveStopRequested()) {
+            loop.quit();
+            return;
+        }
+        if (++resizePollTicks % 2 == 0) {
+            const QSize currentHost = queryHostTerminalSize();
+            if (currentHost.isValid() && currentHost != lastHostSize) {
+                lastHostSize = currentHost;
+                if (fitToTerminal) {
+                    requestFitResize(currentHost);
+                } else if (!lastFrameEvent.isEmpty() &&
+                           !paintWatchedFrame(lastFrameEvent, lastHostSize) &&
+                           isLiveStopRequested()) {
+                    loop.quit();
+                    return;
+                }
+            }
+        }
     });
     signalTimer.start();
 
-    loop.exec();
+    if (!isLiveStopRequested()) loop.exec();
     signalTimer.stop();
     socket.disconnectFromServer();
     leaveLiveScreen();

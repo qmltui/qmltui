@@ -2,14 +2,27 @@
 
 #include <QByteArray>
 #include <QJsonObject>
+#include <QSize>
 #include <QString>
 
 namespace qmltui::runner_cli {
 
+// Truncates a single ANSI-styled line to at most maxCols visible terminal cells,
+// preserving CSI/OSC escape sequences prior to the cut point and closing any
+// open OSC 8 hyperlink before returning.
+QByteArray truncateAnsiLine(const QByteArray& line, int maxCols);
+
 // Wraps ANSI frame rows (and optional Inline scrollback rows) with synchronized
 // output bracketing, cursor homing, and per-line/end-of-screen clearing so live
-// viewers paint cleanly even across viewport shrinks.
-QByteArray renderLiveAnsiFrame(const QByteArray& ansiFrame, const QByteArray& scrollbackAnsi = {});
+// viewers paint cleanly even across viewport shrinks. When maxViewport is valid
+// and footerNotice is non-empty, truncates each row to maxViewport.width() cells,
+// disables auto-wrap while painting up to maxViewport.height() - 1 rows, and
+// renders footerNotice on the bottom row.
+QByteArray renderLiveAnsiFrame(const QByteArray& ansiFrame, const QByteArray& scrollbackAnsi = {},
+                               const QSize& maxViewport = {}, const QString& footerNotice = {});
+
+// Formats a concise human-readable summary for `qmltui-runner session status`.
+QString formatSessionStatus(const QJsonObject& status);
 
 // Renders a committed text grid with optional 0-based (x, y) column and row rulers.
 QString formatRulerFrame(const QString& text, int cols, int rows, bool showRuler);

@@ -46,7 +46,9 @@ int runLiveSessionDaemon(const QJsonObject& launchSpec);
 
 // Attaches to an already-running session and streams its live ANSI frames to
 // stdout until Ctrl+C (detaches without stopping the session) or session exit.
-int runSessionWatch(const SessionInfo& session);
+// When fitToTerminal is true, resizes the session to match the watcher's TTY
+// on attach and whenever the watcher terminal resizes.
+int runSessionWatch(const SessionInfo& session, bool fitToTerminal = false);
 
 // Sends one JSON command to a live session daemon over QLocalSocket.
 bool sendSessionRequest(const QString& socketName, const QJsonObject& request,
@@ -55,7 +57,7 @@ bool sendSessionRequest(const QString& socketName, const QJsonObject& request,
 // Lists live sessions in sessionRegistryDir(), automatically pruning dead ones.
 QList<SessionInfo> listActiveSessions();
 
-// Resolves an explicit --session name or the default active session.
+// Resolves an explicit --session name, QMLTUI_RUNNER_SESSION, or the default active session.
 bool resolveActiveSession(const QString& requestedId, SessionInfo* out, QString* error);
 #endif
 

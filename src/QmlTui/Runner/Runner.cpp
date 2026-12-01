@@ -371,9 +371,13 @@ void Runner::start() {
     if (!handshakePath.isEmpty() || !handshakeToken.isEmpty()) {
         QSaveFile handshake(handshakePath);
         const QByteArray payload =
-            QJsonDocument(QJsonObject{{QStringLiteral("protocolVersion"), 1},
-                                      {QStringLiteral("token"), handshakeToken},
-                                      {QStringLiteral("pid"), QCoreApplication::applicationPid()}})
+            QJsonDocument(
+                QJsonObject{{QStringLiteral("protocolVersion"), 1},
+                            {QStringLiteral("token"), handshakeToken},
+                            {QStringLiteral("pid"), QCoreApplication::applicationPid()},
+                            {QStringLiteral("mode"), m_mode},
+                            {QStringLiteral("interactive"), m_interactive},
+                            {QStringLiteral("qmltuiVersion"), QStringLiteral(QMLTUI_VERSION)}})
                 .toJson(QJsonDocument::Compact);
         if (handshakePath.isEmpty() || handshakeToken.isEmpty() ||
             !handshake.open(QIODevice::WriteOnly) || handshake.write(payload) != payload.size() ||
@@ -572,7 +576,7 @@ bool Runner::installJavaScriptFacade() {
         "scrollbackRowCount", "scrollbackText", "waitForScrollbackText",
         "expectScrollbackText", "expectNoScrollbackText", "captureScrollback",
         "captureScrollbackStyled", "expectScrollbackSnapshot",
-        "startRecording", "stopRecording", "marker",
+        "startRecording", "pauseRecording", "resumeRecording", "stopRecording", "marker",
         "click", "doubleClick", "drag", "scroll", "hover", "mouseDown", "mouseUp",
         "clickText", "hoverText",
         "waitForRegex",
@@ -624,7 +628,8 @@ bool Runner::installJavaScriptFacade() {
         expectNoScrollbackText: { required: 1, optional: [["timeout", -1]] },
         captureScrollback: { required: 1, optional: [["fromRow", 0]] },
         captureScrollbackStyled: { required: 1, optional: [["fromRow", 0]] },
-        expectScrollbackSnapshot: { required: 1, optional: [["fromRow", 0], ["timeout", -1]] }
+        expectScrollbackSnapshot: { required: 1, optional: [["fromRow", 0], ["timeout", -1]] },
+        startRecording: { required: 1, optional: [["maxIdleMs", 0]] }
     };
     const rejectUnknownOptions = function(name, options, allowed) {
         for (const key in options) {
@@ -1118,9 +1123,11 @@ void Runner::resize(int columns, int rows) {
         return frame->height() == rows;
     };
 
-    if (m_cast && m_cast->isOpen()) {
+    if (m_cast && m_cast->isOpen() && !m_castPaused) {
         drainCast();
-        m_cast->resize(castSeconds(), columns, rows);
+        m_cast->resize(castElapsedMs(), columns, rows);
+        m_castWidth = columns;
+        m_castHeight = rows;
     }
     m_terminalEngine->setTestViewportSize(QSize(columns, rows));
     // The next committed frame is normally already at the new size, but a
@@ -1370,11 +1377,18 @@ void Runner::armRecording() {
 
     const QString requested = QString::fromUtf8(qgetenv("QMLTUI_RUNNER_RECORD")).trimmed();
     QString error;
-    if (!requested.isEmpty() && !openCast(requested, &error) && m_configurationError.isEmpty())
+    const int maxIdleMs = environmentInteger("QMLTUI_RUNNER_RECORD_MAX_IDLE_MS", 0, 0,
+                                             maximumScenarioTimeoutMs, &error);
+    if (!error.isEmpty()) {
+        if (m_configurationError.isEmpty()) m_configurationError = error;
+        return;
+    }
+    if (!requested.isEmpty() && !openCast(requested, &error, maxIdleMs) &&
+        m_configurationError.isEmpty())
         m_configurationError = error;
 }
 
-bool Runner::openCast(const QString& requestedPath, QString* error) {
+bool Runner::openCast(const QString& requestedPath, QString* error, int maxIdleMs) {
     QString path = requestedPath;
     if (QDir::isAbsolutePath(path)) {
         QDir().mkpath(QFileInfo(path).path());
@@ -1385,43 +1399,78 @@ bool Runner::openCast(const QString& requestedPath, QString* error) {
     if (!m_cast) m_cast = std::make_unique<CastRecorder>();
     if (m_cast->isOpen()) closeCast();
     const QString title = QFileInfo(path).completeBaseName();
-    if (!m_cast->open(path, m_terminalEngine->terminalWidth(), m_terminalEngine->terminalHeight(),
-                      title, error))
-        return false;
+    const int cols = m_terminalEngine->terminalWidth();
+    const int rows = m_terminalEngine->terminalHeight();
+    if (!m_cast->open(path, cols, rows, title, error, maxIdleMs)) return false;
     m_castStartMs = Clock::instance()->elapsed();
+    m_castPausedAtMs = 0;
+    m_castPausedAccumMs = 0;
+    m_castPaused = false;
+    m_castWidth = cols;
+    m_castHeight = rows;
+    m_castMaxIdleMs = maxIdleMs;
     const QString relative = QDir(m_artifactDirectory).relativeFilePath(path);
-    m_castPaths.append(relative.startsWith(QLatin1String("..")) ? path : QDir::cleanPath(relative));
+    const QString displayPath =
+        relative.startsWith(QLatin1String("..")) ? path : QDir::cleanPath(relative);
+    m_castCurrentPath = displayPath;
+    m_castPaths.append(displayPath);
     return true;
 }
 
 void Runner::closeCast() {
     if (!m_cast) return;
-    drainCast();
+    if (m_castPaused) {
+        if (s_recordingBackend) s_recordingBackend->clearOutput();
+    } else {
+        drainCast();
+    }
     m_cast->close();
+    m_castPaused = false;
+    m_castPausedAtMs = 0;
+    m_castPausedAccumMs = 0;
+    m_castWidth = 0;
+    m_castHeight = 0;
+    m_castMaxIdleMs = 0;
+    m_castCurrentPath.clear();
 }
 
 void Runner::drainCast() {
     if (!s_recordingBackend) return;
-    if (!m_cast || !m_cast->isOpen()) {
+    if (!m_cast || !m_cast->isOpen() || m_castPaused) {
         s_recordingBackend->clearOutput();
         return;
     }
     const std::string& bytes = s_recordingBackend->output();
     if (bytes.empty()) return;
-    m_cast->output(castSeconds(), bytes);
+    m_cast->output(castElapsedMs(), bytes);
     s_recordingBackend->clearOutput();
 }
 
-double Runner::castSeconds() const {
-    return static_cast<double>(Clock::instance()->elapsed() - m_castStartMs) / 1000.0;
+qint64 Runner::castElapsedMs() const {
+    const qint64 effectiveNow = m_castPaused ? m_castPausedAtMs : Clock::instance()->elapsed();
+    return (std::max<qint64>)(0, effectiveNow - m_castStartMs - m_castPausedAccumMs);
 }
 
-void Runner::startRecording(const QString& relativePath) {
+QJsonObject Runner::recordingStateJson() const {
+    if (!m_cast || !m_cast->isOpen()) return {};
+    QJsonObject state{{QStringLiteral("active"), true},
+                      {QStringLiteral("paused"), m_castPaused},
+                      {QStringLiteral("path"), m_castCurrentPath}};
+    if (m_castMaxIdleMs > 0) state.insert(QStringLiteral("maxIdleMs"), m_castMaxIdleMs);
+    return state;
+}
+
+void Runner::startRecording(const QString& relativePath, int maxIdleMs) {
     if (!ensureRunning("startRecording")) return;
     if (!s_recordingBackend || !m_terminalEngine ||
         (!m_interactive && qgetenv("QMLTUI_RUNNER_RECORD").trimmed().isEmpty())) {
         failScenario(QStringLiteral("app.startRecording() requires QMLTUI_RUNNER_RECORD "
                                     "(a RECORD scenario) so the terminal bytes are captured"));
+        return;
+    }
+    if (maxIdleMs < 0 || maxIdleMs > maximumScenarioTimeoutMs) {
+        failScenario(QStringLiteral("startRecording() maxIdleMs must be between 0 and %1")
+                         .arg(maximumScenarioTimeoutMs));
         return;
     }
     armRecordingCapabilities();
@@ -1435,12 +1484,59 @@ void Runner::startRecording(const QString& relativePath) {
     // opens with a full repaint instead.
     s_recordingBackend->clearOutput();
     QString error;
-    if (!openCast(relativePath, &error)) {
+    if (!openCast(relativePath, &error, maxIdleMs)) {
         failScenario(error);
         return;
     }
     if (m_terminalEngine->renderer()) m_terminalEngine->renderer()->discardCommittedState();
     (void)waitForNextFrame(m_operationTimeoutMs);
+}
+
+void Runner::pauseRecording() {
+    if (!ensureRunning("pauseRecording")) return;
+    if (!m_cast || !m_cast->isOpen()) {
+        qWarning().noquote() << QStringLiteral(
+            "[Test] WARNING: pauseRecording() ignored because no recording is in progress");
+        return;
+    }
+    if (m_castPaused) {
+        qWarning().noquote() << QStringLiteral(
+            "[Test] WARNING: pauseRecording() ignored because recording is already paused");
+        return;
+    }
+    drainCast();
+    m_castPausedAtMs = Clock::instance()->elapsed();
+    m_castPaused = true;
+}
+
+void Runner::resumeRecording() {
+    if (!ensureRunning("resumeRecording")) return;
+    if (!m_cast || !m_cast->isOpen()) {
+        qWarning().noquote() << QStringLiteral(
+            "[Test] WARNING: resumeRecording() ignored because no recording is in progress");
+        return;
+    }
+    if (!m_castPaused) {
+        qWarning().noquote() << QStringLiteral(
+            "[Test] WARNING: resumeRecording() ignored because recording is not paused");
+        return;
+    }
+    const qint64 nowMs = Clock::instance()->elapsed();
+    m_castPausedAccumMs += (std::max<qint64>)(0, nowMs - m_castPausedAtMs);
+    m_castPausedAtMs = 0;
+    m_castPaused = false;
+    if (s_recordingBackend) s_recordingBackend->clearOutput();
+    if (m_terminalEngine) {
+        const int cols = m_terminalEngine->terminalWidth();
+        const int rows = m_terminalEngine->terminalHeight();
+        if (cols != m_castWidth || rows != m_castHeight) {
+            m_cast->resize(castElapsedMs(), cols, rows);
+            m_castWidth = cols;
+            m_castHeight = rows;
+        }
+        if (m_terminalEngine->renderer()) m_terminalEngine->renderer()->discardCommittedState();
+        (void)waitForNextFrame(m_operationTimeoutMs);
+    }
 }
 
 void Runner::stopRecording() {
@@ -1463,7 +1559,7 @@ void Runner::marker(const QString& label) {
         return;
     }
     drainCast();
-    m_cast->marker(castSeconds(), label);
+    m_cast->marker(castElapsedMs(), label);
 }
 
 void Runner::fail(const QString& message) {

@@ -211,6 +211,12 @@ bool parseStepArgs(const QStringList& rawArgs, StepOptions* opts, QStringList* p
         } else if (flag == QLatin1String("--no-record")) {
             opts->noRecord = true;
             recordFlag(QStringLiteral("--no-record"));
+        } else if (flag == QLatin1String("--quiet") || flag == QLatin1String("-q")) {
+            opts->quiet = true;
+            recordFlag(QStringLiteral("--quiet"));
+        } else if (flag == QLatin1String("--fit")) {
+            opts->fit = true;
+            recordFlag(QStringLiteral("--fit"));
         } else if (flag == QLatin1String("--json")) {
             opts->json = true;
             recordFlag(QStringLiteral("--json"));
@@ -248,6 +254,12 @@ bool parseStepArgs(const QStringList& rawArgs, StepOptions* opts, QStringList* p
                                                    &opts->timeoutMs, error))
                 return false;
             recordFlag(QStringLiteral("--timeout"));
+        } else if (flag == QLatin1String("--max-idle-ms")) {
+            QString raw;
+            if (!takeValue(&raw) || !parseIntValue(raw, QStringLiteral("--max-idle-ms"), 0, 300000,
+                                                   &opts->maxIdleMs, error))
+                return false;
+            recordFlag(QStringLiteral("--max-idle-ms"));
         } else if (flag == QLatin1String("-o") || flag == QLatin1String("--output")) {
             if (!takeValue(&opts->outputPath)) return false;
             recordFlag(QStringLiteral("-o"));
@@ -268,6 +280,7 @@ bool buildSessionStepRequest(const QString& verb, const QStringList& rawArgs,
     opts.frameFlagExplicit = false;
     opts.diffFlagExplicit = false;
     opts.noRecord = false;
+    opts.maxIdleMs = 0;
     opts.explicitFlags.clear();
     QStringList pos;
     const bool parsedOk = parseStepArgs(rawArgs, &opts, &pos, error);
@@ -275,6 +288,10 @@ bool buildSessionStepRequest(const QString& verb, const QStringList& rawArgs,
     // can format CLI parse/usage errors in the requested output format.
     out->options = opts;
     if (!parsedOk) return false;
+    if (opts.quiet && opts.json) {
+        *error = QStringLiteral("--quiet cannot be combined with --json.");
+        return false;
+    }
 
     QString cmd;
     QJsonObject cmdArgs;
@@ -282,12 +299,12 @@ bool buildSessionStepRequest(const QString& verb, const QStringList& rawArgs,
     bool showTree = opts.showTree;
     bool showStyled = opts.showStyled;
     bool showScrollback = opts.showScrollback;
-    QStringList allowedFlags = {QStringLiteral("--session"),       QStringLiteral("--json"),
-                                QStringLiteral("--ruler"),         QStringLiteral("--no-ruler"),
-                                QStringLiteral("--plain"),         QStringLiteral("--no-frame"),
-                                QStringLiteral("--diff"),          QStringLiteral("--styled"),
-                                QStringLiteral("--scrollback"),    QStringLiteral("--tree"),
-                                QStringLiteral("--include-hidden")};
+    QStringList allowedFlags = {QStringLiteral("--session"),  QStringLiteral("--json"),
+                                QStringLiteral("--quiet"),    QStringLiteral("--ruler"),
+                                QStringLiteral("--no-ruler"), QStringLiteral("--plain"),
+                                QStringLiteral("--no-frame"), QStringLiteral("--diff"),
+                                QStringLiteral("--styled"),   QStringLiteral("--scrollback"),
+                                QStringLiteral("--tree"),     QStringLiteral("--include-hidden")};
     if (opts.showScrollback) allowedFlags << QStringLiteral("--from-row");
 
     const auto requireCount = [&](int n, const QString& usage) -> bool {
@@ -582,17 +599,30 @@ bool buildSessionStepRequest(const QString& verb, const QStringList& rawArgs,
         cmdArgs.insert(QStringLiteral("label"), pos.at(0));
         defaultIncludeFrame = false;
     } else if (verb == QLatin1String("record")) {
-        allowedFlags << QStringLiteral("--no-record");
+        allowedFlags << QStringLiteral("--no-record") << QStringLiteral("--max-idle-ms");
         if (!validateAllowedFlags(verb, opts.explicitFlags, allowedFlags, error)) return false;
         if (pos.size() == 2 && pos.at(0) == QLatin1String("start")) {
             cmd = QStringLiteral("startRecording");
             cmdArgs.insert(QStringLiteral("path"), pos.at(1));
+            if (opts.maxIdleMs > 0) cmdArgs.insert(QStringLiteral("maxIdleMs"), opts.maxIdleMs);
             defaultIncludeFrame = false;
-        } else if (pos.size() == 1 && pos.at(0) == QLatin1String("stop")) {
-            cmd = QStringLiteral("stopRecording");
+        } else if (pos.size() == 1 &&
+                   (pos.at(0) == QLatin1String("pause") || pos.at(0) == QLatin1String("resume") ||
+                    pos.at(0) == QLatin1String("stop"))) {
+            if (opts.explicitFlags.contains(QStringLiteral("--max-idle-ms"))) {
+                *error = QStringLiteral("Option --max-idle-ms is only valid with `record start`.");
+                return false;
+            }
+            if (pos.at(0) == QLatin1String("pause"))
+                cmd = QStringLiteral("pauseRecording");
+            else if (pos.at(0) == QLatin1String("resume"))
+                cmd = QStringLiteral("resumeRecording");
+            else
+                cmd = QStringLiteral("stopRecording");
             defaultIncludeFrame = false;
         } else {
-            *error = QStringLiteral("Usage: record start <rel.cast> | stop");
+            *error = QStringLiteral(
+                "Usage: record start <rel.cast> [--max-idle-ms <ms>] | pause | resume | stop");
             return false;
         }
     } else {
@@ -604,12 +634,30 @@ bool buildSessionStepRequest(const QString& verb, const QStringList& rawArgs,
 
     if (opts.noRecord) cmdArgs.insert(QStringLiteral("record"), false);
 
-    const bool wantFullFrame =
-        defaultIncludeFrame && opts.includeFrame && (!opts.showDiff || opts.frameFlagExplicit);
+    const bool isInspectionVerb =
+        (verb == QLatin1String("frame") || verb == QLatin1String("scrollback") ||
+         verb == QLatin1String("tree") || verb == QLatin1String("cell") ||
+         verb == QLatin1String("find-text") || verb == QLatin1String("item-rect") ||
+         verb == QLatin1String("stats") || verb == QLatin1String("logs"));
+    const bool hasExplicitOutputFlag =
+        opts.explicitFlags.contains(QStringLiteral("--ruler")) ||
+        opts.explicitFlags.contains(QStringLiteral("--no-ruler")) ||
+        opts.explicitFlags.contains(QStringLiteral("--plain")) ||
+        opts.explicitFlags.contains(QStringLiteral("--diff")) ||
+        opts.explicitFlags.contains(QStringLiteral("--styled")) ||
+        opts.explicitFlags.contains(QStringLiteral("--scrollback")) ||
+        opts.explicitFlags.contains(QStringLiteral("--tree"));
+    const bool quietExplicit = opts.explicitFlags.contains(QStringLiteral("--quiet"));
+    const bool suppressOutput =
+        opts.quiet && !hasExplicitOutputFlag && (!isInspectionVerb || quietExplicit);
+
+    const bool wantFullFrame = !suppressOutput && defaultIncludeFrame && opts.includeFrame &&
+                               (!opts.showDiff || opts.frameFlagExplicit);
 
     QJsonObject include;
     include.insert(QStringLiteral("frame"), wantFullFrame);
-    if (opts.showDiff && defaultIncludeFrame) include.insert(QStringLiteral("diff"), true);
+    if (!suppressOutput && opts.showDiff && defaultIncludeFrame)
+        include.insert(QStringLiteral("diff"), true);
     if (showStyled) include.insert(QStringLiteral("styled"), true);
     if (showScrollback) {
         include.insert(QStringLiteral("scrollback"), true);
@@ -632,6 +680,7 @@ bool buildSessionStepRequest(const QString& verb, const QStringList& rawArgs,
     out->showStyled = showStyled;
     out->showScrollback = showScrollback;
     out->showTree = showTree;
+    out->suppressOutput = suppressOutput;
     return true;
 }
 

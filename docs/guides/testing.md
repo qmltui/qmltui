@@ -141,9 +141,9 @@ The `qmltui-runner` command-line tool (built by default in top-level builds or w
 
 6. **Record an Asciinema v2 `.cast` file (`--record`)**:
    ```bash
-   qmltui-runner --script test_record.js --clock virtual --record demo.cast --artifacts ./cast-out -- ./build/my_app
+   qmltui-runner --script test_record.js --clock virtual --record demo.cast --max-idle-ms 1500 --artifacts ./cast-out -- ./build/my_app
    ```
-   Inside `test_record.js`, pace frames with `app.sleep(ms)` / `app.advanceTime(ms)` and add chapter markers with `app.marker("Chapter title")`. Because `--clock virtual` uses synthetic timestamps, the generated `.cast` file is deterministic across runs.
+   Inside `test_record.js`, pace frames with `app.sleep(ms)` / `app.advanceTime(ms)`, freeze cast time across setup or live background churn with `app.pauseRecording()` / `app.resumeRecording()`, and add chapter markers with `app.marker("Chapter title")`. Pass `--max-idle-ms <ms>` (or `app.startRecording(path, { maxIdleMs })`) to cap inter-event idle gaps. Because `--clock virtual` uses synthetic timestamps, the generated `.cast` file is deterministic across runs.
 
 7. **Drive an app interactively across turns and export a scenario (`session`)**:
    ```bash
@@ -154,7 +154,7 @@ The `qmltui-runner` command-line tool (built by default in top-level builds or w
    qmltui-runner session export -o tests/test_apply.js
    qmltui-runner session stop
    ```
-   Each step returns the updated ruled frame (or compact row diffs with `--diff`), `FrameStats`, and any new logs while keeping the app alive across recoverable errors. Add `--live` to `session start` in one terminal to render frames live while driving from another terminal via `qmltui-runner s connect --no-frame` (or run `qmltui-runner s watch` to attach a live viewer to any headless session, and `qmltui-runner s batch` to pipe multiple commands in one call). See [Interactive Sessions](../cpp-classes/runner.md#interactive-sessions-qmltui-runner-session) for all session verbs and `--interactive` stdio NDJSON mode.
+   Each step returns the updated ruled frame (or compact row diffs with `--diff`, or silent success with `-q` / `--quiet`), `FrameStats`, and any new logs while keeping the app alive across recoverable errors. Set `QMLTUI_RUNNER_SESSION=<id>` to omit `--session` on repeated commands, check health and active recording state with `session status`, control mid-session `.cast` capture with `session record start [--max-idle-ms <ms>] | pause | resume | stop`, add `--live` to `session start` in one terminal to render frames live while driving from another terminal via `qmltui-runner s connect --no-frame`, attach a live viewer to any headless session with `qmltui-runner s watch [--fit]`, and pipe multi-step bursts in one call with `qmltui-runner s batch --quiet`. See [Interactive Sessions](../cpp-classes/runner.md#interactive-sessions-qmltui-runner-session) for all session verbs and `--interactive` stdio NDJSON mode.
 
 ### `qmltui-runner` Options Reference
 
@@ -178,6 +178,7 @@ Specify `--script`, `--eval`, `--capture-after-ms`, `--interactive`, probe optio
 | `--live` | Off | Forward live ANSI rendering to the terminal during the scenario. |
 | `--update-snapshots` | Off | Rewrite snapshot files from the committed frames instead of failing on mismatch. |
 | `--record <relative-path>` | None | Record terminal output as an asciicast v2 `.cast` file under the artifact directory (incompatible with `--live`). |
+| `--max-idle-ms <ms>` | `0` (off) | Cap inter-event idle gaps written into the recorded `.cast` (`0` disabled, or `1..300000` ms; requires `--record`). |
 | `--operation-timeout-ms <ms>` | `2000` | Per-operation timeout (`1..30000` ms). |
 | `--timeout-ms <ms>` | `300000` | Overall scenario watchdog timeout (`1..300000` ms; CTest `qmltui_add_scenario()` defaults `SCENARIO_TIMEOUT_MS` to `30000`). |
 | `--startup-timeout-ms <ms>` | `5000` | Deadline for the application to start and complete the Runner handshake (`1..300000` ms). |

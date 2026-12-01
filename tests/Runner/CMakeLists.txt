@@ -554,6 +554,12 @@ add_qmltui_runner_scenario(test_runner_record_restart qmltui_runner_fixture
     RECORD first.cast
     ARTIFACT "second.cast"
     ARTIFACT_CONTENT "two")
+add_qmltui_runner_scenario(test_runner_record_pause_resume qmltui_runner_fixture
+    "${qmltui_runner_scenarios}/record_pause_resume.js" 0
+    CLOCK VIRTUAL
+    RECORD paused.cast
+    ARTIFACT "capped.cast"
+    ARTIFACT_CONTENT "cap-end")
 add_qmltui_runner_scenario(test_runner_record_without_env qmltui_runner_fixture
     "${qmltui_runner_scenarios}/record_without_env.js" 1
     FAILURE_PATTERN "requires QMLTUI_RUNNER_RECORD")
@@ -566,10 +572,22 @@ if(Python3_Interpreter_FOUND)
         COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/check_cast.py"
                 "${qmltui_runner_artifacts}/test_runner_record_restart/second.cast"
                 --marker second --text "TESTRUNNER FIXTURE" --text two)
+    add_test(NAME test_runner_record_pause_resume_cast
+        COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/check_cast.py"
+                "${qmltui_runner_artifacts}/test_runner_record_pause_resume/paused.cast"
+                --marker before-pause --marker at-seam --marker after-resume
+                --text "STATUS: KEY K" --resize 96x26 --max-duration 0.8)
+    add_test(NAME test_runner_record_capped_cast
+        COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/check_cast.py"
+                "${qmltui_runner_artifacts}/test_runner_record_pause_resume/capped.cast"
+                --marker cap-start --marker cap-end --max-duration 0.4)
     set_tests_properties(test_runner_record_basic_cast PROPERTIES
         DEPENDS test_runner_record_basic LABELS Runner)
     set_tests_properties(test_runner_record_restart_cast PROPERTIES
         DEPENDS test_runner_record_restart LABELS Runner)
+    set_tests_properties(test_runner_record_pause_resume_cast
+        test_runner_record_capped_cast PROPERTIES
+        DEPENDS test_runner_record_pause_resume LABELS Runner)
 endif()
 
 add_qmltui_environment_scenario(test_runner_expect_style_unknown_property qmltui_runner_fixture 1
@@ -599,7 +617,13 @@ if(TARGET qmltui-runner)
         TIMEOUT 90
         ENVIRONMENT "QMLTUI_TEST_LAUNCHER=$<TARGET_FILE:qmltui-runner>;QMLTUI_TEST_FIXTURE=$<TARGET_FILE:qmltui_runner_fixture>;QML_IMPORT_PATH=${QT_QML_OUTPUT_DIRECTORY};QML2_IMPORT_PATH=${QT_QML_OUTPUT_DIRECTORY}")
 
-    qt_add_executable(test_runner_session test_runner_session.cpp)
+    qt_add_executable(test_runner_session
+        test_runner_session.cpp
+        "${qmltui_SOURCE_DIR}/tools/qmltui-runner/Formatters.cpp"
+    )
+    target_include_directories(test_runner_session PRIVATE
+        "${qmltui_SOURCE_DIR}/tools/qmltui-runner"
+    )
     target_link_libraries(test_runner_session PRIVATE Qt6::Core Qt6::Test)
     set(_qmltui_has_session_daemon 0)
     if(TARGET Qt6::Network)

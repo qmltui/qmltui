@@ -43,11 +43,14 @@ void printSessionHelp() {
 
 Session lifecycle:
   start [options] -- <app> [args...]   Start a live session (add --live to render in foreground)
-  connect [id] [--no-frame] [--diff]   Open interactive command console (alias: shell)
-  batch [id] [--diff] [--no-frame]     Execute newline-delimited commands from stdin
-  watch [--session <id>]               Attach a live ANSI viewer to an active session
+  connect [id] [--no-frame] [--diff] [--quiet]
+                                       Open interactive command console (alias: shell)
+  batch [id] [--diff] [--no-frame] [--quiet]
+                                       Execute newline-delimited commands from stdin
+  watch [--session <id>] [--fit]       Attach a live ANSI viewer (--fit resizes to local TTY)
+  status [--session <id>] [--json]     Show concise session, viewport, recording, and frame status
   list [--json]                        List active sessions
-  stop [--session <id>|--all] [--export <file>] [--json]
+  stop [--session <id>|--all] [--export <file>] [--quiet] [--json]
                                        Stop one or all sessions
   export [-o <file>] [--session <id>] [--json]
                                        Export successful steps to a CTest .js scenario
@@ -86,7 +89,8 @@ Viewport, clock, waits, assertions & recording:
   expect-scrollback <text> [--timeout <ms>]
   expect-no-scrollback <text> [--timeout <ms>]
   marker <label>                       Write an asciicast chapter marker
-  record start <rel.cast> | stop       Start or stop .cast recording mid-session
+  record start <rel.cast> [--max-idle-ms <ms>] | pause | resume | stop
+                                       Control .cast recording mid-session (pause freezes clock)
 
 Inspection & JavaScript escape hatch:
   frame [--ruler|--no-ruler|--plain] [--diff] [--styled] [--scrollback] [--from-row N] [--tree]
@@ -101,16 +105,34 @@ Inspection & JavaScript escape hatch:
                                        Run Runner JS with `app` in scope
 
 Common step options:
-  --session <id>       Target a specific session (defaults to latest active)
+  --session <id>       Target a specific session (defaults to QMLTUI_RUNNER_SESSION or latest active)
   --ruler / --no-ruler Show or hide 0-based (x, y) coordinate rulers (default: on; alias: --plain)
   --diff               Print only changed rows instead of the full viewport grid
-  --no-frame           Omit the rendered frame from the output
+  --no-frame           Omit the rendered frame from the output (still prints FrameStats)
+  -q, --quiet          Suppress normal output on success (still prints errors & dirty warnings)
   --styled             Include --- Styles --- SGR/color runs
   --scrollback         Include Terminal.Inline committed scrollback
   --tree               Include QML Item tree & focus state
   --include-hidden     Include hidden subtrees in --tree / tree
   --no-record          Do not record this step in `session export` history
   --json               Emit compact JSON instead of formatted text
+
+Choreographed real-clock bursts & multi-step tip:
+  Set QMLTUI_RUNNER_SESSION=<id> to omit --session on repeated commands, and pipe
+  multi-step recording or interaction bursts through `session batch --quiet` to
+  eliminate per-command process spawn latency and keep real-clock casts tight:
+
+    export QMLTUI_RUNNER_SESSION=demo
+    qmltui-runner session batch --quiet <<'EOF'
+    record start demo.cast --max-idle-ms 1500
+    marker "Filter"
+    press /
+    type "tls"
+    sleep 300
+    press Return
+    record stop
+    frame --plain
+    EOF
 )";
 }
 
@@ -148,6 +170,10 @@ int runSessionStart(const QStringList& args) {
              QCommandLineOption(QStringLiteral("record"),
                                 QStringLiteral("Record asciicast beneath the artifact directory."),
                                 QStringLiteral("relative-path")),
+             QCommandLineOption(
+                 QStringLiteral("max-idle-ms"),
+                 QStringLiteral("Cap inter-event idle gaps in recorded .cast (0=off, 1..300000)."),
+                 QStringLiteral("ms"), QStringLiteral("0")),
              QCommandLineOption(QStringLiteral("operation-timeout-ms"),
                                 QStringLiteral("Operation timeout (1..30000)."),
                                 QStringLiteral("ms"), QStringLiteral("2000")),
@@ -165,6 +191,8 @@ int runSessionStart(const QStringList& args) {
                                 QStringLiteral("Print plain frame without rulers.")),
              QCommandLineOption(QStringLiteral("no-frame"),
                                 QStringLiteral("Omit initial frame from output.")),
+             QCommandLineOption({QStringLiteral("q"), QStringLiteral("quiet")},
+                                QStringLiteral("Suppress normal output on success.")),
              QCommandLineOption(QStringLiteral("styled"),
                                 QStringLiteral("Include --- Styles --- in initial output.")),
              QCommandLineOption(QStringLiteral("scrollback"),
@@ -187,12 +215,17 @@ int runSessionStart(const QStringList& args) {
     if (!parser.parse(parseInput)) return cliError(parser.errorText(), hasJsonFlag(args));
     const bool jsonOut = parser.isSet(QStringLiteral("json"));
     const bool liveMode = parser.isSet(QStringLiteral("live"));
+    const bool quietMode = parser.isSet(QStringLiteral("quiet"));
     if (parser.isSet(QStringLiteral("help"))) {
         QTextStream(stdout) << parser.helpText();
         return 0;
     }
     if (liveMode && jsonOut)
         return cliError(QStringLiteral("--live cannot be combined with --json."), jsonOut);
+    if (quietMode && jsonOut)
+        return cliError(QStringLiteral("--quiet cannot be combined with --json."), jsonOut);
+    if (quietMode && liveMode)
+        return cliError(QStringLiteral("--quiet cannot be combined with --live."), jsonOut);
 
     const QStringList positional = parser.positionalArguments();
     if (positional.isEmpty())
@@ -204,6 +237,7 @@ int runSessionStart(const QStringList& args) {
     int opTimeout = 2000;
     int startupTimeout = 5000;
     int idleTimeout = 300000;
+    int recordMaxIdleMs = 0;
     if (!parseIntValue(parser.value(QStringLiteral("columns")), QStringLiteral("--columns"), 1,
                        1000, &columns, &err) ||
         !parseIntValue(parser.value(QStringLiteral("rows")), QStringLiteral("--rows"), 1, 1000,
@@ -211,7 +245,9 @@ int runSessionStart(const QStringList& args) {
         !parseIntValue(parser.value(QStringLiteral("operation-timeout-ms")),
                        QStringLiteral("--operation-timeout-ms"), 1, 30000, &opTimeout, &err) ||
         !parseIntValue(parser.value(QStringLiteral("startup-timeout-ms")),
-                       QStringLiteral("--startup-timeout-ms"), 1, 300000, &startupTimeout, &err)) {
+                       QStringLiteral("--startup-timeout-ms"), 1, 300000, &startupTimeout, &err) ||
+        !parseIntValue(parser.value(QStringLiteral("max-idle-ms")), QStringLiteral("--max-idle-ms"),
+                       0, 300000, &recordMaxIdleMs, &err)) {
         return cliError(err, jsonOut);
     }
     const QString rawIdle = parser.value(QStringLiteral("idle-timeout-ms"));
@@ -230,6 +266,8 @@ int runSessionStart(const QStringList& args) {
         return cliError(QStringLiteral("--clock must be real or virtual."), jsonOut);
 
     const QString recording = QDir::fromNativeSeparators(parser.value(QStringLiteral("record")));
+    if (parser.isSet(QStringLiteral("max-idle-ms")) && !parser.isSet(QStringLiteral("record")))
+        return cliError(QStringLiteral("--max-idle-ms requires --record."), jsonOut);
     if (parser.isSet(QStringLiteral("record")) &&
         (recording.isEmpty() || QDir::isAbsolutePath(recording) ||
          recording.startsWith(QLatin1Char(':')) ||
@@ -357,6 +395,7 @@ int runSessionStart(const QStringList& args) {
         {QStringLiteral("idleTimeoutMs"), effectiveIdleTimeout},
         {QStringLiteral("artifactDir"), artifacts},
         {QStringLiteral("recordPath"), recording},
+        {QStringLiteral("recordMaxIdleMs"), recordMaxIdleMs},
         {QStringLiteral("include"), include}};
 
     if (liveMode) return runLiveSessionDaemon(launchSpec);
@@ -403,6 +442,14 @@ int runSessionStart(const QStringList& args) {
         QTextStream(stdout) << QString::fromUtf8(
                                    QJsonDocument(response).toJson(QJsonDocument::Compact))
                             << '\n';
+    } else if (quietMode) {
+        const QJsonObject stats = response.value(QStringLiteral("frameStats")).toObject();
+        const int dirty = stats.value(QStringLiteral("dirtyDuringPaint")).toInt();
+        const int dirtyTotal = stats.value(QStringLiteral("dirtyDuringPaintTotal")).toInt();
+        if (dirty > 0 || dirtyTotal > 0) {
+            QTextStream(stderr) << "WARNING: dirtyDuringPaint detected (frame=" << dirty
+                                << ", total=" << dirtyTotal << ")\n";
+        }
     } else {
         const bool showRuler =
             !parser.isSet(QStringLiteral("no-ruler")) && !parser.isSet(QStringLiteral("plain"));
@@ -411,6 +458,38 @@ int runSessionStart(const QStringList& args) {
             parser.isSet(QStringLiteral("scrollback")), parser.isSet(QStringLiteral("tree")));
     }
     return 0;
+}
+
+int runSessionStatus(const QStringList& args) {
+    StepOptions opts;
+    QStringList pos;
+    QString err;
+    if (!parseStepArgs(args, &opts, &pos, &err) ||
+        !validateAllowedFlags(QStringLiteral("status"), opts.explicitFlags,
+                              {QStringLiteral("--session"), QStringLiteral("--json")}, &err)) {
+        return cliError(err, opts.json);
+    }
+    if (!pos.isEmpty())
+        return cliError(QStringLiteral("session status takes no positional arguments."), opts.json);
+
+    SessionInfo session;
+    if (!resolveActiveSession(opts.sessionId, &session, &err)) return cliError(err, opts.json);
+
+    QJsonObject reply;
+    if (!sendSessionRequest(session.socketName,
+                            QJsonObject{{QStringLiteral("cmd"), QStringLiteral("ping")}}, &reply,
+                            &err, 5000)) {
+        return cliError(err, opts.json);
+    }
+
+    if (opts.json) {
+        QTextStream(stdout) << QString::fromUtf8(
+                                   QJsonDocument(reply).toJson(QJsonDocument::Compact))
+                            << '\n';
+    } else {
+        QTextStream(stdout) << formatSessionStatus(reply);
+    }
+    return reply.value(QStringLiteral("ok")).toBool() ? 0 : 1;
 }
 
 int runSessionList(const QStringList& args) {
@@ -468,10 +547,13 @@ int runSessionStop(const QStringList& args) {
     if (!parseStepArgs(args, &opts, &pos, &err) ||
         !validateAllowedFlags(QStringLiteral("stop"), opts.explicitFlags,
                               {QStringLiteral("--session"), QStringLiteral("--all"),
-                               QStringLiteral("--export"), QStringLiteral("--json")},
+                               QStringLiteral("--export"), QStringLiteral("--quiet"),
+                               QStringLiteral("--json")},
                               &err)) {
         return cliError(err, opts.json);
     }
+    if (opts.quiet && opts.json)
+        return cliError(QStringLiteral("--quiet cannot be combined with --json."), opts.json);
     if (!pos.isEmpty())
         return cliError(QStringLiteral("session stop takes no positional arguments."), opts.json);
 
@@ -505,7 +587,8 @@ int runSessionStop(const QStringList& args) {
                                        QJsonDocument(outObj).toJson(QJsonDocument::Compact))
                                 << '\n';
         } else {
-            QTextStream(stdout) << "Stopped " << stopped.size() << " session(s).\n";
+            if (!opts.quiet)
+                QTextStream(stdout) << "Stopped " << stopped.size() << " session(s).\n";
             for (const QJsonValue& f : failed) {
                 const QJsonObject obj = f.toObject();
                 QTextStream(stderr)
@@ -540,7 +623,7 @@ int runSessionStop(const QStringList& args) {
     } else if (!reply.value(QStringLiteral("ok")).toBool()) {
         QTextStream(stderr) << "qmltui-runner session: "
                             << reply.value(QStringLiteral("error")).toString() << '\n';
-    } else {
+    } else if (!opts.quiet) {
         QTextStream out(stdout);
         out << "Stopped session " << session.id
             << " (artifacts: " << reply.value(QStringLiteral("artifacts")).toString() << ")";
@@ -619,6 +702,20 @@ int runSessionStep(const QString& verb, const QStringList& args) {
         QTextStream(stdout) << QString::fromUtf8(
                                    QJsonDocument(reply).toJson(QJsonDocument::Compact))
                             << '\n';
+    } else if (step.suppressOutput) {
+        if (!reply.value(QStringLiteral("ok")).toBool()) {
+            const QString errMsg = reply.value(QStringLiteral("error")).toString();
+            if (!errMsg.isEmpty()) QTextStream(stderr) << "Error: " << errMsg << '\n';
+        } else {
+            const QJsonObject stats = reply.value(QStringLiteral("frameStats")).toObject();
+            const int dirty = stats.value(QStringLiteral("dirtyDuringPaint")).toInt();
+            if (dirty > 0) {
+                QTextStream(stderr)
+                    << "WARNING: dirtyDuringPaint detected (frame=" << dirty
+                    << ", total=" << stats.value(QStringLiteral("dirtyDuringPaintTotal")).toInt()
+                    << ")\n";
+            }
+        }
     } else if (verb == QLatin1String("tree") && reply.value(QStringLiteral("ok")).toBool()) {
         QTextStream(stdout) << formatItemTree(reply.value(QStringLiteral("tree")).toObject())
                             << '\n';
@@ -645,15 +742,17 @@ int runSessionWatchCli(const QStringList& args) {
     QString err;
     if (!parseStepArgs(args, &opts, &pos, &err) ||
         !validateAllowedFlags(QStringLiteral("watch"), opts.explicitFlags,
-                              {QStringLiteral("--session")}, &err)) {
+                              {QStringLiteral("--session"), QStringLiteral("--fit")}, &err)) {
         return cliError(err);
     }
-    if (!pos.isEmpty())
-        return cliError(QStringLiteral("Usage: qmltui-runner session watch [--session <id>]"));
+    if (!pos.isEmpty()) {
+        return cliError(
+            QStringLiteral("Usage: qmltui-runner session watch [--session <id>] [--fit]"));
+    }
 
     SessionInfo session;
     if (!resolveActiveSession(opts.sessionId, &session, &err)) return cliError(err);
-    return runSessionWatch(session);
+    return runSessionWatch(session, opts.fit);
 }
 
 #endif // QMLTUI_RUNNER_HAS_SESSION_DAEMON
@@ -680,6 +779,7 @@ int runSessionCli(const QStringList& args) {
         return runSessionConnect(rest, /*defaultBatch=*/false);
     if (verb == QLatin1String("batch")) return runSessionConnect(rest, /*defaultBatch=*/true);
     if (verb == QLatin1String("watch")) return runSessionWatchCli(rest);
+    if (verb == QLatin1String("status")) return runSessionStatus(rest);
     if (verb == QLatin1String("list")) return runSessionList(rest);
     if (verb == QLatin1String("stop")) return runSessionStop(rest);
     if (verb == QLatin1String("export")) return runSessionExport(rest);

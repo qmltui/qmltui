@@ -27,7 +27,7 @@ flowchart TD
 | **Performance & paint audit** | External profiler | None | Built-in [`FrameStats`](../cpp-classes/runner.md#clock-timing-and-frame-synchronization) (`paintAvg`, `diffBytes`, `dirtyDuringPaint=0`) and [`--idle-ms`](testing.md#qmltui-runner-options-reference) |
 | **Visual proof for PR review** | Static screenshots | None | Deterministic asciicast v2 `.cast` recordings ([`--record`](../cpp-classes/runner.md#asciicast-recording-cast)) |
 
-For the full 61-method [`app.*` facade](../cpp-classes/runner.md#javascript-app-runner-facade-reference), interactive sessions, CLI flags, CMake macros, and C++ API, see [Testing and Recording with Runner](testing.md) and the [Runner Reference](../cpp-classes/runner.md).
+For the full 63-method [`app.*` facade](../cpp-classes/runner.md#javascript-app-runner-facade-reference), interactive sessions, CLI flags, CMake macros, and C++ API, see [Testing and Recording with Runner](testing.md) and the [Runner Reference](../cpp-classes/runner.md).
 
 ## Set Up Your Agent in 60 Seconds
 
@@ -209,8 +209,8 @@ qmltui-runner session export -o tests/test_workers.js
 qmltui-runner session stop
 ```
 
-- **Recoverable turns**: Failed `click-text`, `expect-text`, or `eval` commands exit `1` with the current frame and keep the session alive so the agent can retry.
-- **Batching, live viewing, & recording**: Pipe multi-step bursts via `qmltui-runner s batch --diff`, attach a live viewer with `session watch` (or `--live` on `session start`), and export verified steps straight to a CTest `.js` script via `session export`.
+- **Recoverable turns & quiet status**: Failed `click-text`, `expect-text`, or `eval` commands exit `1` with the current frame and keep the session alive so the agent can retry. Use `QMLTUI_RUNNER_SESSION=<id>` to target a session across commands, `session status` for a quick health/recording summary, and `-q` / `--quiet` to suppress stdout on success while preserving stderr errors and `dirtyDuringPaint` warnings.
+- **Batching, live viewing, & recording**: Pipe multi-step bursts via `qmltui-runner s batch --quiet` (or `--diff`), attach a live viewer with `session watch [--fit]` (or `--live` on `session start`), record tight `.cast` clips with `--record` / `--max-idle-ms` / `session record start|pause|resume|stop`, and export verified steps straight to a CTest `.js` script via `session export`.
 - **Clean teardown**: Triggering the app's quit key writes `result.json`/`final.txt` and tears down the daemon automatically; idle headless sessions auto-reap after 5 minutes (`--idle-timeout-ms`).
 
 ### 4. Lock Behavior into CTest Snapshots (`qmltui_add_scenario`)
@@ -225,7 +225,7 @@ ctest --test-dir build -LE Demo --output-on-failure
 
 ### 5. Produce Deterministic Visual Proof for Human Review (`--record`)
 
-Record a deterministic [asciicast v2 `.cast` replay](../cpp-classes/runner.md#asciicast-recording-cast) on the virtual clock (pacing with `app.advanceTime(ms)` and chaptering with `app.marker(...)`) so reviewers can inspect flows without compiling the branch:
+Record a deterministic [asciicast v2 `.cast` replay](../cpp-classes/runner.md#asciicast-recording-cast) on the virtual clock—pacing with `app.advanceTime(ms)`, freezing setup or churn with `app.pauseRecording()` / `app.resumeRecording()`, capping idle gaps with `--max-idle-ms`, and chaptering with `app.marker(...)`—so reviewers can inspect flows without compiling the branch:
 
 ```bash
 qmltui-runner --clock virtual --columns 80 --rows 24 \

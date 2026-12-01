@@ -19,12 +19,13 @@ qt_add_executable(qmltui-runner
     SessionCli.h
     SessionCli.cpp
     DetachedProcess.h
+    LiveConsole.h
     TerminalSize.h
 )
 if(WIN32)
-    target_sources(qmltui-runner PRIVATE DetachedProcessWin32.cpp TerminalSizeWin32.cpp)
+    target_sources(qmltui-runner PRIVATE DetachedProcessWin32.cpp LiveConsoleWin32.cpp TerminalSizeWin32.cpp)
 else()
-    target_sources(qmltui-runner PRIVATE DetachedProcessPosix.cpp TerminalSizePosix.cpp)
+    target_sources(qmltui-runner PRIVATE DetachedProcessPosix.cpp LiveConsolePosix.cpp TerminalSizePosix.cpp)
 endif()
 target_link_libraries(qmltui-runner PRIVATE Qt6::Core)
 if(TARGET Qt6::Network)

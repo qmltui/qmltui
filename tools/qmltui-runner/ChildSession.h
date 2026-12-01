@@ -32,6 +32,7 @@ public:
         int startupTimeoutMs = 5000;
         QString artifactDir;
         QString recordPath;
+        int recordMaxIdleMs = 0;
         bool liveStream = false;
         QProcessEnvironment environment;
     };
@@ -94,12 +95,15 @@ private:
     QJsonObject m_lastLiveFrameEvent;
     QJsonObject m_viewport;
     QJsonObject m_lastFrameStats;
+    QJsonObject m_recordingState;
     int m_lastFrameCount = 0;
     int m_initialColumns = 80;
     int m_initialRows = 24;
     int m_operationTimeoutMs = 2000;
     int m_nextRequestId = 1;
     qint64 m_pid = 0;
+    bool m_readyReceived = false;
+    bool m_sawRawTerminalOutput = false;
     bool m_exited = false;
     int m_exitCode = 0;
     QProcess::ExitStatus m_exitStatus = QProcess::NormalExit;

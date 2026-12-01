@@ -21,7 +21,6 @@
       "items": [
         { "text": "All Guides", "link": "/guides/" },
         { "text": "Architecture", "link": "/guides/architecture" },
-        { "text": "Performance & Benchmarks", "link": "/guides/performance" },
         { "text": "Migrating from Qt Quick", "link": "/guides/migrating-from-qt-quick" },
         { "text": "Layouts & Geometry", "link": "/guides/layouts" },
         { "text": "Input & Focus", "link": "/guides/input-and-focus" },
@@ -34,6 +33,7 @@
         { "text": "Testing with Runner", "link": "/guides/testing" },
         { "text": "Agentic Loop with Runner", "link": "/guides/agentic-development" },
         { "text": "Deployment & LGPL Compliance", "link": "/guides/deployment" },
+        { "text": "Performance & Benchmarks", "link": "/guides/performance" },
         { "text": "Browser Demos (WebAssembly)", "link": "/guides/webassembly" }
       ]
     },

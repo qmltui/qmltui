@@ -167,6 +167,14 @@ bool AltScreenRenderer::renderFrame(Terminal* rootWindow, TerminalDevice& device
         if (outputEnabled()) m_ansi += "\033[2J\033[H";
     }
     const size_t prefixSize = m_ansi.size();
+    bool backgroundUpdated = false;
+    if (outputEnabled()) {
+        if (TerminalEngine* bgEngine = rootWindow->engine()) {
+            const size_t beforeBg = m_ansi.size();
+            bgEngine->appendBackgroundColorUpdate(m_ansi);
+            backgroundUpdated = (m_ansi.size() != beforeBg);
+        }
+    }
     const QByteArray controls = rootWindow->takeControlSequences();
     if (outputEnabled()) m_ansi.append(controls.constData(), controls.size());
     if (TerminalEngine* engine = rootWindow->engine()) {
@@ -218,7 +226,10 @@ bool AltScreenRenderer::renderFrame(Terminal* rootWindow, TerminalDevice& device
     stats.diffBytes = static_cast<qint64>(m_ansi.size());
     if (outputEnabled() && !m_ansi.empty()) {
         if (!device.write(m_ansi)) {
-            if (engine) engine->markFullDamage();
+            if (engine) {
+                engine->markFullDamage();
+                if (backgroundUpdated) engine->invalidateAppliedBackgroundColor();
+            }
             m_hasCommittedFrame = false;
             return false;
         }

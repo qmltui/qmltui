@@ -202,6 +202,16 @@ void Terminal::setTitle(const QString& title) {
     }
 }
 
+static uint32_t dimRgbColor(uint32_t argb) {
+    if ((argb >> 24) == 0 || Color::isTransparent(argb) || Color::isAnsiIndex(argb)) {
+        return argb;
+    }
+    const uint32_t r = (((argb >> 16) & 0xFFu) * 3u + 2u) / 5u;
+    const uint32_t g = (((argb >> 8) & 0xFFu) * 3u + 2u) / 5u;
+    const uint32_t b = ((argb & 0xFFu) * 3u + 2u) / 5u;
+    return (argb & 0xFF000000u) | (r << 16) | (g << 8) | b;
+}
+
 Color Terminal::color() const {
     return m_d->color;
 }
@@ -213,6 +223,17 @@ void Terminal::setColor(Color color) {
     if (m_d->engine) m_d->engine->markFullDamage();
     emit colorChanged();
     markDirty();
+}
+
+Color Terminal::effectiveBackgroundColor() const {
+    if (!m_d->color.isValid()) return m_d->color;
+    quint32 argb = m_d->color.argb32();
+    for (Popup* popup : orderedPopups()) {
+        if (popup && popup->visible() && popup->modal() && popup->dimBackground()) {
+            argb = dimRgbColor(argb);
+        }
+    }
+    return Color::fromArgb32(argb);
 }
 
 void Terminal::registerPopup(Popup* popup) {
@@ -564,12 +585,17 @@ int Terminal::terminalHeight() const {
 }
 
 static void dimBuffer(TextGridBuffer& buffer, const ClipRect& clipRect) {
-    for (int y = 0; y < buffer.height(); ++y) {
-        for (int x = 0; x < buffer.width(); ++x) {
-            if (clipRect.contains(x, y)) {
-                Cell& cell = buffer.cellAt(x, y);
-                cell.attributes = cell.attributes | TextAttribute::Dim;
-            }
+    const int left = (std::max)(0, clipRect.x);
+    const int right = (std::min)(buffer.width(), clipRect.x + clipRect.width);
+    const int top = (std::max)(0, clipRect.y);
+    const int bottom = (std::min)(buffer.height(), clipRect.y + clipRect.height);
+    for (int y = top; y < bottom; ++y) {
+        for (int x = left; x < right; ++x) {
+            Cell& cell = buffer.cellAt(x, y);
+            const auto cleared =
+                static_cast<uint8_t>(cell.attributes) & ~static_cast<uint8_t>(TextAttribute::Bold);
+            cell.attributes = static_cast<TextAttribute>(cleared) | TextAttribute::Dim;
+            cell.bgColor = dimRgbColor(cell.bgColor);
         }
     }
 }

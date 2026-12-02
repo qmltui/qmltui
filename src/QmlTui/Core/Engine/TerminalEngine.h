@@ -171,6 +171,8 @@ public:
     static std::string titleSequence(const QString& text);
     Q_INVOKABLE void queryColors();
     void updateBackgroundColor();
+    void appendBackgroundColorUpdate(std::string& out);
+    void invalidateAppliedBackgroundColor();
     void reapplyBackgroundColor();
     static std::string osc11Sequence(const Color& color);
     static std::string osc111Sequence();
@@ -266,6 +268,7 @@ private:
     void trimScrollbackHistory();
     static std::deque<ScrollbackRow> textToScrollbackRows(const QString& text);
     static ScrollbackRow trimmedRow(const TextGridBuffer& buffer, int row);
+    void syncBackgroundColor(std::string* out);
     void queryInitialBackgroundColor();
     void queryTerminalColors(bool includeAnsiPalette);
 

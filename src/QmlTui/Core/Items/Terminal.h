@@ -100,6 +100,7 @@ public:
 
     Color color() const;
     void setColor(Color color);
+    Color effectiveBackgroundColor() const;
 
     void registerPopup(Popup* popup);
     void unregisterPopup(Popup* popup);

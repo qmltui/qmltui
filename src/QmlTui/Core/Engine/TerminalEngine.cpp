@@ -390,13 +390,33 @@ void TerminalEngine::reapplyBackgroundColor() {
 }
 
 void TerminalEngine::updateBackgroundColor() {
+    syncBackgroundColor(nullptr);
+}
+
+void TerminalEngine::appendBackgroundColorUpdate(std::string& out) {
+    syncBackgroundColor(&out);
+}
+
+void TerminalEngine::invalidateAppliedBackgroundColor() {
+    m_appliedBackgroundColor = Color::Invalid;
+}
+
+void TerminalEngine::syncBackgroundColor(std::string* out) {
     if (m_stopped) return;
 
     const bool canApply = m_terminalOutputEnabled && m_rootWindow &&
                           m_rootWindow->mode() == Terminal::Mode::AltScreen;
 
+    auto emitBytes = [&](const std::string& bytes) {
+        if (bytes.empty()) return;
+        if (out)
+            *out += bytes;
+        else
+            m_device.write(bytes);
+    };
+
     if (canApply) {
-        const Color rootColor = m_rootWindow->color();
+        const Color rootColor = m_rootWindow->effectiveBackgroundColor();
         const std::string osc11 = osc11Sequence(rootColor);
         if (!osc11.empty()) {
             if (!m_backgroundOsc11Active || m_appliedBackgroundColor != rootColor) {
@@ -404,7 +424,7 @@ void TerminalEngine::updateBackgroundColor() {
                                                     m_renderer->usesAlternateScreen(m_rootWindow) &&
                                                     !m_rendererStarted;
                 if (!deferToAlternateScreen) {
-                    m_device.write(osc11);
+                    emitBytes(osc11);
                 }
                 m_backgroundOsc11Active = true;
                 m_appliedBackgroundColor = rootColor;
@@ -416,9 +436,9 @@ void TerminalEngine::updateBackgroundColor() {
     if (m_backgroundOsc11Active) {
         if (m_terminalOutputEnabled) {
             if (m_originalBackgroundColor.isValid()) {
-                m_device.write(osc11Sequence(m_originalBackgroundColor));
+                emitBytes(osc11Sequence(m_originalBackgroundColor));
             }
-            m_device.write(osc111Sequence());
+            emitBytes(osc111Sequence());
         }
         m_backgroundOsc11Active = false;
         m_appliedBackgroundColor = Color::Invalid;

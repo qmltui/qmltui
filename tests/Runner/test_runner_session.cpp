@@ -169,6 +169,91 @@ int runSessionPeer(const QStringList& args) {
     return 98;
 }
 
+#if QMLTUI_RUNNER_HAS_SESSION_DAEMON
+// Keep the raw Python harness out of RunnerSessionTest's class body so Qt 6.12's
+// moc does not trip on unbalanced '[' inside raw string escape sequences.
+QString ptyWatchScript() {
+    return QStringLiteral(R"PY(
+import fcntl, os, pty, select, signal, struct, subprocess, sys, termios, time
+
+launcher, session_dir, session_id = sys.argv[1], sys.argv[2], sys.argv[3]
+mode = sys.argv[4]
+init_cols, init_rows = int(sys.argv[5]), int(sys.argv[6])
+next_cols, next_rows = int(sys.argv[7]), int(sys.argv[8])
+
+master, slave = pty.openpty()
+def set_size(fd, rows, cols):
+    fcntl.ioctl(fd, termios.TIOCSWINSZ, struct.pack("HHHH", rows, cols, 0, 0))
+
+set_size(slave, init_rows, init_cols)
+env = os.environ.copy()
+env["QMLTUI_RUNNER_SESSION_DIR"] = session_dir
+cmd = [launcher, "session", "watch", "--session", session_id]
+if mode == "fit":
+    cmd.append("--fit")
+
+proc = subprocess.Popen(cmd, stdin=slave, stdout=slave, stderr=slave, env=env, close_fds=True)
+os.close(slave)
+
+def read_until(needle, timeout=4.0):
+    buf = b""
+    deadline = time.monotonic() + timeout
+    while time.monotonic() < deadline:
+        r, _, _ = select.select([master], [], [], 0.05)
+        if r:
+            try:
+                chunk = os.read(master, 65536)
+                if not chunk:
+                    break
+                buf += chunk
+                # Drain through the end of the synchronized frame (?2026l) so smaller
+                # PTY read chunks (e.g. 1024 bytes on macOS) cannot split a frame mid-way.
+                idx = buf.find(needle)
+                if idx >= 0 and b"\x1b[?2026l" in buf[idx:]:
+                    return buf
+            except OSError:
+                break
+    return buf
+
+if mode == "warn":
+    phase1 = read_until(b"Session viewport is 100x30, current terminal is 60x16")
+    set_size(master, next_rows, next_cols)
+    phase2 = read_until(b"EDGE")
+    proc.send_signal(signal.SIGINT)
+    proc.wait(timeout=4)
+    os.close(master)
+    assert b"warning: session viewport is 100x30, current terminal is 60x16" in phase1, phase1
+    assert b"Session viewport is 100x30, current terminal is 60x16" in phase1, phase1
+    assert b"TESTRUNNER FIXTURE" in phase1, phase1
+    assert b"EDGE" not in phase1, phase1
+    assert b"\x1b[?7l" in phase1, phase1
+    assert b"SIZE: 100x30" in phase2 and b"EDGE" in phase2 and b"current terminal is" not in phase2, phase2
+elif mode == "fit":
+    phase1 = read_until(b"SIZE: 72x20")
+    set_size(master, next_rows, next_cols)
+    phase2 = read_until(b"SIZE: 84x22")
+    proc.send_signal(signal.SIGINT)
+    proc.wait(timeout=4)
+    os.close(master)
+    assert b"SIZE: 72x20" in phase1, phase1
+    assert b"SIZE: 84x22" in phase2, phase2
+elif mode == "stalled_sigint":
+    # Do not drain `master` while pushing multiple full ANSI frames so the PTY
+    # buffer fills and write(STDOUT_FILENO) blocks; SIGINT must still unwind cleanly.
+    time.sleep(0.15)
+    for step in (["press", "k"], ["resize", "100", "31"], ["resize", "100", "30"],
+                 ["press", "h"], ["resize", "100", "31"], ["resize", "100", "30"]):
+        subprocess.run([launcher, "session", *step, "--session", session_id, "--quiet"],
+                       env=env, check=True)
+    time.sleep(0.15)
+    proc.send_signal(signal.SIGINT)
+    rc = proc.wait(timeout=3)
+    os.close(master)
+    assert rc == 0, f"expected clean SIGINT exit 0, got {rc}"
+)PY");
+}
+#endif
+
 } // namespace
 
 class RunnerSessionTest : public QObject {
@@ -1864,81 +1949,7 @@ private slots:
         // live clearance on PTY grow, and `--fit` auto-resizing on attach + resize.
         const QString python = QStandardPaths::findExecutable(QStringLiteral("python3"));
         if (!python.isEmpty()) {
-            const QString ptyScript = QStringLiteral(R"PY(
-import fcntl, os, pty, select, signal, struct, subprocess, sys, termios, time
-
-launcher, session_dir, session_id = sys.argv[1], sys.argv[2], sys.argv[3]
-mode = sys.argv[4]
-init_cols, init_rows = int(sys.argv[5]), int(sys.argv[6])
-next_cols, next_rows = int(sys.argv[7]), int(sys.argv[8])
-
-master, slave = pty.openpty()
-def set_size(fd, rows, cols):
-    fcntl.ioctl(fd, termios.TIOCSWINSZ, struct.pack("HHHH", rows, cols, 0, 0))
-
-set_size(slave, init_rows, init_cols)
-env = os.environ.copy()
-env["QMLTUI_RUNNER_SESSION_DIR"] = session_dir
-cmd = [launcher, "session", "watch", "--session", session_id]
-if mode == "fit":
-    cmd.append("--fit")
-
-proc = subprocess.Popen(cmd, stdin=slave, stdout=slave, stderr=slave, env=env, close_fds=True)
-os.close(slave)
-
-def read_until(needle, timeout=4.0):
-    buf = b""
-    deadline = time.monotonic() + timeout
-    while time.monotonic() < deadline:
-        r, _, _ = select.select([master], [], [], 0.05)
-        if r:
-            try:
-                chunk = os.read(master, 65536)
-                if not chunk:
-                    break
-                buf += chunk
-                if needle in buf:
-                    return buf
-            except OSError:
-                break
-    return buf
-
-if mode == "warn":
-    phase1 = read_until(b"Session viewport is 100x30, current terminal is 60x16")
-    set_size(master, next_rows, next_cols)
-    phase2 = read_until(b"EDGE")
-    proc.send_signal(signal.SIGINT)
-    proc.wait(timeout=4)
-    os.close(master)
-    assert b"warning: session viewport is 100x30, current terminal is 60x16" in phase1, phase1
-    assert b"Session viewport is 100x30, current terminal is 60x16" in phase1, phase1
-    assert b"TESTRUNNER FIXTURE" in phase1, phase1
-    assert b"EDGE" not in phase1, phase1
-    assert b"\x1b[?7l" in phase1, phase1
-    assert b"SIZE: 100x30" in phase2 and b"EDGE" in phase2 and b"current terminal is" not in phase2, phase2
-elif mode == "fit":
-    phase1 = read_until(b"SIZE: 72x20")
-    set_size(master, next_rows, next_cols)
-    phase2 = read_until(b"SIZE: 84x22")
-    proc.send_signal(signal.SIGINT)
-    proc.wait(timeout=4)
-    os.close(master)
-    assert b"SIZE: 72x20" in phase1, phase1
-    assert b"SIZE: 84x22" in phase2, phase2
-elif mode == "stalled_sigint":
-    # Do not drain `master` while pushing multiple full ANSI frames so the PTY
-    # buffer fills and write(STDOUT_FILENO) blocks; SIGINT must still unwind cleanly.
-    time.sleep(0.15)
-    for step in (["press", "k"], ["resize", "100", "31"], ["resize", "100", "30"],
-                 ["press", "h"], ["resize", "100", "31"], ["resize", "100", "30"]):
-        subprocess.run([launcher, "session", *step, "--session", session_id, "--quiet"],
-                       env=env, check=True)
-    time.sleep(0.15)
-    proc.send_signal(signal.SIGINT)
-    rc = proc.wait(timeout=3)
-    os.close(master)
-    assert rc == 0, f"expected clean SIGINT exit 0, got {rc}"
-)PY");
+            const QString ptyScript = ptyWatchScript();
 
             QProcess checkPty;
             checkPty.start(python, {QStringLiteral("-c"), QStringLiteral("import pty, termios")});

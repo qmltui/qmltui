@@ -24,7 +24,7 @@ flowchart TD
 | **Visual perception** | PNG screenshots (vision tokens, pixel guessing) | Raw escape-sequence text | Exact 2D UTF-8 cell grid, 0-based `(x, y)` rulers, `#RRGGBBAA` / SGR style runs |
 | **Animations & timers** | Wall-clock waits | Wall-clock `sleep` | Deterministic virtual clock ([`app.advanceTime(ms)`](../cpp-classes/runner.md#clock-timing-and-frame-synchronization)) in milliseconds |
 | **Targeting & assertions** | DOM or pixel coordinates | Substring regexes | [`clickText()`](../cpp-classes/runner.md#mouse-input), [`app.item("objectName")`](../cpp-classes/runner.md#frame-inspection-and-scoped-locators-region-and-item), [`app.itemTree()`](../cpp-classes/runner.md#frame-inspection-and-scoped-locators-region-and-item) (`session tree`), [`app.region()`](../cpp-classes/runner.md#frame-inspection-and-scoped-locators-region-and-item), [`expectStyle()`](../cpp-classes/runner.md#frame-text-regex-and-style-assertions), [`Inline`](inline-mode.md) scrollback |
-| **Performance & paint audit** | External profiler | None | Built-in [`FrameStats`](../cpp-classes/runner.md#clock-timing-and-frame-synchronization) (`paintAvg`, `diffBytes`, `dirtyDuringPaint=0`) and [`--idle-ms`](testing.md#qmltui-runner-options-reference) |
+| **Performance & paint audit** | External profiler | None | Built-in [`FrameStats`](../cpp-classes/runner.md#clock-timing-and-frame-synchronization) (`paintAvg`, `diffBytes`, `dirtyDuringPaint=0`) and [`--idle-ms`](../cpp-classes/runner.md#qmltui-runner-command-line-launcher) |
 | **Visual proof for PR review** | Static screenshots | None | Deterministic asciicast v2 `.cast` recordings ([`--record`](../cpp-classes/runner.md#asciicast-recording-cast)) |
 
 For the full 63-method [`app.*` facade](../cpp-classes/runner.md#javascript-app-runner-facade-reference), interactive sessions, CLI flags, CMake macros, and C++ API, see [Testing and Recording with Runner](testing.md) and the [Runner Reference](../cpp-classes/runner.md).
@@ -74,7 +74,7 @@ Pair the installed skills with a short root `AGENTS.md` pointing agents to your 
 
 ## What the Agent Actually Sees
 
-One [`qmltui-runner`](../cpp-classes/runner.md#qmltui-runner-command-line-launcher) probe against `hello_qmltui` (see [Locating `qmltui-runner`](#reference-locating-qmltui-runner) if it is not on `PATH`):
+One [`qmltui-runner`](../cpp-classes/runner.md#qmltui-runner-command-line-launcher) probe against `hello_qmltui` (see [Locating `qmltui-runner`](testing.md#locating-qmltui-runner) if it is not on `PATH`):
 
 ```bash
 qmltui-runner --clock virtual --sizes 60x13 --idle-ms 300 --ruler --styled \
@@ -84,7 +84,7 @@ qmltui-runner --clock virtual --sizes 60x13 --idle-ms 300 --ruler --styled \
 prints structured telemetry, a 0-based `(x, y)` coordinate-ruled UTF-8 frame, and exact `#RRGGBBAA` / SGR style runs directly to `stdout`:
 
 ```text
-[Test] PASSED in 2 ms; artifacts: /tmp/qmltui-runner-cTESlC
+[Runner] PASSED in 2 ms; artifacts: /tmp/qmltui-runner-cTESlC
 FrameStats: frames=4 paintAvg=42us paintMax=156us diffBytes=0 bytesTotal=1141 dirtyDuringPaint=0 skippedBackpressure=0
 
 === Viewport 60x13 ===
@@ -115,9 +115,9 @@ y=9 x=10-49 fg=#8B949EFF bg=#0D1117FF dim
 
 From that single output, the agent checks four bug classes without needing a screenshot:
 
-1. **Cell alignment and clipping**: The `(x, y)` ruler shows exact column indices for every border corner, label, and 2-cell wide grapheme (CJK/emoji). With [`--sweep`](testing.md#qmltui-runner-options-reference), Runner checks `60x18`, `80x24`, and `120x36` in one run to catch cramped-pane overflow and wide-screen layout gaps.
+1. **Cell alignment and clipping**: The `(x, y)` ruler shows exact column indices for every border corner, label, and 2-cell wide grapheme (CJK/emoji). With [`--sweep`](../cpp-classes/runner.md#qmltui-runner-command-line-launcher), Runner checks `60x18`, `80x24`, and `120x36` in one run to catch cramped-pane overflow and wide-screen layout gaps.
 2. **Colors, attributes, and focus cues**: [`--- Styles`](../cpp-classes/runner.md#frame-inspection-and-scoped-locators-region-and-item) lists exact `#RRGGBBAA` foreground/background colors and SGR attributes (`bold`, `dim`, `italic`, `underline`, `reverse`), confirming focus borders and text hierarchy stay legible. Set `NO_COLOR=1` or `QMLTUI_COLOR_DEPTH=16` in the environment on non-recording probes or `--live` runs when checking monochrome or 16-color resilience (`--record` pins 24-bit color so `.cast` replays stay deterministic across shells).
-3. **Idle repaint leaks**: [`--idle-ms 300`](testing.md#qmltui-runner-options-reference) advances time while idle and fails if [`frameCount()`](../cpp-classes/runner.md#clock-timing-and-frame-synchronization) changes, catching unguarded timers or running animations on hidden tabs.
+3. **Idle repaint leaks**: [`--idle-ms 300`](../cpp-classes/runner.md#qmltui-runner-command-line-launcher) advances time while idle and fails if [`frameCount()`](../cpp-classes/runner.md#clock-timing-and-frame-synchronization) changes, catching unguarded timers or running animations on hidden tabs.
 4. **Retained-mode paint hygiene**: [`FrameStats`](../cpp-classes/runner.md#clock-timing-and-frame-synchronization) reports `dirtyDuringPaint=0` (catching illegal `markDirty()` calls inside `Item::paint()`), `paintAvg`, and `diffBytes` (spotting unintended full-screen redraws).
 
 ### Machine-Readable Self-Correction on Failure
@@ -339,14 +339,5 @@ Re-running `--sizes 30x7 --ruler --idle-ms 300` confirms clean borders, full lab
 05 │ └─────────────────────────┘
 06 │
 ```
-
-## Reference: Locating `qmltui-runner`
-
-| Project Layout | `qmltui-runner` Path |
-| :--- | :--- |
-| Installed package (`find_package(QmlTui)`) | `<install-prefix>/bin/qmltui-runner` (or `qmltui-runner` on `PATH`) |
-| `FetchContent` with `CMAKE_RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/bin"` | `./build/bin/qmltui-runner` |
-| `FetchContent` default layout (`-B build`) | `./build/_deps/qmltui-build/tools/qmltui-runner/qmltui-runner` |
-| QmlTui repository build (`-B build`) | `./build/tools/qmltui-runner/qmltui-runner` |
 
 See [Testing and Recording with Runner](testing.md) for CTest scenario setup, [Runner Reference](../cpp-classes/runner.md) for all `app.*` methods and `QMLTUI_RUNNER_*` environment variables, and [Editor and IDE Setup](editor-setup.md) for `qmlls` and `qmltui-runner.d.ts` autocomplete.

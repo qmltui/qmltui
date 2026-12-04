@@ -198,9 +198,9 @@ See [Testing with Runner](docs/guides/testing.md) and [Agentic Development Loop]
 
 ## Performance and Memory
 
-- **Headless startup & footprint**: Linking only `Qt6::Core` and `Qt6::Qml`, a minimal QmlTui app starts in **11.6 ms** wall time (**4.4 ms** in-process, **29.4 MiB** VmRSS) vs. **31.8 ms** / **50.9 MiB** for an equivalent offscreen Qt Quick app (**2.7× faster launch**, **42% less RAM**).
-- **24-byte value-type `Cell` & sub-millisecond frames**: [`Cell`](docs/cpp-classes/cell.md) stores UTF-8 grapheme clusters up to 11 bytes inline without per-cell heap allocation. Consecutive `TextGridBuffer` frames emit **0 bytes** while idle and complete full update + paint + ANSI diff passes in **16.9–166.6 µs** at `80×24` (**36.8–308.2 µs** at `240×70`).
-- **100k–1M-row virtualized views**: On an 80×24 viewport backed by a 100,000-row C++ `QAbstractListModel` (Release `-O3`, `pragma ComponentBehavior: Bound`), 1-row virtualized scroll steps take **13.7–30.2 µs** (`23.3–40.9 µs` with ANSI diffing) at **1.0 model read per newly visible row**—**3.7×–15.9× faster** than Qt Quick Software and **9.8×–20.2× faster** than Qt Widgets—while a 4-column, 1,000,000-row `TableView` scrolls in **66–89 µs** with **0 delegate churn**. See **[Performance and Benchmarks](docs/guides/performance.md)** for full charts, methodology, `Terminal.Inline` throughput, and one-command reproduction.
+- **Headless startup & footprint**: Linking only `Qt6::Core` and `Qt6::Qml`, a minimal QmlTui app launches over **2.5× faster** with roughly **40% less resident memory** than an equivalent offscreen Qt Quick application.
+- **24-byte value-type `Cell` & sub-millisecond frames**: [`Cell`](docs/cpp-classes/cell.md) stores UTF-8 grapheme clusters up to 11 bytes inline without per-cell heap allocation. Consecutive `TextGridBuffer` frames emit **0 bytes** while idle and complete full update + paint + ANSI diff passes in well under a millisecond from `80×24` up to `240×70`.
+- **100k–1M-row virtualized views**: On an `80×24` viewport backed by a C++ `QAbstractListModel` (`pragma ComponentBehavior: Bound`), virtualized views scroll with **1.0 model read per newly visible row** and **0 delegate churn** across 100k–1M rows. See **[Performance and Benchmarks](docs/guides/performance.md)** for full numbers, SVG charts, methodology, `Terminal.Inline` throughput, and one-command reproduction.
 
 ## Platform Support and Design Notes
 

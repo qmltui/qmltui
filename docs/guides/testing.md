@@ -102,8 +102,14 @@ function main(app) {
 
 The `qmltui-runner` command-line tool (built by default in top-level builds or when `-DQMLTUI_ENABLE_RUNNER=ON` is set, and also distributed as standalone Linux/macOS/Windows archives on [GitHub Releases](https://github.com/qmltui/qmltui/releases)) launches any `QmlTui::Runner`-linked executable, manages the activation handshake and timeouts, and verifies the resulting `result.json`.
 
-> [!TIP]
-> When running from a local build tree instead of an installed `PATH`, invoke `./build/tools/qmltui-runner/qmltui-runner` (in-repo) or `./build/_deps/qmltui-build/tools/qmltui-runner/qmltui-runner` (`FetchContent`; `./build/bin/qmltui-runner` if `CMAKE_RUNTIME_OUTPUT_DIRECTORY` is set).
+### Locating `qmltui-runner`
+
+| Project Layout | `qmltui-runner` Path |
+| :--- | :--- |
+| Installed package (`find_package(QmlTui)`) | `<install-prefix>/bin/qmltui-runner` (or `qmltui-runner` on `PATH`) |
+| `FetchContent` with `CMAKE_RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/bin"` | `./build/bin/qmltui-runner` |
+| `FetchContent` default layout (`-B build`) | `./build/_deps/qmltui-build/tools/qmltui-runner/qmltui-runner` |
+| QmlTui repository build (`-B build`) | `./build/tools/qmltui-runner/qmltui-runner` |
 
 ### Common CLI Workflows
 
@@ -156,32 +162,9 @@ The `qmltui-runner` command-line tool (built by default in top-level builds or w
    ```
    Each step returns the updated ruled frame (or compact row diffs with `--diff`, or silent success with `-q` / `--quiet`), `FrameStats`, and any new logs while keeping the app alive across recoverable errors. Set `QMLTUI_RUNNER_SESSION=<id>` to omit `--session` on repeated commands, check health and active recording state with `session status`, control mid-session `.cast` capture with `session record start [--max-idle-ms <ms>] | pause | resume | stop`, add `--live` to `session start` in one terminal to render frames live while driving from another terminal via `qmltui-runner s connect --no-frame`, attach a live viewer to any headless session with `qmltui-runner s watch [--fit]`, and pipe multi-step bursts in one call with `qmltui-runner s batch --quiet`. See [Interactive Sessions](../cpp-classes/runner.md#interactive-sessions-qmltui-runner-session) for all session verbs and `--interactive` stdio NDJSON mode.
 
-### `qmltui-runner` Options Reference
+### Options and Exit Codes
 
-Specify `--script`, `--eval`, `--capture-after-ms`, `--interactive`, probe options (`--sizes` / `--sweep` / `--idle-ms` / `--scrollback`), or `qmltui-runner session <verb>`:
-
-| Option | Default | Description |
-| :--- | :--- | :--- |
-| `--script <path>` | None | Run a `.js`, `.mjs`, or Qt resource (`:/...`) scenario file. |
-| `--eval <code>` | None | Evaluate an inline JavaScript snippet inside `function main(app)`. |
-| `--capture-after-ms <ms>` | None | Wait `0..30000` ms (`0` = first committed frame), then write `capture.txt` and `capture_styled.txt`. |
-| `--interactive` | Off | Run a persistent NDJSON command loop over `stdin`/`stdout` without a background session daemon (incompatible with `--live`, `--print`, `--ruler`, and probe modifiers). |
-| `--sizes <list>` / `--sweep` | None | Sweep comma-separated `<cols>x<rows>` viewports (`--sweep` = `60x18,80x24,120x36`), writing `frame_<WxH>.txt` (incompatible with `--script`). |
-| `--idle-ms <ms>` | None | Verify zero unscripted repaints across `1..30000` ms after capture (incompatible with `--script`). |
-| `--columns <n>`, `--rows <n>` | `80`, `24` | Initial terminal viewport dimensions (`1..1000` cells). |
-| `--clock <real\|virtual>` | `real` | Select wall-clock time (`real`) or synthetic stepped time (`virtual`). |
-| `--artifacts <dir>` | Retained temp dir | Output directory for `result.json`, `final.txt`, `failure.txt`, and captures (must be new or empty unless `--clean-artifacts` is set). |
-| `--clean-artifacts` | Off | Safely clear a prior Runner artifact directory (containing `result.json`) before running. |
-| `--print`, `--ruler` | Off | Print `frameStats` and captured frames to `stdout` (`--ruler` adds 0-based `(x, y)` coordinate rulers). |
-| `--styled` | Off | Include `--- styles` SGR run blocks in saved `*_styled.txt` artifacts (and on `stdout` when paired with `--print` or `--ruler`; works with `--script`). |
-| `--scrollback` | Off | Synthesizes a probe pass that captures `Terminal.Inline` scrollback rows (incompatible with `--script`; prints scrollback to `stdout` when paired with `--print` or `--ruler`). |
-| `--live` | Off | Forward live ANSI rendering to the terminal during the scenario. |
-| `--update-snapshots` | Off | Rewrite snapshot files from the committed frames instead of failing on mismatch. |
-| `--record <relative-path>` | None | Record terminal output as an asciicast v2 `.cast` file under the artifact directory (incompatible with `--live`). |
-| `--max-idle-ms <ms>` | `0` (off) | Cap inter-event idle gaps written into the recorded `.cast` (`0` disabled, or `1..300000` ms; requires `--record`). |
-| `--operation-timeout-ms <ms>` | `2000` | Per-operation timeout (`1..30000` ms). |
-| `--timeout-ms <ms>` | `300000` | Overall scenario watchdog timeout (`1..300000` ms; CTest `qmltui_add_scenario()` defaults `SCENARIO_TIMEOUT_MS` to `30000`). |
-| `--startup-timeout-ms <ms>` | `5000` | Deadline for the application to start and complete the Runner handshake (`1..300000` ms). |
+Specify a base mode (`--script`, `--eval`, `--capture-after-ms`, `--interactive`), probe modifiers (`--sizes` / `--sweep` / `--idle-ms` / `--scrollback`), or `qmltui-runner session <verb>`. See the complete CLI flags, defaults, and flag-composition rules in the [`qmltui-runner` Command-Line Launcher Reference](../cpp-classes/runner.md#qmltui-runner-command-line-launcher).
 
 `qmltui-runner` exits with `0` when the scenario passes, `1` when an assertion, script error, or probe `dirtyDuringPaintTotal > 0` check fails, and `2` on invalid CLI arguments, startup/handshake timeouts, or process crashes.
 

@@ -25,13 +25,13 @@ An attached property that shows a short text box next to an item while it is hov
 | Property | Type | Default | Description |
 | :--- | :--- | :--- | :--- |
 | `background` | `Item` | `Rectangle` | Holds the background item filling the tooltip popup at `z: -1`. |
-| `border.color` | `color` | `"default"` | Holds the border colour of the default background [Rectangle](rectangle.md). |
+| `border.color` | `color` | `"default"` | Holds the border color of the default background [Rectangle](rectangle.md). |
 | `border.style` | `enumeration` | `Border.None` | Holds the border style (`Border.None`, `Border.Single`, `Border.Double`, `Border.Rounded`, `Border.Ascii`) of the default background [Rectangle](rectangle.md). |
-| `color` | `color` | `"default"` | Holds the background colour of the default tip box, where `"default"` is the terminal's own background. |
+| `color` | `color` | `"default"` | Holds the background color of the default tip box, where `"default"` is the terminal's own background. |
 | `contentItem` | `Item` | `Text` | Holds the foreground content item displayed inside the tooltip popup. |
-| `textColor` | `color` | `"default"` | Holds the colour of the default bold tip text, where `"default"` is the terminal's own foreground. |
+| `textColor` | `color` | `"default"` | Holds the color of the default bold tip text, where `"default"` is the terminal's own foreground. |
 | `text` | `string` | `""` | Holds the text to show in the default `contentItem`; an empty string hides the tip unless a custom `contentItem` is provided. |
-| `visible` | `bool` | `false` | Holds whether the tip box is currently shown; setting it true shows the tip immediately and keeps it pinned, setting it false hides it and returns to automatic behaviour. |
+| `visible` | `bool` | `false` | Holds whether the tip box is currently shown; setting it true shows the tip immediately and keeps it pinned, setting it false hides it and returns to automatic behavior. |
 | `delay` | `int` | `700` | Holds the milliseconds between the item becoming hovered or focused and the tip appearing; negative values are clamped to 0. |
 | `timeout` | `int` | `5000` | Holds the milliseconds after which a shown tip hides itself; 0 disables the timeout. |
 | `z` | `real` | `1000` | Holds the stacking value of the internal popup relative to other popups. |

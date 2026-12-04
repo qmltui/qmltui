@@ -10,10 +10,10 @@ QmlTui targets native terminals on Linux, macOS, and Windows. It also includes a
 | Requirement | Supported Version | Notes |
 | :--- | :--- | :--- |
 | [Qt for WebAssembly](https://doc.qt.io/qt-6/wasm.html) kit | 6.8+ `wasm_singlethread` | Installed via [Get and Install Qt](https://doc.qt.io/qt-6/get-and-install-qt.html) alongside a matching desktop host kit (`-DQT_HOST_PATH` if host Qt is system-wide) |
-| Emscripten (`emsdk`) | Version required by your Qt 6 minor release | See Qt's [Qt for WebAssembly](https://doc.qt.io/qt-6/wasm.html) docs for the exact Emscripten version paired with your Qt release |
+| Emscripten (`emsdk`) | Version required by your Qt 6 minor release (`3.1.56` for Qt 6.8, `4.0.7` for Qt 6.11, `5.0.5` for Qt 6.12) | See Qt's [Qt for WebAssembly](https://doc.qt.io/qt-6/wasm.html) docs for the exact Emscripten version paired with your Qt release |
 | Python 3 | any | Optional local HTTP server (`python3 -m http.server`) |
 
-Install and activate the Emscripten version paired with your Qt release (see [Qt for WebAssembly](https://doc.qt.io/qt-6/wasm.html)):
+Install and activate the Emscripten version paired with your Qt release (for example `3.1.56` for Qt 6.8, `4.0.7` for Qt 6.11, or `5.0.5` for Qt 6.12; see [Qt for WebAssembly](https://doc.qt.io/qt-6/wasm.html)):
 
 ```bash
 git clone https://github.com/emscripten-core/emsdk ~/emsdk

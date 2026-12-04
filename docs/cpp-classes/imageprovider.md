@@ -4,7 +4,7 @@
 `image://` URL, in the shape of Qt Quick's `QQuickImageProvider`. Qt reserves
 that class's base for Qt Quick, so QmlTui keeps its own registry on the QML engine.
 
-- **Header**: `<QmlTui/Image/ImageProvider.h>` (`src/QmlTui/Image/ImageProvider.h`)
+- **Header**: `<QmlTui/Image/ImageProvider.h>`
 - **Inherits**: `QObject`
 - **Target**: `QmlTui::Image`
 

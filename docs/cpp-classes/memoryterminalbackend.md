@@ -1,30 +1,29 @@
 # MemoryTerminalBackend
 
-## Class Overview
-
 `MemoryTerminalBackend` is an in-memory [`TerminalBackend`](terminalbackend.md). It captures every byte the engine writes and lets a test inject input bytes and terminal resizes, so the whole path from `TerminalEngine` through `InputDecoder` to QML key handlers can be exercised without a pipe, a pseudo terminal, or a console. It is also the reference implementation of the application-facing backend extension point.
 
-- **Header**: `#include <QmlTui/Runner/MemoryTerminalBackend.h>` (target `QmlTui::Runner`)
+- **Header**: `<QmlTui/Runner/MemoryTerminalBackend.h>`
 - **Inherits**: `qmltui::TerminalBackend`
+- **Target**: `QmlTui::Runner`
 
 ## Public Methods
 
-#### explicit MemoryTerminalBackend(QSize size = QSize(80, 24), QObject* parent = nullptr)
+#### `explicit MemoryTerminalBackend(QSize size = QSize(80, 24), QObject* parent = nullptr)`
 The size reported to the engine until `setSize()` changes it.
 
-#### void feedInput(const QByteArray& bytes)
+#### `void feedInput(const QByteArray& bytes)`
 Emits `inputReceived(bytes)`. Bytes are raw terminal input, for example `"q"` or `"\033[A"`.
 
-#### void setSize(const QSize& size)
+#### `void setSize(const QSize& size)`
 Changes the reported size and emits `resized()` when it differs.
 
-#### const std::string& output() const / void clearOutput()
+#### `const std::string& output() const` / `void clearOutput()`
 Everything written by the engine so far, including escape sequences.
 
-#### bool rawMode() const / bool inputStarted() const
+#### `bool rawMode() const` / `bool inputStarted() const`
 Whether the engine entered raw mode and started input delivery.
 
-#### void setInteractive(bool)
+#### `void setInteractive(bool)`
 What `isInteractive()` reports; affects `TerminalCapabilities::detect()`.
 
 ## Usage Example

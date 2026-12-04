@@ -8,8 +8,8 @@
 
 namespace qmltui {
 
-bool CastRecorder::open(const QString& path, int columns, int rows, const QString& title,
-                        QString* error, int maxIdleMs) {
+bool CastRecorder::open(const QString& path, const QString& displayPath, int columns, int rows,
+                        const QString& title, qint64 nowMs, QString* error, int maxIdleMs) {
     close();
     m_file.setFileName(path);
     if (!m_file.open(QIODevice::WriteOnly | QIODevice::Truncate)) {
@@ -40,22 +40,62 @@ bool CastRecorder::open(const QString& path, int columns, int rows, const QStrin
         m_file.close();
         return false;
     }
+    m_displayPath = displayPath;
+    m_startMs = nowMs;
+    m_pausedAtMs = 0;
+    m_pausedAccumMs = 0;
+    m_paused = false;
+    m_width = columns;
+    m_height = rows;
     m_maxIdleMs = (std::max)(0, maxIdleMs);
     m_lastRawMs = 0;
     m_emittedMs = 0;
     return true;
 }
 
-void CastRecorder::output(qint64 elapsedMs, const std::string& bytes) {
-    event(elapsedMs, "o", QString::fromUtf8(bytes.data(), static_cast<qsizetype>(bytes.size())));
+qint64 CastRecorder::elapsedMs(qint64 nowMs) const {
+    const qint64 effectiveNow = m_paused ? m_pausedAtMs : nowMs;
+    return (std::max<qint64>)(0, effectiveNow - m_startMs - m_pausedAccumMs);
 }
 
-void CastRecorder::marker(qint64 elapsedMs, const QString& label) {
-    event(elapsedMs, "m", label);
+void CastRecorder::pause(qint64 nowMs) {
+    if (!m_file.isOpen() || m_paused) return;
+    m_pausedAtMs = nowMs;
+    m_paused = true;
 }
 
-void CastRecorder::resize(qint64 elapsedMs, int columns, int rows) {
-    event(elapsedMs, "r", QStringLiteral("%1x%2").arg(columns).arg(rows));
+void CastRecorder::resume(qint64 nowMs, int columns, int rows) {
+    if (!m_file.isOpen() || !m_paused) return;
+    m_pausedAccumMs += (std::max<qint64>)(0, nowMs - m_pausedAtMs);
+    m_pausedAtMs = 0;
+    m_paused = false;
+    if (columns > 0 && rows > 0 && (columns != m_width || rows != m_height)) {
+        resize(nowMs, columns, rows);
+    }
+}
+
+void CastRecorder::output(qint64 nowMs, const std::string& bytes) {
+    event(elapsedMs(nowMs), "o",
+          QString::fromUtf8(bytes.data(), static_cast<qsizetype>(bytes.size())));
+}
+
+void CastRecorder::marker(qint64 nowMs, const QString& label) {
+    event(elapsedMs(nowMs), "m", label);
+}
+
+void CastRecorder::resize(qint64 nowMs, int columns, int rows) {
+    m_width = columns;
+    m_height = rows;
+    event(elapsedMs(nowMs), "r", QStringLiteral("%1x%2").arg(columns).arg(rows));
+}
+
+QJsonObject CastRecorder::statusJson() const {
+    if (!m_file.isOpen()) return {};
+    QJsonObject state{{QStringLiteral("active"), true},
+                      {QStringLiteral("paused"), m_paused},
+                      {QStringLiteral("path"), m_displayPath}};
+    if (m_maxIdleMs > 0) state.insert(QStringLiteral("maxIdleMs"), static_cast<int>(m_maxIdleMs));
+    return state;
 }
 
 void CastRecorder::event(qint64 elapsedMs, const char* code, const QString& data) {
@@ -78,6 +118,13 @@ void CastRecorder::event(qint64 elapsedMs, const char* code, const QString& data
 
 void CastRecorder::close() {
     if (m_file.isOpen()) m_file.close();
+    m_displayPath.clear();
+    m_startMs = 0;
+    m_pausedAtMs = 0;
+    m_pausedAccumMs = 0;
+    m_paused = false;
+    m_width = 0;
+    m_height = 0;
     m_maxIdleMs = 0;
     m_lastRawMs = 0;
     m_emittedMs = 0;

@@ -10,9 +10,9 @@
 //
 // The repository's jsconfig.json makes these declarations ambient for every
 // scenario under tests/ and examples/; installed consumers can reference this
-// file from their own jsconfig.json. Runner.md stays the authoritative
-// behavioural documentation; test_runner_declarations fails when a facade
-// method is missing here.
+// file from their own jsconfig.json. docs/cpp-classes/runner.md stays the
+// authoritative behavioural documentation; test_runner_declarations fails when
+// a facade method is missing here.
 
 /** Mouse button name accepted by the mouse operations. */
 type QmlTuiMouseButton = "left" | "middle" | "right";

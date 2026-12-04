@@ -313,7 +313,7 @@ void Runner::scroll(int x, int y, int deltaX, int deltaY, const QStringList& mod
     QString error;
     Qt::KeyboardModifiers parsedModifiers = Qt::NoModifier;
     if (!runner_detail::parseModifiers(modifiers, &parsedModifiers, &error)) {
-        failScenario(error);
+        failScenario(QStringLiteral("Unknown modifier: %1").arg(error));
         return;
     }
     m_terminalEngine->handleMouseInput(0, x, y, false, false, parsedModifiers, deltaX, deltaY);
@@ -321,7 +321,7 @@ void Runner::scroll(int x, int y, int deltaX, int deltaY, const QStringList& mod
 }
 
 void Runner::clickFrame(int x, int y, const QString& button, const QStringList& modifiers) {
-    if (!ensureRunning("click") || !m_terminalEngine || !m_terminalEngine->renderer()) return;
+    if (!ensureRunning("clickFrame") || !m_terminalEngine || !m_terminalEngine->renderer()) return;
     const auto offset = m_terminalEngine->renderer()->mouseRowOffset();
     if (!offset) {
         failScenario(QStringLiteral("The inline frame's screen position is not yet known"));
@@ -330,17 +330,18 @@ void Runner::clickFrame(int x, int y, const QString& button, const QStringList& 
     click(x, y + *offset, button, modifiers);
 }
 
-void Runner::clickText(const QString& text, int occurrence, const QString& button,
-                       const QStringList& modifiers) {
-    if (!ensureRunning("clickText") || !m_terminalEngine) return;
+bool Runner::findTextMatch(const char* operation, const QString& text, int occurrence,
+                           TextMatch* outMatch) {
+    if (!ensureRunning(operation) || !m_terminalEngine) return false;
     if (text.isEmpty() || text.contains(QLatin1Char('\n'))) {
-        failScenario(QStringLiteral("app.clickText() requires non-empty single-row text"));
-        return;
+        failScenario(QStringLiteral("app.%1() requires non-empty single-row text")
+                         .arg(QLatin1String(operation)));
+        return false;
     }
     const std::optional<TextGridBuffer> frame = m_terminalEngine->currentFrame();
     if (!frame) {
         failScenario(QStringLiteral("No committed frame buffer is available"));
-        return;
+        return false;
     }
     const QList<TextMatch> matches = textMatches(*frame, text);
     if (occurrence < 0 || occurrence >= matches.size()) {
@@ -348,39 +349,29 @@ void Runner::clickText(const QString& text, int occurrence, const QString& butto
                          .arg(text)
                          .arg(occurrence)
                          .arg(matches.size()));
-        return;
+        return false;
     }
-    const TextMatch& match = matches.at(occurrence);
+    *outMatch = matches.at(occurrence);
+    return true;
+}
+
+void Runner::clickText(const QString& text, int occurrence, const QString& button,
+                       const QStringList& modifiers) {
+    TextMatch match;
+    if (!findTextMatch("clickText", text, occurrence, &match)) return;
     clickFrame(match.x + (std::max)(0, match.width - 1) / 2, match.y, button, modifiers);
 }
 
 void Runner::hoverText(const QString& text, int occurrence, const QStringList& modifiers) {
-    if (!ensureRunning("hoverText") || !m_terminalEngine) return;
-    if (text.isEmpty() || text.contains(QLatin1Char('\n'))) {
-        failScenario(QStringLiteral("app.hoverText() requires non-empty single-row text"));
+    TextMatch match;
+    if (!findTextMatch("hoverText", text, occurrence, &match) || !m_terminalEngine->renderer())
         return;
-    }
-    const std::optional<TextGridBuffer> frame = m_terminalEngine->currentFrame();
-    if (!frame) {
-        failScenario(QStringLiteral("No committed frame buffer is available"));
-        return;
-    }
-    const QList<TextMatch> matches = textMatches(*frame, text);
-    if (occurrence < 0 || occurrence >= matches.size()) {
-        failScenario(QStringLiteral("Text \"%1\" occurrence %2 was not found (%3 matches)")
-                         .arg(text)
-                         .arg(occurrence)
-                         .arg(matches.size()));
-        return;
-    }
-    const TextMatch& match = matches.at(occurrence);
     const auto offset = m_terminalEngine->renderer()->mouseRowOffset();
     if (!offset) {
         failScenario(QStringLiteral("The inline frame's screen position is not yet known"));
         return;
     }
-    const int screenY = match.y + *offset;
-    hover(match.x + (std::max)(0, match.width - 1) / 2, screenY, modifiers);
+    hover(match.x + (std::max)(0, match.width - 1) / 2, match.y + *offset, modifiers);
 }
 
 } // namespace qmltui

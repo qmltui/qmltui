@@ -71,7 +71,8 @@ bool splitCommandLine(const QString& line, QStringList* tokens, QString* error);
 bool buildSessionStepRequest(const QString& verb, const QStringList& rawArgs,
                              const StepOptions& defaults, ParsedSessionStep* out, QString* error);
 
-// Atomically writes UTF-8 text to disk, creating parent directories if needed.
-bool writeTextFileAtomic(const QString& path, const QString& text, QString* error);
+// Prints the reply of a parsed session step according to its --json, --quiet,
+// verb, and ruler/styled/scrollback/tree flags.
+void printStepReply(const ParsedSessionStep& step, const QJsonObject& reply);
 
 } // namespace qmltui::runner_cli

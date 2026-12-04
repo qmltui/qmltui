@@ -4,6 +4,8 @@
 #include <QJsonDocument>
 #include <QStringList>
 
+#include <optional>
+
 namespace qmltui::runner_cli {
 
 namespace {
@@ -24,7 +26,7 @@ QString jsStringArray(const QJsonValue& value) {
     return QString::fromUtf8(QJsonDocument(array).toJson(QJsonDocument::Compact));
 }
 
-QString formatStep(const RecordedStep& step) {
+std::optional<QString> formatStep(const RecordedStep& step) {
     const QString& cmd = step.cmd;
     const QJsonObject& a = step.args;
 
@@ -189,51 +191,13 @@ QString formatStep(const RecordedStep& step) {
         return QStringLiteral("    app.marker(%1);")
             .arg(jsString(a.value(QStringLiteral("label")).toString()));
     }
-    return {};
+    return std::nullopt;
 }
 
 } // namespace
 
 bool isExportableCommand(const QString& cmd) {
-    static const QStringList exportable = {
-        QStringLiteral("press"),
-        QStringLiteral("typeText"),
-        QStringLiteral("paste"),
-        QStringLiteral("injectKey"),
-        QStringLiteral("injectText"),
-        QStringLiteral("injectPaste"),
-        QStringLiteral("click"),
-        QStringLiteral("doubleClick"),
-        QStringLiteral("mouseDown"),
-        QStringLiteral("mouseUp"),
-        QStringLiteral("hover"),
-        QStringLiteral("drag"),
-        QStringLiteral("scroll"),
-        QStringLiteral("clickText"),
-        QStringLiteral("hoverText"),
-        QStringLiteral("clickItem"),
-        QStringLiteral("resize"),
-        QStringLiteral("advanceTime"),
-        QStringLiteral("sleep"),
-        QStringLiteral("waitForFrame"),
-        QStringLiteral("expectRepaint"),
-        QStringLiteral("waitForText"),
-        QStringLiteral("waitForRegex"),
-        QStringLiteral("waitForItem"),
-        QStringLiteral("waitForScrollbackText"),
-        QStringLiteral("expectText"),
-        QStringLiteral("expectNoText"),
-        QStringLiteral("expectRegex"),
-        QStringLiteral("expectScrollbackText"),
-        QStringLiteral("expectNoScrollbackText"),
-        QStringLiteral("startRecording"),
-        QStringLiteral("pauseRecording"),
-        QStringLiteral("resumeRecording"),
-        QStringLiteral("stopRecording"),
-        QStringLiteral("marker"),
-        QStringLiteral("eval"),
-    };
-    return exportable.contains(cmd);
+    return formatStep(RecordedStep{cmd, {}}).has_value();
 }
 
 QString exportScenarioScript(const QVector<RecordedStep>& history, const ExportMetadata& metadata) {
@@ -261,8 +225,10 @@ QString exportScenarioScript(const QVector<RecordedStep>& history, const ExportM
     lines << QStringLiteral("/** @param {Runner} app */");
     lines << QStringLiteral("function main(app) {");
     for (const RecordedStep& step : history) {
-        const QString formatted = formatStep(step);
-        if (!formatted.isEmpty()) lines << formatted;
+        if (const std::optional<QString> formatted = formatStep(step);
+            formatted && !formatted->isEmpty()) {
+            lines << *formatted;
+        }
     }
     lines << QStringLiteral("}");
     return lines.join(QLatin1Char('\n')) + QLatin1Char('\n');

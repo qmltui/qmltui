@@ -1,5 +1,6 @@
 #include "SessionDaemon.h"
 #include "ChildSession.h"
+#include "CliUtils.h"
 #include "Formatters.h"
 #include "LiveConsole.h"
 #include "TerminalSize.h"
@@ -7,6 +8,7 @@
 #include <QCoreApplication>
 #include <QCryptographicHash>
 #include <QDateTime>
+#include <QDeadlineTimer>
 #include <QDir>
 #include <QEventLoop>
 #include <QFile>
@@ -17,7 +19,6 @@
 #include <QMetaObject>
 #include <QPointer>
 #include <QRegularExpression>
-#include <QSaveFile>
 #include <QTextStream>
 #include <QThread>
 #include <QTimer>
@@ -28,7 +29,6 @@
 #endif
 
 #include <algorithm>
-#include <functional>
 #include <memory>
 
 namespace qmltui::runner_cli {
@@ -43,39 +43,8 @@ QString sanitizeForFilename(const QString& raw) {
     return out.left(24);
 }
 
-bool writeJsonAtomic(const QString& path, const QJsonObject& obj, QString* error = nullptr) {
-    QDir().mkpath(QFileInfo(path).absolutePath());
-    QSaveFile file(path);
-    const QByteArray data = QJsonDocument(obj).toJson(QJsonDocument::Compact);
-    if (!file.open(QIODevice::WriteOnly) || file.write(data) != data.size() || !file.commit()) {
-        if (error) *error = file.errorString();
-        return false;
-    }
-    return true;
-}
-
-bool writeTextAtomic(const QString& path, const QString& text, QString* error = nullptr) {
-    QDir().mkpath(QFileInfo(path).absolutePath());
-    QSaveFile file(path);
-    const QByteArray data = text.toUtf8();
-    if (!file.open(QIODevice::WriteOnly | QIODevice::Text) || file.write(data) != data.size() ||
-        !file.commit()) {
-        if (error) *error = file.errorString();
-        return false;
-    }
-    return true;
-}
-
-QJsonObject readJsonFile(const QString& path) {
-    QFile file(path);
-    if (!file.open(QIODevice::ReadOnly)) return {};
-    return QJsonDocument::fromJson(file.readAll()).object();
-}
-
 QString readTextTrimmed(const QString& path) {
-    QFile file(path);
-    if (!file.open(QIODevice::ReadOnly | QIODevice::Text)) return {};
-    return QString::fromUtf8(file.readAll()).trimmed();
+    return readTextFile(path).trimmed();
 }
 
 } // namespace
@@ -239,7 +208,7 @@ QList<SessionInfo> listActiveSessions() {
     const QStringList files = regDir.entryList({QStringLiteral("*.json")}, QDir::Files, QDir::Name);
     for (const QString& fileName : files) {
         const QString metaPath = regDir.filePath(fileName);
-        const QJsonObject meta = readJsonFile(metaPath);
+        const QJsonObject meta = readJsonObjectFile(metaPath);
         const QString id = meta.value(QStringLiteral("id")).toString();
         const QString sock = meta.value(QStringLiteral("socketName")).toString();
         if (id.isEmpty() || sock.isEmpty()) {
@@ -367,129 +336,187 @@ bool paintLiveFrameEvent(const QJsonObject& ev, const QSize& maxViewport = {},
     return writeLiveStdoutBytes(renderLiveAnsiFrame(ansi, sbAnsi, maxViewport, footerNotice));
 }
 
-int runSessionDaemonCore(const QJsonObject& spec, bool foregroundLive) {
-    const QString sessionId = spec.value(QStringLiteral("id")).toString();
-    const QString socketName = spec.value(QStringLiteral("socketName")).toString();
-    const QString regDirPath = spec.value(QStringLiteral("sessionDir")).toString();
-    const QString readyFile = spec.value(QStringLiteral("readyFile")).toString();
-    const int idleTimeoutMs =
-        spec.value(QStringLiteral("idleTimeoutMs")).toInt(foregroundLive ? 0 : 300000);
-
-    const auto writeReadyIfPresent = [&](const QJsonObject& obj) {
-        if (readyFile.isEmpty()) return;
-        // If `session start` already timed out and destroyed its bootstrap
-        // directory, do not recreate it as an orphaned temp folder.
-        if (!QFileInfo(QFileInfo(readyFile).absolutePath()).isDir()) return;
-        writeJsonAtomic(readyFile, obj);
-    };
-
-    const auto failStartup = [&](const QString& msg) {
-        if (!readyFile.isEmpty()) {
-            writeReadyIfPresent(
-                QJsonObject{{QStringLiteral("ok"), false}, {QStringLiteral("error"), msg}});
-        } else {
-            QTextStream(stderr) << "qmltui-runner session: " << msg << '\n';
-        }
-        return foregroundLive ? 2 : 1;
-    };
-
-    QLocalServer server;
-    server.setSocketOptions(QLocalServer::UserAccessOption);
-    server.setMaxPendingConnections(64);
-    QLocalServer::removeServer(socketName);
-    if (!server.listen(socketName)) {
-        return failStartup(QStringLiteral("Cannot listen on session socket %1: %2")
-                               .arg(socketName, server.errorString()));
-    }
-
-    ChildSession::LaunchConfig cfg;
-    cfg.program = spec.value(QStringLiteral("program")).toString();
-    for (const QJsonValue& arg : spec.value(QStringLiteral("arguments")).toArray())
-        cfg.arguments.append(arg.toString());
-    cfg.workingDirectory = spec.value(QStringLiteral("workingDirectory")).toString();
-    cfg.clock = spec.value(QStringLiteral("clock")).toString(QStringLiteral("real"));
-    cfg.columns = spec.value(QStringLiteral("columns")).toInt(80);
-    cfg.rows = spec.value(QStringLiteral("rows")).toInt(24);
-    cfg.operationTimeoutMs = spec.value(QStringLiteral("operationTimeoutMs")).toInt(2000);
-    cfg.startupTimeoutMs = spec.value(QStringLiteral("startupTimeoutMs")).toInt(5000);
-    cfg.artifactDir = spec.value(QStringLiteral("artifactDir")).toString();
-    cfg.recordPath = spec.value(QStringLiteral("recordPath")).toString();
-    cfg.recordMaxIdleMs = spec.value(QStringLiteral("recordMaxIdleMs")).toInt(0);
-    cfg.liveStream = foregroundLive;
-
-    ChildSession child;
-    QJsonObject readyInfo;
-    QString startError;
-    if (!child.start(cfg, &readyInfo, &startError)) {
-        server.close();
-        QLocalServer::removeServer(socketName);
-        return failStartup(startError);
-    }
-
-    // If startup requested optional styled/scrollback/tree views, fetch them once now.
-    const QJsonObject startInclude = spec.value(QStringLiteral("include")).toObject();
-    if (!foregroundLive && (startInclude.value(QStringLiteral("styled")).toBool() ||
-                            startInclude.value(QStringLiteral("scrollback")).toBool() ||
-                            startInclude.value(QStringLiteral("tree")).toBool())) {
-        const QJsonObject extra =
-            child.executeCommand(QStringLiteral("frame"), {}, startInclude, cfg.operationTimeoutMs);
-        for (const auto& key : {QStringLiteral("styled"), QStringLiteral("scrollback"),
-                                QStringLiteral("scrollbackStyled"),
-                                QStringLiteral("scrollbackRowCount"), QStringLiteral("tree")}) {
-            if (extra.contains(key)) readyInfo.insert(key, extra.value(key));
+// Owns the session daemon's event loop, child process, local-socket server,
+// watchers, and serialized request queue. Declares m_server last so peer
+// sockets are torn down before any controller state they reference.
+class SessionDaemonController final : public QObject {
+public:
+    ~SessionDaemonController() override {
+        m_server.disconnect(this);
+        if (m_server.isListening()) m_server.close();
+        if (m_screenEntered) {
+            leaveLiveScreen();
+            m_screenEntered = false;
         }
     }
 
-    ensureSessionRegistryDir(regDirPath);
-    const QString metaPath = QDir(regDirPath).filePath(sessionId + QStringLiteral(".json"));
-    const QString defaultPath = QDir(regDirPath).filePath(QStringLiteral("default"));
+    int run(const QJsonObject& spec, bool foregroundLive) {
+        m_foregroundLive = foregroundLive;
+        m_sessionId = spec.value(QStringLiteral("id")).toString();
+        m_socketName = spec.value(QStringLiteral("socketName")).toString();
+        m_regDirPath = spec.value(QStringLiteral("sessionDir")).toString();
+        m_readyFile = spec.value(QStringLiteral("readyFile")).toString();
+        m_idleTimeoutMs =
+            spec.value(QStringLiteral("idleTimeoutMs")).toInt(foregroundLive ? 0 : 300000);
 
-    const QJsonObject metadata{
-        {QStringLiteral("id"), sessionId},
-        {QStringLiteral("socketName"), socketName},
-        {QStringLiteral("pid"), child.pid()},
-        {QStringLiteral("daemonPid"), QCoreApplication::applicationPid()},
-        {QStringLiteral("program"), cfg.program},
-        {QStringLiteral("clock"), child.clock()},
-        {QStringLiteral("mode"), child.mode()},
-        {QStringLiteral("viewport"), child.viewport()},
-        {QStringLiteral("artifacts"), child.artifactDirectory()},
-        {QStringLiteral("live"), foregroundLive},
-        {QStringLiteral("idleTimeoutMs"), idleTimeoutMs},
-        {QStringLiteral("startedAt"), QDateTime::currentDateTimeUtc().toString(Qt::ISODate)}};
-    writeJsonAtomic(metaPath, metadata);
-    writeTextAtomic(defaultPath, sessionId);
+        m_server.setSocketOptions(QLocalServer::UserAccessOption);
+        m_server.setMaxPendingConnections(64);
+        QLocalServer::removeServer(m_socketName);
+        if (!m_server.listen(m_socketName)) {
+            return failStartup(QStringLiteral("Cannot listen on session socket %1: %2")
+                                   .arg(m_socketName, m_server.errorString()));
+        }
 
-    readyInfo.insert(QStringLiteral("session"), sessionId);
-    readyInfo.insert(QStringLiteral("daemonPid"), QCoreApplication::applicationPid());
-    writeReadyIfPresent(readyInfo);
+        ChildSession::LaunchConfig cfg;
+        cfg.program = spec.value(QStringLiteral("program")).toString();
+        for (const QJsonValue& arg : spec.value(QStringLiteral("arguments")).toArray())
+            cfg.arguments.append(arg.toString());
+        cfg.workingDirectory = spec.value(QStringLiteral("workingDirectory")).toString();
+        cfg.clock = spec.value(QStringLiteral("clock")).toString(QStringLiteral("real"));
+        cfg.columns = spec.value(QStringLiteral("columns")).toInt(80);
+        cfg.rows = spec.value(QStringLiteral("rows")).toInt(24);
+        cfg.operationTimeoutMs = spec.value(QStringLiteral("operationTimeoutMs")).toInt(2000);
+        cfg.startupTimeoutMs = spec.value(QStringLiteral("startupTimeoutMs")).toInt(5000);
+        cfg.artifactDir = spec.value(QStringLiteral("artifactDir")).toString();
+        cfg.recordPath = spec.value(QStringLiteral("recordPath")).toString();
+        cfg.recordMaxIdleMs = spec.value(QStringLiteral("recordMaxIdleMs")).toInt(0);
+        cfg.liveStream = foregroundLive;
 
-    bool screenEntered = false;
-    if (foregroundLive) {
-        installLiveStopSignalHandlers();
-        (void)enterLiveScreen(QStringLiteral("qmltui-runner session: %1").arg(sessionId));
-        screenEntered = true;
-        if (!child.lastLiveFrameEvent().isEmpty())
-            (void)paintLiveFrameEvent(child.lastLiveFrameEvent());
+        m_program = cfg.program;
+        m_operationTimeoutMs = cfg.operationTimeoutMs;
+
+        QJsonObject readyInfo;
+        QString startError;
+        if (!m_child.start(cfg, &readyInfo, &startError)) {
+            m_server.close();
+            QLocalServer::removeServer(m_socketName);
+            return failStartup(startError);
+        }
+
+        // If startup requested optional styled/scrollback/tree views, fetch them once now.
+        const QJsonObject startInclude = spec.value(QStringLiteral("include")).toObject();
+        if (!foregroundLive && (startInclude.value(QStringLiteral("styled")).toBool() ||
+                                startInclude.value(QStringLiteral("scrollback")).toBool() ||
+                                startInclude.value(QStringLiteral("tree")).toBool())) {
+            const QJsonObject extra = m_child.executeCommand(QStringLiteral("frame"), {},
+                                                             startInclude, cfg.operationTimeoutMs);
+            for (const auto& key : {QStringLiteral("styled"), QStringLiteral("scrollback"),
+                                    QStringLiteral("scrollbackStyled"),
+                                    QStringLiteral("scrollbackRowCount"), QStringLiteral("tree")}) {
+                if (extra.contains(key)) readyInfo.insert(key, extra.value(key));
+            }
+        }
+
+        ensureSessionRegistryDir(m_regDirPath);
+        m_metaPath = QDir(m_regDirPath).filePath(m_sessionId + QStringLiteral(".json"));
+        m_defaultPath = QDir(m_regDirPath).filePath(QStringLiteral("default"));
+
+        const QJsonObject metadata{
+            {QStringLiteral("id"), m_sessionId},
+            {QStringLiteral("socketName"), m_socketName},
+            {QStringLiteral("pid"), m_child.pid()},
+            {QStringLiteral("daemonPid"), QCoreApplication::applicationPid()},
+            {QStringLiteral("program"), cfg.program},
+            {QStringLiteral("clock"), m_child.clock()},
+            {QStringLiteral("mode"), m_child.mode()},
+            {QStringLiteral("viewport"), m_child.viewport()},
+            {QStringLiteral("artifacts"), m_child.artifactDirectory()},
+            {QStringLiteral("live"), foregroundLive},
+            {QStringLiteral("idleTimeoutMs"), m_idleTimeoutMs},
+            {QStringLiteral("startedAt"), QDateTime::currentDateTimeUtc().toString(Qt::ISODate)}};
+        writeJsonFileAtomic(m_metaPath, metadata);
+        writeTextFileAtomic(m_defaultPath, m_sessionId);
+
+        readyInfo.insert(QStringLiteral("session"), m_sessionId);
+        readyInfo.insert(QStringLiteral("daemonPid"), QCoreApplication::applicationPid());
+        writeReadyIfPresent(readyInfo);
+
+        if (foregroundLive) {
+            installLiveStopSignalHandlers();
+            (void)enterLiveScreen(QStringLiteral("qmltui-runner session: %1").arg(m_sessionId));
+            m_screenEntered = true;
+            if (!m_child.lastLiveFrameEvent().isEmpty())
+                (void)paintLiveFrameEvent(m_child.lastLiveFrameEvent());
+        }
+
+        m_childLiveStreamEnabled = foregroundLive;
+        m_desiredLiveStream = foregroundLive;
+        m_explicitCols = spec.value(QStringLiteral("explicitColumns")).toBool(false);
+        m_explicitRows = spec.value(QStringLiteral("explicitRows")).toBool(false);
+        m_followHostResize = foregroundLive && (!m_explicitCols || !m_explicitRows);
+        m_lastHostSize = QSize(cfg.columns, cfg.rows);
+
+        connect(&m_child, &ChildSession::liveFrameReceived, this, [this](const QJsonObject& ev) {
+            if (m_foregroundLive && m_screenEntered) {
+                if (!paintLiveFrameEvent(ev) && isLiveStopRequested()) {
+                    m_stopRequested = true;
+                    if (!m_handlingRequest) {
+                        (void)m_child.stop();
+                        cleanupAndQuit();
+                        return;
+                    }
+                }
+            }
+            broadcastToWatchers(ev);
+        });
+
+        connect(&m_child, &ChildSession::childExited, this, [this](int, QProcess::ExitStatus) {
+            if (!m_handlingRequest) cleanupAndQuit();
+        });
+
+        m_idleTimer.setSingleShot(true);
+        connect(&m_idleTimer, &QTimer::timeout, this, [this] {
+            if (m_handlingRequest) {
+                if (m_idleTimeoutMs > 0) m_idleTimer.start(m_idleTimeoutMs);
+                return;
+            }
+            (void)m_child.stop();
+            cleanupAndQuit();
+        });
+        if (m_idleTimeoutMs > 0) m_idleTimer.start(m_idleTimeoutMs);
+
+        if (foregroundLive) {
+            m_signalTimer.setInterval(50);
+            connect(&m_signalTimer, &QTimer::timeout, this, [this] { onSignalTick(); });
+            m_signalTimer.start();
+        }
+
+        connect(&m_server, &QLocalServer::newConnection, this, [this] { onNewConnection(); });
+
+        m_loop.exec();
+        if (m_screenEntered) {
+            leaveLiveScreen();
+            m_screenEntered = false;
+        }
+        return 0;
     }
 
+private:
     struct PendingRequest {
         QPointer<QLocalSocket> client;
         QJsonObject request;
     };
 
-    QEventLoop loop;
-    bool shuttingDown = false;
-    bool handlingRequest = false;
-    bool stopRequested = false;
-    bool childLiveStreamEnabled = foregroundLive;
-    bool desiredLiveStream = foregroundLive;
-    QSize pendingHostResize;
-    QList<QLocalSocket*> watchers;
-    QList<PendingRequest> pendingRequests;
+    void writeReadyIfPresent(const QJsonObject& obj) const {
+        if (m_readyFile.isEmpty()) return;
+        // If `session start` already timed out and destroyed its bootstrap
+        // directory, do not recreate it as an orphaned temp folder.
+        if (!QFileInfo(QFileInfo(m_readyFile).absolutePath()).isDir()) return;
+        writeJsonFileAtomic(m_readyFile, obj);
+    }
 
-    const auto sendReply = [](QLocalSocket* client, const QJsonObject& reply,
-                              bool waitForClientClose = false) {
+    int failStartup(const QString& msg) const {
+        if (!m_readyFile.isEmpty()) {
+            writeReadyIfPresent(
+                QJsonObject{{QStringLiteral("ok"), false}, {QStringLiteral("error"), msg}});
+        } else {
+            QTextStream(stderr) << "qmltui-runner session: " << msg << '\n';
+        }
+        return m_foregroundLive ? 2 : 1;
+    }
+
+    static void sendReply(QLocalSocket* client, const QJsonObject& reply,
+                          bool waitForClientClose = false) {
         if (!client) return;
         if (client->state() != QLocalSocket::ConnectedState) {
             client->deleteLater();
@@ -521,24 +548,28 @@ int runSessionDaemonCore(const QJsonObject& spec, bool foregroundLive) {
             client->deleteLater();
         });
         closeGuard->start(2000);
-    };
+    }
 
-    const auto broadcastToWatchers = [&](const QJsonObject& ev) {
-        if (watchers.isEmpty()) return;
+    void broadcastToWatchers(const QJsonObject& ev) {
+        if (m_watchers.isEmpty()) return;
         const QByteArray line = QJsonDocument(ev).toJson(QJsonDocument::Compact) + '\n';
-        for (QLocalSocket* w : std::as_const(watchers)) {
+        for (QLocalSocket* w : std::as_const(m_watchers)) {
             if (w && w->state() == QLocalSocket::ConnectedState) {
                 w->write(line);
                 w->flush();
             }
         }
-    };
+    }
 
-    const auto cleanupAndQuit = [&] {
-        if (shuttingDown) return;
-        shuttingDown = true;
-        while (!pendingRequests.isEmpty()) {
-            PendingRequest leftover = pendingRequests.takeFirst();
+    void cleanupAndQuit() {
+        if (m_shuttingDown) return;
+        m_shuttingDown = true;
+        m_idleTimer.stop();
+        m_signalTimer.stop();
+        m_server.disconnect(this);
+
+        while (!m_pendingRequests.isEmpty()) {
+            PendingRequest leftover = m_pendingRequests.takeFirst();
             sendReply(leftover.client,
                       QJsonObject{{QStringLiteral("ok"), false},
                                   {QStringLiteral("exited"), true},
@@ -546,119 +577,92 @@ int runSessionDaemonCore(const QJsonObject& spec, bool foregroundLive) {
                       /*waitForClientClose=*/true);
         }
         broadcastToWatchers(QJsonObject{{QStringLiteral("event"), QStringLiteral("exited")},
-                                        {QStringLiteral("session"), sessionId}});
-        for (QLocalSocket* w : std::as_const(watchers)) {
+                                        {QStringLiteral("session"), m_sessionId}});
+        for (QLocalSocket* w : std::as_const(m_watchers)) {
             if (w) {
-                while (w->bytesToWrite() > 0 && w->waitForBytesWritten(200)) {}
+                w->disconnect(this);
+                QDeadlineTimer drainDeadline(500);
+                while (w->bytesToWrite() > 0 && !drainDeadline.hasExpired()) {
+                    const int rem =
+                        static_cast<int>((std::max<qint64>)(1, drainDeadline.remainingTime()));
+                    if (!w->waitForBytesWritten((std::min)(rem, 200))) break;
+                }
                 if (w->state() == QLocalSocket::ConnectedState) (void)w->waitForDisconnected(300);
                 if (w->state() != QLocalSocket::UnconnectedState) w->disconnectFromServer();
                 w->deleteLater();
             }
         }
-        watchers.clear();
-        if (screenEntered) {
+        m_watchers.clear();
+        if (m_screenEntered) {
             leaveLiveScreen();
-            screenEntered = false;
-            QTextStream(stderr) << "qmltui-runner session: live session \"" << sessionId
-                                << "\" ended (artifacts: " << child.artifactDirectory() << ")\n";
+            m_screenEntered = false;
+            QTextStream(stderr) << "qmltui-runner session: live session \"" << m_sessionId
+                                << "\" ended (artifacts: " << m_child.artifactDirectory() << ")\n";
         }
-        QFile::remove(metaPath);
-        if (readTextTrimmed(defaultPath) == sessionId) QFile::remove(defaultPath);
-        server.close();
-        QLocalServer::removeServer(socketName);
-        QTimer::singleShot(0, &loop, &QEventLoop::quit);
-    };
-
-    QObject::connect(&child, &ChildSession::liveFrameReceived, &loop, [&](const QJsonObject& ev) {
-        if (foregroundLive && screenEntered) {
-            if (!paintLiveFrameEvent(ev) && isLiveStopRequested()) {
-                stopRequested = true;
-                if (!handlingRequest) {
-                    (void)child.stop();
-                    cleanupAndQuit();
-                    return;
-                }
-            }
-        }
-        broadcastToWatchers(ev);
-    });
-
-    QTimer idleTimer;
-    idleTimer.setSingleShot(true);
-    QObject::connect(&idleTimer, &QTimer::timeout, &loop, [&] {
-        if (handlingRequest) {
-            if (idleTimeoutMs > 0) idleTimer.start(idleTimeoutMs);
-            return;
-        }
-        (void)child.stop();
-        cleanupAndQuit();
-    });
-    if (idleTimeoutMs > 0) idleTimer.start(idleTimeoutMs);
-
-    const bool explicitCols = spec.value(QStringLiteral("explicitColumns")).toBool(false);
-    const bool explicitRows = spec.value(QStringLiteral("explicitRows")).toBool(false);
-    bool followHostResize = foregroundLive && (!explicitCols || !explicitRows);
-    QSize lastHostSize(cfg.columns, cfg.rows);
-    int resizePollTicks = 0;
+        QFile::remove(m_metaPath);
+        if (readTextTrimmed(m_defaultPath) == m_sessionId) QFile::remove(m_defaultPath);
+        m_server.close();
+        QLocalServer::removeServer(m_socketName);
+        QTimer::singleShot(0, &m_loop, &QEventLoop::quit);
+    }
 
     // Serializes all child-process IPC commands one at a time so concurrent
     // CLI invocations never re-enter ChildSession::executeCommand()'s event loop.
-    // Always dispatch via a queued invocation on `loop` so no QLocalSocket
+    // Always dispatch via a queued invocation so no QLocalSocket
     // readyRead/newConnection frame is on the call stack when a nested
     // QEventLoop runs and deletes a disconnected peer socket.
-    bool queueScheduled = false;
-    std::function<void()> processQueue;
-    const auto scheduleProcessQueue = [&] {
-        if (handlingRequest || shuttingDown || queueScheduled) return;
-        queueScheduled = true;
+    void scheduleProcessQueue() {
+        if (m_handlingRequest || m_shuttingDown || m_queueScheduled) return;
+        m_queueScheduled = true;
         QMetaObject::invokeMethod(
-            &loop,
-            [&] {
-                queueScheduled = false;
-                if (processQueue) processQueue();
+            this,
+            [this] {
+                m_queueScheduled = false;
+                processQueue();
             },
             Qt::QueuedConnection);
-    };
-    processQueue = [&] {
-        if (handlingRequest || shuttingDown) return;
-        handlingRequest = true;
+    }
 
-        while (!shuttingDown) {
-            if (stopRequested) {
-                handlingRequest = false;
-                (void)child.stop();
+    void processQueue() {
+        if (m_handlingRequest || m_shuttingDown) return;
+        m_handlingRequest = true;
+
+        while (!m_shuttingDown) {
+            if (m_stopRequested) {
+                m_handlingRequest = false;
+                (void)m_child.stop();
                 cleanupAndQuit();
                 return;
             }
 
-            if (!foregroundLive && desiredLiveStream != childLiveStreamEnabled &&
-                child.isRunning()) {
-                const bool target = desiredLiveStream;
-                childLiveStreamEnabled = target;
-                (void)child.executeCommand(QStringLiteral("setLiveStream"),
-                                           QJsonObject{{QStringLiteral("enabled"), target}}, {},
-                                           3000);
-                if (target && !child.lastLiveFrameEvent().isEmpty()) {
-                    broadcastToWatchers(child.lastLiveFrameEvent());
+            if (!m_foregroundLive && m_desiredLiveStream != m_childLiveStreamEnabled &&
+                m_child.isRunning()) {
+                const bool target = m_desiredLiveStream;
+                m_childLiveStreamEnabled = target;
+                (void)m_child.executeCommand(QStringLiteral("setLiveStream"),
+                                             QJsonObject{{QStringLiteral("enabled"), target}}, {},
+                                             3000);
+                if (target && !m_child.lastLiveFrameEvent().isEmpty()) {
+                    broadcastToWatchers(m_child.lastLiveFrameEvent());
                 }
                 continue;
             }
 
-            if (pendingHostResize.isValid() && followHostResize && child.isRunning()) {
-                const QSize target = pendingHostResize;
-                pendingHostResize = QSize();
-                lastHostSize = target;
-                (void)child.executeCommand(QStringLiteral("resize"),
-                                           QJsonObject{{QStringLiteral("columns"), target.width()},
-                                                       {QStringLiteral("rows"), target.height()},
-                                                       {QStringLiteral("record"), false}},
-                                           QJsonObject{{QStringLiteral("frame"), false}},
-                                           cfg.operationTimeoutMs);
+            if (m_pendingHostResize.isValid() && m_followHostResize && m_child.isRunning()) {
+                const QSize target = m_pendingHostResize;
+                m_pendingHostResize = QSize();
+                m_lastHostSize = target;
+                (void)m_child.executeCommand(
+                    QStringLiteral("resize"),
+                    QJsonObject{{QStringLiteral("columns"), target.width()},
+                                {QStringLiteral("rows"), target.height()},
+                                {QStringLiteral("record"), false}},
+                    QJsonObject{{QStringLiteral("frame"), false}}, m_operationTimeoutMs);
                 continue;
             }
 
-            if (pendingRequests.isEmpty()) break;
-            PendingRequest item = pendingRequests.takeFirst();
+            if (m_pendingRequests.isEmpty()) break;
+            PendingRequest item = m_pendingRequests.takeFirst();
             if (!item.client) continue;
             if (item.client->state() != QLocalSocket::ConnectedState) {
                 item.client->deleteLater();
@@ -671,16 +675,16 @@ int runSessionDaemonCore(const QJsonObject& spec, bool foregroundLive) {
             const QJsonObject include = req.value(QStringLiteral("include")).toObject();
             const int timeoutMs = req.value(QStringLiteral("timeoutMs")).toInt(-1);
 
-            if (idleTimeoutMs > 0) idleTimer.start(idleTimeoutMs);
+            if (m_idleTimeoutMs > 0) m_idleTimer.start(m_idleTimeoutMs);
 
             QJsonObject reply;
             bool shouldQuit = false;
             if (cmd == QLatin1String("stop")) {
                 const QString exportPath = args.value(QStringLiteral("exportPath")).toString();
                 if (!exportPath.isEmpty()) {
-                    const QString exportedScript = child.exportScenarioJs();
+                    const QString exportedScript = m_child.exportScenarioJs();
                     QString writeErr;
-                    if (!writeTextAtomic(exportPath, exportedScript, &writeErr)) {
+                    if (!writeTextFileAtomic(exportPath, exportedScript, &writeErr)) {
                         reply = QJsonObject{{QStringLiteral("ok"), false},
                                             {QStringLiteral("error"),
                                              QStringLiteral("Cannot write exported scenario %1: %2")
@@ -688,77 +692,77 @@ int runSessionDaemonCore(const QJsonObject& spec, bool foregroundLive) {
                     }
                 }
                 if (!reply.contains(QStringLiteral("ok"))) {
-                    reply = child.stop();
-                    reply.insert(QStringLiteral("session"), sessionId);
+                    reply = m_child.stop();
+                    reply.insert(QStringLiteral("session"), m_sessionId);
                     if (!exportPath.isEmpty()) reply.insert(QStringLiteral("exported"), exportPath);
                     shouldQuit = true;
                 }
             } else {
                 if (cmd == QLatin1String("resize")) {
-                    followHostResize = false;
-                    pendingHostResize = QSize();
+                    m_followHostResize = false;
+                    m_pendingHostResize = QSize();
                 }
-                reply = child.executeCommand(cmd, args, include, timeoutMs);
-                reply.insert(QStringLiteral("session"), sessionId);
-                reply.insert(QStringLiteral("artifacts"), child.artifactDirectory());
+                reply = m_child.executeCommand(cmd, args, include, timeoutMs);
+                reply.insert(QStringLiteral("session"), m_sessionId);
+                reply.insert(QStringLiteral("artifacts"), m_child.artifactDirectory());
                 if (reply.value(QStringLiteral("exited")).toBool()) shouldQuit = true;
             }
 
-            if (idleTimeoutMs > 0 && !shouldQuit) idleTimer.start(idleTimeoutMs);
+            if (m_idleTimeoutMs > 0 && !shouldQuit) m_idleTimer.start(m_idleTimeoutMs);
 
-            const bool exiting = shouldQuit || !child.isRunning();
+            const bool exiting = shouldQuit || !m_child.isRunning();
             sendReply(item.client, reply, /*waitForClientClose=*/exiting);
 
             if (exiting) {
-                handlingRequest = false;
+                m_handlingRequest = false;
                 cleanupAndQuit();
                 return;
             }
         }
 
-        handlingRequest = false;
-        if (stopRequested) {
-            (void)child.stop();
+        m_handlingRequest = false;
+        if (m_stopRequested) {
+            (void)m_child.stop();
             cleanupAndQuit();
-        } else if (!child.isRunning()) {
+        } else if (!m_child.isRunning()) {
             cleanupAndQuit();
         }
-    };
-
-    QTimer signalTimer;
-    if (foregroundLive) {
-        signalTimer.setInterval(50);
-        QObject::connect(&signalTimer, &QTimer::timeout, &loop, [&] {
-            if (isLiveStopRequested()) {
-                signalTimer.stop();
-                stopRequested = true;
-                if (!handlingRequest) {
-                    (void)child.stop();
-                    cleanupAndQuit();
-                }
-                return;
-            }
-            if (followHostResize && !shuttingDown && child.isRunning() &&
-                (++resizePollTicks % 3 == 0)) {
-                const QSize host = queryHostTerminalSize();
-                if (host.isValid()) {
-                    const QSize target(explicitCols ? lastHostSize.width() : host.width(),
-                                       explicitRows ? lastHostSize.height() : host.height());
-                    if (target != lastHostSize && target != pendingHostResize) {
-                        pendingHostResize = target;
-                        scheduleProcessQueue();
-                    }
-                }
-            }
-        });
-        signalTimer.start();
     }
 
-    QObject::connect(&child, &ChildSession::childExited, &loop, [&](int, QProcess::ExitStatus) {
-        if (!handlingRequest) cleanupAndQuit();
-    });
+    void onSignalTick() {
+        if (isLiveStopRequested()) {
+            m_signalTimer.stop();
+            m_stopRequested = true;
+            if (!m_handlingRequest) {
+                (void)m_child.stop();
+                cleanupAndQuit();
+            }
+            return;
+        }
+        if (m_followHostResize && !m_shuttingDown && m_child.isRunning() &&
+            (++m_resizePollTicks % 3 == 0)) {
+            const QSize host = queryHostTerminalSize();
+            if (host.isValid()) {
+                const QSize target(m_explicitCols ? m_lastHostSize.width() : host.width(),
+                                   m_explicitRows ? m_lastHostSize.height() : host.height());
+                if (target != m_lastHostSize && target != m_pendingHostResize) {
+                    m_pendingHostResize = target;
+                    scheduleProcessQueue();
+                }
+            }
+        }
+    }
 
-    const auto dispatchClientRequest = [&](QLocalSocket* client, const QByteArray& rawLine) {
+    void dispatchClientRequest(QLocalSocket* client, const QByteArray& rawLine) {
+        if (m_shuttingDown) {
+            sendReply(client,
+                      QJsonObject{{QStringLiteral("ok"), false},
+                                  {QStringLiteral("exited"), true},
+                                  {QStringLiteral("error"), QStringLiteral("Session has ended.")}},
+                      /*waitForClientClose=*/true);
+            return;
+        }
+
         QJsonParseError parseErr;
         const QJsonDocument doc = QJsonDocument::fromJson(rawLine.trimmed(), &parseErr);
         if (parseErr.error != QJsonParseError::NoError || !doc.isObject()) {
@@ -779,31 +783,32 @@ int runSessionDaemonCore(const QJsonObject& spec, bool foregroundLive) {
         // `session list` stays instant even while another command is running.
         if (cmd == QLatin1String("ping")) {
             const bool isPeekPing = args.value(QStringLiteral("peek")).toBool(false);
-            if (!isPeekPing && idleTimeoutMs > 0) idleTimer.start(idleTimeoutMs);
-            QJsonObject reply = child.executeCommand(QStringLiteral("info"));
-            reply.insert(QStringLiteral("session"), sessionId);
+            if (!isPeekPing && m_idleTimeoutMs > 0) m_idleTimer.start(m_idleTimeoutMs);
+            QJsonObject reply = m_child.executeCommand(QStringLiteral("info"));
+            reply.insert(QStringLiteral("session"), m_sessionId);
             reply.insert(QStringLiteral("daemonPid"), QCoreApplication::applicationPid());
-            reply.insert(QStringLiteral("program"), cfg.program);
-            reply.insert(QStringLiteral("live"), foregroundLive);
-            reply.insert(QStringLiteral("watchers"), static_cast<int>(watchers.size()));
-            reply.insert(QStringLiteral("idleTimeoutMs"), idleTimeoutMs);
+            reply.insert(QStringLiteral("program"), m_program);
+            reply.insert(QStringLiteral("live"), m_foregroundLive);
+            reply.insert(QStringLiteral("watchers"), static_cast<int>(m_watchers.size()));
+            reply.insert(QStringLiteral("idleTimeoutMs"), m_idleTimeoutMs);
             sendReply(client, reply);
             return;
         }
 
         if (cmd == QLatin1String("watch")) {
-            watchers.append(client);
-            QObject::connect(client, &QLocalSocket::disconnected, &loop, [&, client] {
-                watchers.removeAll(client);
+            m_watchers.append(client);
+            connect(client, &QLocalSocket::disconnected, this, [this, client] {
+                m_watchers.removeAll(client);
                 client->deleteLater();
-                if (watchers.isEmpty() && !foregroundLive && child.isRunning() && !shuttingDown) {
-                    desiredLiveStream = false;
+                if (m_watchers.isEmpty() && !m_foregroundLive && m_child.isRunning() &&
+                    !m_shuttingDown) {
+                    m_desiredLiveStream = false;
                     scheduleProcessQueue();
                 }
             });
-            desiredLiveStream = true;
-            if (childLiveStreamEnabled) {
-                const QJsonObject initial = child.lastLiveFrameEvent();
+            m_desiredLiveStream = true;
+            if (m_childLiveStreamEnabled) {
+                const QJsonObject initial = m_child.lastLiveFrameEvent();
                 if (!initial.isEmpty()) {
                     const QByteArray bytes =
                         QJsonDocument(initial).toJson(QJsonDocument::Compact) + '\n';
@@ -816,18 +821,19 @@ int runSessionDaemonCore(const QJsonObject& spec, bool foregroundLive) {
             return;
         }
 
-        pendingRequests.append(PendingRequest{QPointer<QLocalSocket>(client), req});
+        m_pendingRequests.append(PendingRequest{QPointer<QLocalSocket>(client), req});
         scheduleProcessQueue();
-    };
+    }
 
-    QObject::connect(&server, &QLocalServer::newConnection, &loop, [&] {
-        while (QLocalSocket* client = server.nextPendingConnection()) {
+    void onNewConnection() {
+        while (QLocalSocket* client = m_server.nextPendingConnection()) {
             auto buffer = std::make_shared<QByteArray>();
             auto handled = std::make_shared<bool>(false);
             auto* readTimeout = new QTimer(client);
             readTimeout->setSingleShot(true);
 
-            const auto finishRead = [&, client, buffer, handled, readTimeout](bool fromDisconnect) {
+            const auto finishRead = [this, client, buffer, handled,
+                                     readTimeout](bool fromDisconnect) {
                 if (*handled) return;
                 buffer->append(client->readAll());
                 const qsizetype nl = buffer->indexOf('\n');
@@ -842,11 +848,9 @@ int runSessionDaemonCore(const QJsonObject& spec, bool foregroundLive) {
                 dispatchClientRequest(client, line);
             };
 
-            QObject::connect(client, &QLocalSocket::readyRead, client,
-                             [finishRead] { finishRead(false); });
-            QObject::connect(client, &QLocalSocket::disconnected, client,
-                             [finishRead] { finishRead(true); });
-            QObject::connect(readTimeout, &QTimer::timeout, client, [&, client, handled] {
+            connect(client, &QLocalSocket::readyRead, this, [finishRead] { finishRead(false); });
+            connect(client, &QLocalSocket::disconnected, this, [finishRead] { finishRead(true); });
+            connect(readTimeout, &QTimer::timeout, this, [client, handled] {
                 if (*handled) return;
                 *handled = true;
                 sendReply(client,
@@ -857,17 +861,51 @@ int runSessionDaemonCore(const QJsonObject& spec, bool foregroundLive) {
             readTimeout->start(3000);
             if (client->bytesAvailable() > 0) finishRead(false);
         }
-    });
+    }
 
-    loop.exec();
-    if (screenEntered) leaveLiveScreen();
-    return 0;
+    QString m_sessionId;
+    QString m_socketName;
+    QString m_regDirPath;
+    QString m_metaPath;
+    QString m_defaultPath;
+    QString m_readyFile;
+    QString m_program;
+    int m_idleTimeoutMs = 0;
+    int m_operationTimeoutMs = 2000;
+    bool m_foregroundLive = false;
+    bool m_explicitCols = false;
+    bool m_explicitRows = false;
+    bool m_followHostResize = false;
+    bool m_screenEntered = false;
+    bool m_shuttingDown = false;
+    bool m_handlingRequest = false;
+    bool m_stopRequested = false;
+    bool m_childLiveStreamEnabled = false;
+    bool m_desiredLiveStream = false;
+    bool m_queueScheduled = false;
+    int m_resizePollTicks = 0;
+    QSize m_lastHostSize;
+    QSize m_pendingHostResize;
+    QList<QLocalSocket*> m_watchers;
+    QList<PendingRequest> m_pendingRequests;
+
+    QEventLoop m_loop;
+    QTimer m_idleTimer;
+    QTimer m_signalTimer;
+    ChildSession m_child;
+    // Declared last so it (and any child QLocalSockets) are destroyed first.
+    QLocalServer m_server;
+};
+
+int runSessionDaemonCore(const QJsonObject& spec, bool foregroundLive) {
+    SessionDaemonController controller;
+    return controller.run(spec, foregroundLive);
 }
 
 } // namespace
 
 int runSessionDaemon(const QString& launchSpecPath) {
-    const QJsonObject spec = readJsonFile(launchSpecPath);
+    const QJsonObject spec = readJsonObjectFile(launchSpecPath);
     QFile::remove(launchSpecPath);
     if (spec.isEmpty()) {
         QTextStream(stderr) << "qmltui-runner: invalid session daemon launch specification.\n";

@@ -31,6 +31,7 @@ class Item;
 class RunnerBridge;
 class RunnerHardWatchdog;
 class RunnerInteractiveReader;
+struct RunnerInteractiveState;
 class Terminal;
 class TerminalEngine;
 class TextGridBuffer;
@@ -136,8 +137,9 @@ public:
     // Cost of the most recently committed frame and totals for the session:
     // frame, paintMicros, diffMicros, writeMicros, diffBytes, bytesWritten,
     // dirtyDuringPaint, frames, paintMicrosAvg, paintMicrosMax, diffMicrosAvg,
-    // bytesTotal, dirtyDuringPaintTotal. bytesTotal sums encoded diff bytes,
-    // so it is meaningful in quiet sessions where nothing reaches a terminal.
+    // bytesTotal, dirtyDuringPaintTotal, queuedBytes, skippedForBackpressure.
+    // bytesTotal sums encoded diff bytes, so it is meaningful in quiet sessions
+    // where nothing reaches a terminal.
     Q_INVOKABLE QVariantMap frameStats() const;
 
     // Polls a synchronous JavaScript callback until it returns a truthy value.
@@ -238,10 +240,6 @@ public:
                                const QString& button = QStringLiteral("left"),
                                const QStringList& modifiers = {});
 
-    // Translates frame-relative (x, y) by mouseRowOffset() before clicking.
-    Q_INVOKABLE void clickFrame(int x, int y, const QString& button = QStringLiteral("left"),
-                                const QStringList& modifiers = {});
-
     Q_INVOKABLE void hoverText(const QString& text, int occurrence = 0,
                                const QStringList& modifiers = {});
     Q_INVOKABLE void click(int x, int y, const QString& button = QStringLiteral("left"),
@@ -291,6 +289,8 @@ private:
     void onPromiseRejected(const QString& error);
     void beginOperation(const QString& name, const QString& stack);
     void endOperation();
+    void clickFrame(int x, int y, const QString& button = QStringLiteral("left"),
+                    const QStringList& modifiers = {});
 
     enum class State {
         Starting,
@@ -318,12 +318,13 @@ private:
     };
 
     bool waitForNextFrame(int timeoutMs, bool requestRender = true);
-    void advanceVirtualTime(const char* operation, int durationMs);
+    void advanceVirtualTime(int durationMs);
     void sendText(const char* operation, const QString& text, bool awaitFrame);
     void sendPaste(const char* operation, const QString& text, bool awaitFrame);
     void sendKey(const char* operation, const QString& key, const QStringList& modifiers,
                  bool awaitFrame);
-    bool waitForTextCondition(const QString& text, bool shouldContain, int timeoutMs);
+    bool findTextMatch(const char* operation, const QString& text, int occurrence,
+                       TextMatch* outMatch);
     // Waits for frames and scrollback commits until check() holds; the
     // description names what was awaited in the timeout message.
     bool waitForEngineCondition(const std::function<bool()>& check, int timeoutMs,
@@ -334,9 +335,14 @@ private:
     bool openCast(const QString& requestedPath, QString* error, int maxIdleMs = 0);
     void closeCast();
     void drainCast();
-    qint64 castElapsedMs() const;
+    bool pauseRecordingImpl(QString* error);
+    bool resumeRecordingImpl(QString* error);
+    bool stopRecordingImpl(QString* error);
+    bool markerImpl(const QString& label, QString* error);
     QJsonObject recordingStateJson() const;
     QString scrollbackTextFrom(int fromRow, bool styled, QString* error) const;
+    bool extractRegionText(int x, int y, int width, int height, bool trimTrailingSpaces,
+                           QString* outText);
     int validateTimeout(int timeoutMs);
     int resolveExpectTimeout(int timeoutMs);
     bool parseMouseArguments(const QString& button, const QStringList& modifiers, int* parsedButton,
@@ -378,6 +384,9 @@ private:
     QByteArray currentAnsiFrameBytes() const;
     QByteArray currentScrollbackAnsiBytes() const;
 
+    QJsonObject viewportJson() const;
+    void appendLiveAnsiFields(QJsonObject& object) const;
+
     QPointer<QQmlEngine> m_qmlEngine;
     QPointer<Terminal> m_terminal;
     QPointer<TerminalEngine> m_terminalEngine;
@@ -394,14 +403,6 @@ private:
     QStringList m_capturePaths;
     QStringList m_updatedSnapshots;
     std::unique_ptr<CastRecorder> m_cast;
-    qint64 m_castStartMs = 0;
-    qint64 m_castPausedAtMs = 0;
-    qint64 m_castPausedAccumMs = 0;
-    bool m_castPaused = false;
-    int m_castWidth = 0;
-    int m_castHeight = 0;
-    int m_castMaxIdleMs = 0;
-    QString m_castCurrentPath;
     QStringList m_castPaths;
     bool m_recordingArmed = false;
     bool m_updateSnapshots = false;
@@ -416,23 +417,7 @@ private:
     QObject* m_bridge = nullptr;
     bool m_evaluating = false;
     bool m_exitScheduled = false;
-    bool m_interactive = false;
-    bool m_liveStream = false;
-    bool m_inCommand = false;
-    bool m_drainingInteractiveQueue = false;
-    bool m_interactiveEofPending = false;
-    bool m_appQuitRequested = false;
-    bool m_interactiveClosing = false;
-    QString m_commandError;
-    QByteArray m_ipcPrefix;
-    QString m_lastSentFrame;
-    QList<QByteArray> m_pendingInteractiveLines;
-    std::unique_ptr<RunnerInteractiveReader> m_interactiveReader;
-
-    // m_watchdog is a QTimer, so it cannot fire while a scenario blocks inside
-    // synchronous JavaScript. This helper thread interrupts the JS engine
-    // instead, so a runaway loop still fails with a diagnosis rather than
-    // hanging.
+    std::unique_ptr<RunnerInteractiveState> m_interactive;
     std::unique_ptr<RunnerHardWatchdog> m_hardWatchdog;
 };
 

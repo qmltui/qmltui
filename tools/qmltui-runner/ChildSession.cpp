@@ -1,11 +1,11 @@
 #include "ChildSession.h"
+#include "CliUtils.h"
 
 #include <QCoreApplication>
 #include <QDeadlineTimer>
 #include <QDir>
 #include <QElapsedTimer>
 #include <QEventLoop>
-#include <QFile>
 #include <QFileInfo>
 #include <QJsonArray>
 #include <QJsonDocument>
@@ -18,8 +18,10 @@
 
 #include <algorithm>
 #include <atomic>
+#include <condition_variable>
 #include <cstdio>
 #include <iostream>
+#include <mutex>
 #include <string>
 #include <thread>
 
@@ -28,12 +30,6 @@ namespace qmltui::runner_cli {
 namespace {
 
 constexpr int kMaxLogLines = 2000;
-
-QJsonObject readJsonObject(const QString& path) {
-    QFile file(path);
-    if (!file.open(QIODevice::ReadOnly)) return {};
-    return QJsonDocument::fromJson(file.readAll()).object();
-}
 
 bool containsTerminalControlSequence(const QByteArray& bytes) {
     if (!bytes.contains('\x1b')) return false;
@@ -50,14 +46,102 @@ bool containsTerminalControlSequence(const QByteArray& bytes) {
     return false;
 }
 
-void terminateProcess(QProcess& process) {
-    if (process.state() == QProcess::NotRunning) return;
-    process.closeWriteChannel();
-    if (process.waitForFinished(500)) return;
-    process.terminate();
-    if (!process.waitForFinished(1000)) {
-        process.kill();
-        process.waitForFinished(1000);
+void writeStdioJsonLine(const QJsonObject& obj) {
+    const QByteArray bytes = QJsonDocument(obj).toJson(QJsonDocument::Compact) + '\n';
+    std::fwrite(bytes.constData(), 1, static_cast<size_t>(bytes.size()), stdout);
+    std::fflush(stdout);
+}
+
+struct InteractiveStdioState {
+    std::atomic<bool> stopped{false};
+    std::mutex mutex;
+    std::condition_variable cv;
+    bool inRead = false;
+    bool linePending = false;
+    bool readerFinished = false;
+    QPointer<ChildSession> session;
+    QPointer<QEventLoop> loop;
+    QList<QByteArray> pendingLines;
+    bool draining = false;
+    bool eofPending = false;
+
+    void stopAndNotify() {
+        {
+            std::lock_guard<std::mutex> lock(mutex);
+            stopped.store(true, std::memory_order_release);
+            linePending = false;
+        }
+        cv.notify_all();
+    }
+
+    void markLineHandled() {
+        {
+            std::lock_guard<std::mutex> lock(mutex);
+            linePending = false;
+        }
+        cv.notify_all();
+    }
+};
+
+void drainInteractiveStdioQueue(const std::shared_ptr<InteractiveStdioState>& state) {
+    if (state->draining || state->stopped.load(std::memory_order_acquire)) return;
+    state->draining = true;
+
+    while (!state->stopped.load(std::memory_order_acquire) && !state->pendingLines.isEmpty()) {
+        if (!state->session || !state->loop) {
+            state->stopAndNotify();
+            break;
+        }
+        const QByteArray raw = state->pendingLines.takeFirst();
+        const QByteArray trimmed = raw.trimmed();
+        if (trimmed.isEmpty()) {
+            state->markLineHandled();
+            continue;
+        }
+
+        QJsonParseError parseErr;
+        const QJsonDocument doc = QJsonDocument::fromJson(trimmed, &parseErr);
+        if (parseErr.error != QJsonParseError::NoError || !doc.isObject()) {
+            writeStdioJsonLine(
+                QJsonObject{{QStringLiteral("ok"), false},
+                            {QStringLiteral("error"),
+                             QStringLiteral("Invalid JSON: %1").arg(parseErr.errorString())}});
+            state->markLineHandled();
+            continue;
+        }
+        const QJsonObject req = doc.object();
+        const QString cmd = req.value(QStringLiteral("cmd")).toString();
+        if (cmd == QLatin1String("close") || cmd == QLatin1String("stop")) {
+            state->stopAndNotify();
+            QJsonObject res = state->session->stop();
+            if (req.contains(QStringLiteral("id")))
+                res.insert(QStringLiteral("id"), req.value(QStringLiteral("id")));
+            writeStdioJsonLine(res);
+            if (state->loop) state->loop->quit();
+            state->draining = false;
+            return;
+        }
+        QJsonObject res =
+            state->session->executeCommand(cmd, req.value(QStringLiteral("args")).toObject(),
+                                           req.value(QStringLiteral("include")).toObject(),
+                                           req.value(QStringLiteral("timeoutMs")).toInt(-1));
+        if (req.contains(QStringLiteral("id")))
+            res.insert(QStringLiteral("id"), req.value(QStringLiteral("id")));
+        writeStdioJsonLine(res);
+        if (res.value(QStringLiteral("exited")).toBool()) {
+            state->stopAndNotify();
+            if (state->loop) state->loop->quit();
+            state->draining = false;
+            return;
+        }
+        state->markLineHandled();
+    }
+
+    state->draining = false;
+    if (state->eofPending && !state->stopped.load(std::memory_order_acquire)) {
+        state->stopAndNotify();
+        if (state->session) (void)state->session->stop();
+        if (state->loop) state->loop->quit();
     }
 }
 
@@ -224,9 +308,7 @@ bool ChildSession::start(const LaunchConfig& config, QJsonObject* readyInfo, QSt
     QProcessEnvironment env = config.environment.isEmpty()
                                   ? QProcessEnvironment::systemEnvironment()
                                   : config.environment;
-    for (const QString& key : env.keys()) {
-        if (key.startsWith(QLatin1String("QMLTUI_RUNNER_"))) env.remove(key);
-    }
+    scrubRunnerEnvironment(env);
     const auto setRunnerEnv = [&](const QString& key, const QString& value) {
         env.insert(QStringLiteral("QMLTUI_RUNNER_") + key, value);
     };
@@ -280,7 +362,7 @@ bool ChildSession::start(const LaunchConfig& config, QJsonObject* readyInfo, QSt
             !QFileInfo::exists(handshakePath)) {
             return;
         }
-        const QJsonObject ack = readJsonObject(handshakePath);
+        const QJsonObject ack = readJsonObjectFile(handshakePath);
         if (ack.value(QStringLiteral("protocolVersion")).toInt(-1) != 1 ||
             ack.value(QStringLiteral("token")).toString() != handshakeToken ||
             ack.value(QStringLiteral("pid")).toInteger(-1) != m_pid) {
@@ -333,7 +415,7 @@ bool ChildSession::start(const LaunchConfig& config, QJsonObject* readyInfo, QSt
                                                  : QStringLiteral(" (mode=%1)").arg(handshakeMode));
         } else if (handshakeOk) {
             const QJsonObject resObj =
-                readJsonObject(QDir(m_artifactDir).filePath(QStringLiteral("result.json")));
+                readJsonObjectFile(QDir(m_artifactDir).filePath(QStringLiteral("result.json")));
             const QString resMode = resObj.value(QStringLiteral("mode")).toString();
             if (!handshakeHasInteractiveField ||
                 (!resMode.isEmpty() && resMode != QLatin1String("interactive"))) {
@@ -387,17 +469,7 @@ bool ChildSession::start(const LaunchConfig& config, QJsonObject* readyInfo, QSt
     m_lastFrameCount = ready.value(QStringLiteral("frameCount")).toInt(0);
     m_lastFrameStats = ready.value(QStringLiteral("frameStats")).toObject();
     m_recordingState = ready.value(QStringLiteral("recording")).toObject();
-    if (ready.contains(QStringLiteral("ansi"))) {
-        QJsonObject frameEv{{QStringLiteral("event"), QStringLiteral("frame")},
-                            {QStringLiteral("frameCount"), m_lastFrameCount},
-                            {QStringLiteral("viewport"), m_viewport},
-                            {QStringLiteral("ansi"), ready.value(QStringLiteral("ansi"))}};
-        if (ready.contains(QStringLiteral("scrollbackAnsi"))) {
-            frameEv.insert(QStringLiteral("scrollbackAnsi"),
-                           ready.value(QStringLiteral("scrollbackAnsi")));
-        }
-        m_lastLiveFrameEvent = frameEv;
-    }
+    if (ready.contains(QStringLiteral("ansi"))) recordLiveFrameSnapshot(ready);
 
     QJsonObject info = ready;
     info.insert(QStringLiteral("ok"), true);
@@ -412,6 +484,18 @@ bool ChildSession::start(const LaunchConfig& config, QJsonObject* readyInfo, QSt
     }
     if (readyInfo) *readyInfo = info;
     return true;
+}
+
+void ChildSession::recordLiveFrameSnapshot(const QJsonObject& source) {
+    QJsonObject frameEv{{QStringLiteral("event"), QStringLiteral("frame")},
+                        {QStringLiteral("frameCount"), m_lastFrameCount},
+                        {QStringLiteral("viewport"), m_viewport},
+                        {QStringLiteral("ansi"), source.value(QStringLiteral("ansi"))}};
+    if (source.contains(QStringLiteral("scrollbackAnsi"))) {
+        frameEv.insert(QStringLiteral("scrollbackAnsi"),
+                       source.value(QStringLiteral("scrollbackAnsi")));
+    }
+    m_lastLiveFrameEvent = frameEv;
 }
 
 void ChildSession::recordStepIfExportable(const QString& cmd, const QJsonObject& args) {
@@ -538,19 +622,10 @@ QJsonObject ChildSession::executeCommand(const QString& cmd, const QJsonObject& 
     if (reply.contains(QStringLiteral("frameStats")))
         m_lastFrameStats = reply.value(QStringLiteral("frameStats")).toObject();
     if (cmd == QLatin1String("setLiveStream")) {
-        if (!reply.value(QStringLiteral("liveStream")).toBool(false)) {
+        if (!reply.value(QStringLiteral("liveStream")).toBool(false))
             m_lastLiveFrameEvent = {};
-        } else if (reply.contains(QStringLiteral("ansi"))) {
-            QJsonObject frameEv{{QStringLiteral("event"), QStringLiteral("frame")},
-                                {QStringLiteral("frameCount"), m_lastFrameCount},
-                                {QStringLiteral("viewport"), m_viewport},
-                                {QStringLiteral("ansi"), reply.value(QStringLiteral("ansi"))}};
-            if (reply.contains(QStringLiteral("scrollbackAnsi"))) {
-                frameEv.insert(QStringLiteral("scrollbackAnsi"),
-                               reply.value(QStringLiteral("scrollbackAnsi")));
-            }
-            m_lastLiveFrameEvent = frameEv;
-        }
+        else if (reply.contains(QStringLiteral("ansi")))
+            recordLiveFrameSnapshot(reply);
     } else if (cmd != QLatin1String("ping")) {
         m_recordingState = reply.value(QStringLiteral("recording")).toObject();
     }
@@ -617,91 +692,105 @@ int runInteractiveStdioMode(const ChildSession::LaunchConfig& config) {
         return 2;
     }
 
-    const auto writeJsonLine = [](const QJsonObject& obj) {
-        const QByteArray bytes = QJsonDocument(obj).toJson(QJsonDocument::Compact) + '\n';
-        std::fwrite(bytes.constData(), 1, static_cast<size_t>(bytes.size()), stdout);
-        std::fflush(stdout);
-    };
+    writeStdioJsonLine(ready);
 
-    writeJsonLine(ready);
+    // Detach std::cin from stdio FILE* locking so a detached reader blocked on
+    // stdin cannot deadlock process exit during stdio stream flushing.
+    std::ios::sync_with_stdio(false);
 
     QEventLoop loop;
-    auto stopped = std::make_shared<std::atomic<bool>>(false);
+    auto state = std::make_shared<InteractiveStdioState>();
+    state->session = &session;
+    state->loop = &loop;
 
-    QObject::connect(
-        &session, &ChildSession::childExited, &loop, [&](int code, QProcess::ExitStatus status) {
-            if (stopped->load()) return;
-            writeJsonLine(QJsonObject{{QStringLiteral("event"), QStringLiteral("exited")},
-                                      {QStringLiteral("exitCode"), code},
-                                      {QStringLiteral("exitStatus"),
-                                       status == QProcess::NormalExit ? QStringLiteral("normal")
-                                                                      : QStringLiteral("crash")}});
-            stopped->store(true);
-            loop.quit();
-        });
+    QObject::connect(&session, &ChildSession::childExited, &loop,
+                     [state](int code, QProcess::ExitStatus status) {
+                         if (state->stopped.load(std::memory_order_acquire)) return;
+                         writeStdioJsonLine(QJsonObject{
+                             {QStringLiteral("event"), QStringLiteral("exited")},
+                             {QStringLiteral("exitCode"), code},
+                             {QStringLiteral("exitStatus"), status == QProcess::NormalExit
+                                                                ? QStringLiteral("normal")
+                                                                : QStringLiteral("crash")}});
+                         state->stopAndNotify();
+                         if (state->loop) state->loop->quit();
+                     });
 
-    std::thread reader([&session, &loop, stopped, &writeJsonLine] {
+    std::thread reader([state] {
         std::string line;
-        while (!stopped->load() && std::getline(std::cin, line)) {
-            if (stopped->load()) break;
+        while (!state->stopped.load(std::memory_order_acquire)) {
+            {
+                std::lock_guard<std::mutex> lock(state->mutex);
+                if (state->stopped.load(std::memory_order_acquire)) break;
+                state->inRead = true;
+            }
+            const bool gotLine = static_cast<bool>(std::getline(std::cin, line));
+            {
+                std::lock_guard<std::mutex> lock(state->mutex);
+                state->inRead = false;
+                if (!gotLine || state->stopped.load(std::memory_order_acquire)) break;
+                state->linePending = true;
+            }
             if (!line.empty() && line.back() == '\r') line.pop_back();
             QByteArray raw(line.data(), static_cast<qsizetype>(line.size()));
-            QMetaObject::invokeMethod(
-                &session,
-                [&session, &loop, stopped, &writeJsonLine, raw = std::move(raw)] {
-                    if (stopped->load()) return;
-                    const QByteArray trimmed = raw.trimmed();
-                    if (trimmed.isEmpty()) return;
-                    QJsonParseError parseErr;
-                    const QJsonDocument doc = QJsonDocument::fromJson(trimmed, &parseErr);
-                    if (parseErr.error != QJsonParseError::NoError || !doc.isObject()) {
-                        writeJsonLine(QJsonObject{
-                            {QStringLiteral("ok"), false},
-                            {QStringLiteral("error"),
-                             QStringLiteral("Invalid JSON: %1").arg(parseErr.errorString())}});
-                        return;
-                    }
-                    const QJsonObject req = doc.object();
-                    const QString cmd = req.value(QStringLiteral("cmd")).toString();
-                    if (cmd == QLatin1String("close") || cmd == QLatin1String("stop")) {
-                        stopped->store(true);
-                        QJsonObject res = session.stop();
-                        if (req.contains(QStringLiteral("id")))
-                            res.insert(QStringLiteral("id"), req.value(QStringLiteral("id")));
-                        writeJsonLine(res);
-                        loop.quit();
-                        return;
-                    }
-                    QJsonObject res =
-                        session.executeCommand(cmd, req.value(QStringLiteral("args")).toObject(),
-                                               req.value(QStringLiteral("include")).toObject(),
-                                               req.value(QStringLiteral("timeoutMs")).toInt(-1));
-                    if (req.contains(QStringLiteral("id")))
-                        res.insert(QStringLiteral("id"), req.value(QStringLiteral("id")));
-                    writeJsonLine(res);
-                    if (res.value(QStringLiteral("exited")).toBool()) {
-                        stopped->store(true);
-                        loop.quit();
-                    }
-                },
-                Qt::BlockingQueuedConnection);
+            if (QCoreApplication* app = QCoreApplication::instance()) {
+                QMetaObject::invokeMethod(
+                    app,
+                    [state, raw = std::move(raw)]() mutable {
+                        if (state->stopped.load(std::memory_order_acquire) || !state->session ||
+                            !state->loop) {
+                            state->markLineHandled();
+                            return;
+                        }
+                        state->pendingLines.append(std::move(raw));
+                        drainInteractiveStdioQueue(state);
+                    },
+                    Qt::QueuedConnection);
+            } else {
+                break;
+            }
+            std::unique_lock<std::mutex> lock(state->mutex);
+            state->cv.wait(lock, [&] {
+                return !state->linePending || state->stopped.load(std::memory_order_acquire);
+            });
         }
-        if (!stopped->load()) {
-            QMetaObject::invokeMethod(
-                &session,
-                [&session, &loop, stopped] {
-                    if (stopped->load()) return;
-                    stopped->store(true);
-                    (void)session.stop();
-                    loop.quit();
-                },
-                Qt::QueuedConnection);
+        {
+            std::lock_guard<std::mutex> lock(state->mutex);
+            state->inRead = false;
+            state->readerFinished = true;
+        }
+        if (!state->stopped.load(std::memory_order_acquire)) {
+            if (QCoreApplication* app = QCoreApplication::instance()) {
+                QMetaObject::invokeMethod(
+                    app,
+                    [state] {
+                        if (state->stopped.load(std::memory_order_acquire) || !state->session ||
+                            !state->loop) {
+                            return;
+                        }
+                        state->eofPending = true;
+                        drainInteractiveStdioQueue(state);
+                    },
+                    Qt::QueuedConnection);
+            }
         }
     });
 
     loop.exec();
-    stopped->store(true);
-    if (reader.joinable()) reader.detach();
+    bool detachReader = false;
+    {
+        std::lock_guard<std::mutex> lock(state->mutex);
+        state->stopped.store(true, std::memory_order_release);
+        state->linePending = false;
+        detachReader = state->inRead && !state->readerFinished;
+    }
+    state->cv.notify_all();
+    if (reader.joinable()) {
+        if (detachReader)
+            reader.detach();
+        else
+            reader.join();
+    }
     return 0;
 }
 

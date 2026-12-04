@@ -1,4 +1,5 @@
 #include "SessionCli.h"
+#include "CliUtils.h"
 #include "DetachedProcess.h"
 #include "Formatters.h"
 #include "SessionCommand.h"
@@ -10,10 +11,8 @@
 #include <QCoreApplication>
 #include <QDeadlineTimer>
 #include <QDir>
-#include <QFile>
 #include <QFileInfo>
 #include <QJsonArray>
-#include <QJsonDocument>
 #include <QJsonObject>
 #include <QTemporaryDir>
 #include <QTextStream>
@@ -25,16 +24,7 @@ namespace qmltui::runner_cli {
 namespace {
 
 int cliError(const QString& message, bool json = false) {
-    if (json) {
-        QTextStream(stdout) << QString::fromUtf8(
-                                   QJsonDocument(QJsonObject{{QStringLiteral("ok"), false},
-                                                             {QStringLiteral("error"), message}})
-                                       .toJson(QJsonDocument::Compact))
-                            << '\n';
-    } else {
-        QTextStream(stderr) << "qmltui-runner session: " << message << '\n';
-    }
-    return 2;
+    return printCliError(message, json);
 }
 
 void printSessionHelp() {
@@ -265,15 +255,12 @@ int runSessionStart(const QStringList& args) {
     if (clock != QLatin1String("real") && clock != QLatin1String("virtual"))
         return cliError(QStringLiteral("--clock must be real or virtual."), jsonOut);
 
-    const QString recording = QDir::fromNativeSeparators(parser.value(QStringLiteral("record")));
     if (parser.isSet(QStringLiteral("max-idle-ms")) && !parser.isSet(QStringLiteral("record")))
         return cliError(QStringLiteral("--max-idle-ms requires --record."), jsonOut);
+    QString recording;
     if (parser.isSet(QStringLiteral("record")) &&
-        (recording.isEmpty() || QDir::isAbsolutePath(recording) ||
-         recording.startsWith(QLatin1Char(':')) ||
-         recording.split(QLatin1Char('/')).contains(QStringLiteral("..")))) {
-        return cliError(
-            QStringLiteral("--record must be a relative path without parent traversal."), jsonOut);
+        !validateRelativeRecordPath(parser.value(QStringLiteral("record")), &recording, &err)) {
+        return cliError(err, jsonOut);
     }
 
     QString sessionId = parser.value(QStringLiteral("name")).trimmed();
@@ -299,46 +286,11 @@ int runSessionStart(const QStringList& args) {
     }
 
     QString artifacts;
-    if (parser.isSet(QStringLiteral("artifacts"))) {
-        if (parser.value(QStringLiteral("artifacts")).trimmed().isEmpty())
-            return cliError(QStringLiteral("--artifacts must not be empty."), jsonOut);
-        artifacts = QFileInfo(parser.value(QStringLiteral("artifacts"))).absoluteFilePath();
-        QDir directory(artifacts);
-        if (QFileInfo::exists(artifacts)) {
-            if (!QFileInfo(artifacts).isDir())
-                return cliError(QStringLiteral("Artifact directory must be new or empty: ") +
-                                    artifacts,
-                                jsonOut);
-            const bool nonEmpty = !directory
-                                       .entryList(QDir::AllEntries | QDir::Hidden | QDir::System |
-                                                  QDir::NoDotAndDotDot)
-                                       .isEmpty();
-            if (nonEmpty) {
-                if (!parser.isSet(QStringLiteral("clean-artifacts")))
-                    return cliError(QStringLiteral("Artifact directory must be new or empty: ") +
-                                        artifacts,
-                                    jsonOut);
-                if (!QFileInfo::exists(directory.filePath(QStringLiteral("result.json")))) {
-                    return cliError(
-                        QStringLiteral(
-                            "Refusing to clean non-Runner directory (missing result.json): ") +
-                            artifacts,
-                        jsonOut);
-                }
-                if (!directory.removeRecursively())
-                    return cliError(QStringLiteral("Cannot clean artifact directory: ") + artifacts,
-                                    jsonOut);
-            }
-        }
-        if (!QDir().mkpath(artifacts))
-            return cliError(QStringLiteral("Cannot create artifact directory: ") + artifacts,
-                            jsonOut);
-    } else {
-        QTemporaryDir dir(QDir::tempPath() + QStringLiteral("/qmltui-session-XXXXXX"));
-        if (!dir.isValid())
-            return cliError(QStringLiteral("Cannot create artifact directory."), jsonOut);
-        dir.setAutoRemove(false);
-        artifacts = dir.path();
+    if (!prepareArtifactDirectory(parser.isSet(QStringLiteral("artifacts")),
+                                  parser.value(QStringLiteral("artifacts")),
+                                  parser.isSet(QStringLiteral("clean-artifacts")),
+                                  QStringLiteral("qmltui-session"), &artifacts, &err)) {
+        return cliError(err, jsonOut);
     }
 
     const QString regDir = sessionRegistryDir();
@@ -401,19 +353,14 @@ int runSessionStart(const QStringList& args) {
     if (liveMode) return runLiveSessionDaemon(launchSpec);
 
     QString writeErr;
-    if (!writeTextFileAtomic(
-            launchSpecPath,
-            QString::fromUtf8(QJsonDocument(launchSpec).toJson(QJsonDocument::Compact)),
-            &writeErr)) {
+    if (!writeJsonFileAtomic(launchSpecPath, launchSpec, &writeErr))
         return cliError(QStringLiteral("Cannot write launch spec: ") + writeErr, jsonOut);
-    }
 
-    qint64 daemonPid = 0;
     // Detach standard streams and prevent caller handle inheritance so the
     // background daemon never keeps a piped caller's stdout/stderr open.
     const bool launched = startDetachedDaemon(QCoreApplication::applicationFilePath(),
                                               {QStringLiteral("__session-daemon"), launchSpecPath},
-                                              QDir::currentPath(), &daemonPid);
+                                              QDir::currentPath());
     if (!launched)
         return cliError(QStringLiteral("Failed to spawn background session daemon."), jsonOut);
 
@@ -425,10 +372,7 @@ int runSessionStart(const QStringList& args) {
         return cliError(QStringLiteral("Timed out waiting for session daemon to start."), jsonOut);
     }
 
-    QFile readyFile(readyFilePath);
-    QJsonObject response;
-    if (readyFile.open(QIODevice::ReadOnly))
-        response = QJsonDocument::fromJson(readyFile.readAll()).object();
+    QJsonObject response = readJsonObjectFile(readyFilePath);
 
     if (!response.value(QStringLiteral("ok")).toBool()) {
         return cliError(response.value(QStringLiteral("error"))
@@ -439,9 +383,7 @@ int runSessionStart(const QStringList& args) {
     if (parser.isSet(QStringLiteral("no-frame"))) response.remove(QStringLiteral("frame"));
 
     if (jsonOut) {
-        QTextStream(stdout) << QString::fromUtf8(
-                                   QJsonDocument(response).toJson(QJsonDocument::Compact))
-                            << '\n';
+        writeCompactJsonLine(response);
     } else if (quietMode) {
         const QJsonObject stats = response.value(QStringLiteral("frameStats")).toObject();
         const int dirty = stats.value(QStringLiteral("dirtyDuringPaint")).toInt();
@@ -482,13 +424,10 @@ int runSessionStatus(const QStringList& args) {
         return cliError(err, opts.json);
     }
 
-    if (opts.json) {
-        QTextStream(stdout) << QString::fromUtf8(
-                                   QJsonDocument(reply).toJson(QJsonDocument::Compact))
-                            << '\n';
-    } else {
+    if (opts.json)
+        writeCompactJsonLine(reply);
+    else
         QTextStream(stdout) << formatSessionStatus(reply);
-    }
     return reply.value(QStringLiteral("ok")).toBool() ? 0 : 1;
 }
 
@@ -518,11 +457,8 @@ int runSessionList(const QStringList& args) {
                                    {QStringLiteral("viewport"), s.viewport},
                                    {QStringLiteral("artifacts"), s.artifacts}});
         }
-        QTextStream(stdout) << QString::fromUtf8(
-                                   QJsonDocument(QJsonObject{{QStringLiteral("ok"), true},
-                                                             {QStringLiteral("sessions"), arr}})
-                                       .toJson(QJsonDocument::Compact))
-                            << '\n';
+        writeCompactJsonLine(
+            QJsonObject{{QStringLiteral("ok"), true}, {QStringLiteral("sessions"), arr}});
         return 0;
     }
 
@@ -531,12 +467,9 @@ int runSessionList(const QStringList& args) {
         return 0;
     }
     QTextStream out(stdout);
-    for (const SessionInfo& s : sessions) {
-        const int cols = s.viewport.value(QStringLiteral("columns")).toInt();
-        const int rows = s.viewport.value(QStringLiteral("rows")).toInt();
-        out << (s.isDefault ? "* " : "  ") << s.id << "  pid=" << s.pid << "  " << cols << 'x'
-            << rows << "  " << s.clock << "  " << s.mode << "  " << s.program << '\n';
-    }
+    for (const SessionInfo& s : sessions)
+        out << formatSessionListLine(s.id, s.isDefault, s.pid, s.viewport, s.clock, s.mode,
+                                     s.program);
     return 0;
 }
 
@@ -583,9 +516,7 @@ int runSessionStop(const QStringList& args) {
         if (opts.json) {
             QJsonObject outObj{{QStringLiteral("ok"), allOk}, {QStringLiteral("stopped"), stopped}};
             if (!failed.isEmpty()) outObj.insert(QStringLiteral("failed"), failed);
-            QTextStream(stdout) << QString::fromUtf8(
-                                       QJsonDocument(outObj).toJson(QJsonDocument::Compact))
-                                << '\n';
+            writeCompactJsonLine(outObj);
         } else {
             if (!opts.quiet)
                 QTextStream(stdout) << "Stopped " << stopped.size() << " session(s).\n";
@@ -617,9 +548,7 @@ int runSessionStop(const QStringList& args) {
     }
 
     if (opts.json) {
-        QTextStream(stdout) << QString::fromUtf8(
-                                   QJsonDocument(reply).toJson(QJsonDocument::Compact))
-                            << '\n';
+        writeCompactJsonLine(reply);
     } else if (!reply.value(QStringLiteral("ok")).toBool()) {
         QTextStream(stderr) << "qmltui-runner session: "
                             << reply.value(QStringLiteral("error")).toString() << '\n';
@@ -669,9 +598,7 @@ int runSessionExport(const QStringList& args) {
     }
 
     if (opts.json) {
-        QTextStream(stdout) << QString::fromUtf8(
-                                   QJsonDocument(reply).toJson(QJsonDocument::Compact))
-                            << '\n';
+        writeCompactJsonLine(reply);
     } else if (!opts.outputPath.isEmpty()) {
         QTextStream(stdout) << "Exported " << reply.value(QStringLiteral("stepCount")).toInt()
                             << " step(s) to " << reply.value(QStringLiteral("path")).toString()
@@ -698,41 +625,7 @@ int runSessionStep(const QString& verb, const QStringList& args) {
     if (!sendSessionRequest(session.socketName, step.request, &reply, &err, socketTimeout))
         return cliError(err, step.options.json);
 
-    if (step.options.json) {
-        QTextStream(stdout) << QString::fromUtf8(
-                                   QJsonDocument(reply).toJson(QJsonDocument::Compact))
-                            << '\n';
-    } else if (step.suppressOutput) {
-        if (!reply.value(QStringLiteral("ok")).toBool()) {
-            const QString errMsg = reply.value(QStringLiteral("error")).toString();
-            if (!errMsg.isEmpty()) QTextStream(stderr) << "Error: " << errMsg << '\n';
-        } else {
-            const QJsonObject stats = reply.value(QStringLiteral("frameStats")).toObject();
-            const int dirty = stats.value(QStringLiteral("dirtyDuringPaint")).toInt();
-            if (dirty > 0) {
-                QTextStream(stderr)
-                    << "WARNING: dirtyDuringPaint detected (frame=" << dirty
-                    << ", total=" << stats.value(QStringLiteral("dirtyDuringPaintTotal")).toInt()
-                    << ")\n";
-            }
-        }
-    } else if (verb == QLatin1String("tree") && reply.value(QStringLiteral("ok")).toBool()) {
-        QTextStream(stdout) << formatItemTree(reply.value(QStringLiteral("tree")).toObject())
-                            << '\n';
-    } else if (verb == QLatin1String("logs") && reply.value(QStringLiteral("ok")).toBool()) {
-        const QJsonArray logs = reply.value(QStringLiteral("logs")).toArray();
-        QTextStream out(stdout);
-        if (logs.isEmpty()) {
-            out << "(no logs)\n";
-        } else {
-            for (const QJsonValue& entry : logs)
-                out << entry.toString() << '\n';
-        }
-    } else {
-        QTextStream(stdout) << formatInteractiveResponse(
-            reply, step.options.showRuler, step.showStyled, step.showScrollback, step.showTree);
-    }
-
+    printStepReply(step, reply);
     return reply.value(QStringLiteral("ok")).toBool() ? 0 : 1;
 }
 

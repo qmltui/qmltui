@@ -63,7 +63,6 @@ public:
     QString clock() const { return m_clock; }
     QString mode() const { return m_mode; }
     QJsonObject viewport() const { return m_viewport; }
-    QStringList allLogs() const { return m_allLogs; }
     QJsonObject lastLiveFrameEvent() const { return m_lastLiveFrameEvent; }
 
 signals:
@@ -75,6 +74,7 @@ private:
     void drainStderr();
     void processStdoutLine(const QByteArray& line);
     void appendLogLine(const QString& line);
+    void recordLiveFrameSnapshot(const QJsonObject& source);
     void recordStepIfExportable(const QString& cmd, const QJsonObject& args);
     bool waitForEventOrReply(int expectedId, int timeoutMs, QJsonObject* outMessage);
 

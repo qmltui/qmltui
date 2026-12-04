@@ -4,6 +4,8 @@ endif()
 
 qt_add_executable(qmltui-runner
     main.cpp
+    CliUtils.h
+    CliUtils.cpp
     Formatters.h
     Formatters.cpp
     ScenarioExporter.h

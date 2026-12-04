@@ -1,4 +1,5 @@
 #include "ChildSession.h"
+#include "CliUtils.h"
 #include "Formatters.h"
 #include "SessionCli.h"
 #include "SessionDaemon.h"
@@ -7,9 +8,7 @@
 #include <QCoreApplication>
 #include <QDir>
 #include <QElapsedTimer>
-#include <QFile>
 #include <QFileInfo>
-#include <QJsonDocument>
 #include <QJsonObject>
 #include <QList>
 #include <QMap>
@@ -20,34 +19,22 @@
 #include <QTemporaryDir>
 #include <QTextStream>
 #include <QUuid>
-#include <algorithm>
 
 namespace {
-QJsonObject readObject(const QString& path) {
-    QFile file(path);
-    if (!file.open(QIODevice::ReadOnly)) return {};
-    return QJsonDocument::fromJson(file.readAll()).object();
-}
 
-QString readTextFile(const QString& path) {
-    // Runner writes text artifacts with QIODevice::Text (CRLF on Windows).
-    QFile file(path);
-    if (!file.open(QIODevice::ReadOnly | QIODevice::Text)) return {};
-    return QString::fromUtf8(file.readAll());
-}
+using qmltui::runner_cli::extractStylesSection;
+using qmltui::runner_cli::formatFrameStatsLine;
+using qmltui::runner_cli::formatRulerFrame;
+using qmltui::runner_cli::prepareArtifactDirectory;
+using qmltui::runner_cli::printCliError;
+using qmltui::runner_cli::readJsonObjectFile;
+using qmltui::runner_cli::readTextFile;
+using qmltui::runner_cli::scrubRunnerEnvironment;
+using qmltui::runner_cli::terminateProcess;
+using qmltui::runner_cli::validateRelativeRecordPath;
 
 int error(const QString& message) {
-    QTextStream(stderr) << "qmltui-runner: " << message << '\n';
-    return 2;
-}
-
-void stop(QProcess& child) {
-    if (child.state() == QProcess::NotRunning) return;
-    child.terminate();
-    if (!child.waitForFinished(1000)) {
-        child.kill();
-        child.waitForFinished(1000);
-    }
+    return printCliError(message, false, QStringLiteral("qmltui-runner: "));
 }
 
 bool parseViewportSizes(const QString& spec, QList<QSize>& out, QString& err) {
@@ -145,10 +132,6 @@ QString buildSynthesizedEval(const QList<QSize>& sizes, int settleMs, const QStr
     lines << QStringLiteral("}");
     return lines.join('\n');
 }
-
-using qmltui::runner_cli::extractStylesSection;
-using qmltui::runner_cli::formatFrameStatsLine;
-using qmltui::runner_cli::formatRulerFrame;
 
 void printProbeOutput(QTextStream& out, const QString& artifacts, const QJsonObject& result,
                       const QList<QSize>& sizes, int defaultCols, int defaultRows, bool showRuler,
@@ -401,42 +384,18 @@ int main(int argc, char** argv) {
     }
     if (parser.isSet("eval") && parser.value("eval").trimmed().isEmpty())
         return error("--eval must not be empty.");
-    const QString recording = QDir::fromNativeSeparators(parser.value("record"));
+    QString recording;
+    QString pathErr;
     if (parser.isSet("record") &&
-        (recording.isEmpty() || QDir::isAbsolutePath(recording) || recording.startsWith(':') ||
-         recording.split('/').contains("..")))
-        return error("--record must be a relative path without parent traversal.");
+        !validateRelativeRecordPath(parser.value("record"), &recording, &pathErr)) {
+        return error(pathErr);
+    }
 
     QString artifacts;
-    if (parser.isSet("artifacts")) {
-        if (parser.value("artifacts").trimmed().isEmpty())
-            return error("--artifacts must not be empty.");
-        artifacts = QFileInfo(parser.value("artifacts")).absoluteFilePath();
-        QDir directory(artifacts);
-        if (QFileInfo::exists(artifacts)) {
-            if (!QFileInfo(artifacts).isDir())
-                return error("Artifact directory must be new or empty: " + artifacts);
-            const bool nonEmpty = !directory
-                                       .entryList(QDir::AllEntries | QDir::Hidden | QDir::System |
-                                                  QDir::NoDotAndDotDot)
-                                       .isEmpty();
-            if (nonEmpty) {
-                if (!parser.isSet("clean-artifacts"))
-                    return error("Artifact directory must be new or empty: " + artifacts);
-                if (!QFileInfo::exists(directory.filePath(QStringLiteral("result.json"))))
-                    return error("Refusing to clean non-Runner directory (missing result.json): " +
-                                 artifacts);
-                if (!directory.removeRecursively())
-                    return error("Cannot clean artifact directory: " + artifacts);
-            }
-        }
-        if (!QDir().mkpath(artifacts))
-            return error("Cannot create artifact directory: " + artifacts);
-    } else {
-        QTemporaryDir directory(QDir::tempPath() + "/qmltui-runner-XXXXXX");
-        if (!directory.isValid()) return error("Cannot create artifact directory.");
-        directory.setAutoRemove(false);
-        artifacts = directory.path();
+    if (!prepareArtifactDirectory(parser.isSet("artifacts"), parser.value("artifacts"),
+                                  parser.isSet("clean-artifacts"), QStringLiteral("qmltui-runner"),
+                                  &artifacts, &pathErr)) {
+        return error(pathErr);
     }
     if (interactive) {
         qmltui::runner_cli::ChildSession::LaunchConfig cfg;
@@ -460,9 +419,7 @@ int main(int argc, char** argv) {
     const QString handshake = control.filePath("activation.json");
     const QString token = QUuid::createUuid().toString(QUuid::WithoutBraces);
     auto environment = QProcessEnvironment::systemEnvironment();
-    for (const auto& key : environment.keys()) {
-        if (key.startsWith("QMLTUI_RUNNER_")) environment.remove(key);
-    }
+    scrubRunnerEnvironment(environment);
     const auto set = [&](const QString& key, const QString& value) {
         environment.insert("QMLTUI_RUNNER_" + key, value);
     };
@@ -522,7 +479,7 @@ int main(int argc, char** argv) {
     startup.start();
     child.start(positional.first(), positional.mid(1));
     if (!child.waitForStarted(numbers["startup-timeout-ms"])) {
-        stop(child);
+        terminateProcess(child, /*closeWriteChannel=*/false);
         return error("Cannot start application: " + child.errorString());
     }
     const qint64 pid = child.processId();
@@ -531,7 +488,7 @@ int main(int argc, char** argv) {
     QString failure;
     while (true) {
         if (!activated && QFileInfo::exists(handshake)) {
-            const auto ack = readObject(handshake);
+            const auto ack = readJsonObjectFile(handshake);
             if (ack.value("protocolVersion").toInt(-1) != 1 ||
                 ack.value("token").toString() != token || ack.value("pid").toInteger(-1) != pid) {
                 failure = "Invalid Runner activation handshake.";
@@ -553,11 +510,11 @@ int main(int argc, char** argv) {
                   "environment "
                   "hook for C++ terminals, or increase --startup-timeout-ms for slow startup.";
     if (!failure.isEmpty()) {
-        stop(child);
+        terminateProcess(child, /*closeWriteChannel=*/false);
         return error(failure);
     }
     if (child.exitStatus() != QProcess::NormalExit) return error("Application crashed.");
-    const auto result = readObject(QDir(artifacts).filePath("result.json"));
+    const auto result = readJsonObjectFile(QDir(artifacts).filePath("result.json"));
     const int code = result.value("exitCode").toInt(-1);
     if (result.value("schemaVersion").toInt(-1) != 1 || (code != 0 && code != 1) ||
         code != child.exitCode() || result.value("mode").toString() != expectedMode ||

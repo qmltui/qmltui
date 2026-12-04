@@ -24,6 +24,11 @@ QByteArray renderLiveAnsiFrame(const QByteArray& ansiFrame, const QByteArray& sc
 // Formats a concise human-readable summary for `qmltui-runner session status`.
 QString formatSessionStatus(const QJsonObject& status);
 
+// Formats one human-readable line for `qmltui-runner session list`.
+QString formatSessionListLine(const QString& id, bool isMarked, qint64 pid,
+                              const QJsonObject& viewport, const QString& clock,
+                              const QString& mode, const QString& program);
+
 // Renders a committed text grid with optional 0-based (x, y) column and row rulers.
 QString formatRulerFrame(const QString& text, int cols, int rows, bool showRuler);
 

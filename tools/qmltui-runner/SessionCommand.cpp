@@ -1,10 +1,10 @@
 #include "SessionCommand.h"
+#include "CliUtils.h"
+#include "Formatters.h"
 
-#include <QDir>
-#include <QFileInfo>
 #include <QJsonArray>
 #include <QRegularExpression>
-#include <QSaveFile>
+#include <QTextStream>
 
 namespace qmltui::runner_cli {
 
@@ -38,22 +38,6 @@ bool parseIntValue(const QString& raw, const QString& label, int minVal, int max
         return false;
     }
     *out = value;
-    return true;
-}
-
-bool writeTextFileAtomic(const QString& path, const QString& text, QString* error) {
-    const QString abs = QFileInfo(path).absoluteFilePath();
-    if (!QDir().mkpath(QFileInfo(abs).absolutePath())) {
-        *error = QStringLiteral("Cannot create parent directory for %1").arg(abs);
-        return false;
-    }
-    QSaveFile file(abs);
-    const QByteArray bytes = text.toUtf8();
-    if (!file.open(QIODevice::WriteOnly | QIODevice::Text) || file.write(bytes) != bytes.size() ||
-        !file.commit()) {
-        *error = file.errorString();
-        return false;
-    }
     return true;
 }
 
@@ -682,6 +666,47 @@ bool buildSessionStepRequest(const QString& verb, const QStringList& rawArgs,
     out->showTree = showTree;
     out->suppressOutput = suppressOutput;
     return true;
+}
+
+void printStepReply(const ParsedSessionStep& step, const QJsonObject& reply) {
+    if (step.options.json) {
+        writeCompactJsonLine(reply);
+        return;
+    }
+    if (step.suppressOutput) {
+        if (!reply.value(QStringLiteral("ok")).toBool()) {
+            const QString errMsg = reply.value(QStringLiteral("error")).toString();
+            if (!errMsg.isEmpty()) QTextStream(stderr) << "Error: " << errMsg << '\n';
+        } else {
+            const QJsonObject stats = reply.value(QStringLiteral("frameStats")).toObject();
+            const int dirty = stats.value(QStringLiteral("dirtyDuringPaint")).toInt();
+            if (dirty > 0) {
+                QTextStream(stderr)
+                    << "WARNING: dirtyDuringPaint detected (frame=" << dirty
+                    << ", total=" << stats.value(QStringLiteral("dirtyDuringPaintTotal")).toInt()
+                    << ")\n";
+            }
+        }
+        return;
+    }
+    if (step.verb == QLatin1String("tree") && reply.value(QStringLiteral("ok")).toBool()) {
+        QTextStream(stdout) << formatItemTree(reply.value(QStringLiteral("tree")).toObject())
+                            << '\n';
+        return;
+    }
+    if (step.verb == QLatin1String("logs") && reply.value(QStringLiteral("ok")).toBool()) {
+        const QJsonArray logs = reply.value(QStringLiteral("logs")).toArray();
+        QTextStream out(stdout);
+        if (logs.isEmpty()) {
+            out << "(no logs)\n";
+        } else {
+            for (const QJsonValue& entry : logs)
+                out << entry.toString() << '\n';
+        }
+        return;
+    }
+    QTextStream(stdout) << formatInteractiveResponse(reply, step.options.showRuler, step.showStyled,
+                                                     step.showScrollback, step.showTree);
 }
 
 } // namespace qmltui::runner_cli

@@ -304,6 +304,19 @@ QString formatSessionStatus(const QJsonObject& status) {
     return out.join(QLatin1Char('\n')) + QLatin1Char('\n');
 }
 
+QString formatSessionListLine(const QString& id, bool isMarked, qint64 pid,
+                              const QJsonObject& viewport, const QString& clock,
+                              const QString& mode, const QString& program) {
+    const int cols = viewport.value(QStringLiteral("columns")).toInt();
+    const int rows = viewport.value(QStringLiteral("rows")).toInt();
+    return QStringLiteral("%1%2  pid=%3  %4x%5  %6  %7  %8\n")
+        .arg(isMarked ? QStringLiteral("* ") : QStringLiteral("  "), id)
+        .arg(pid)
+        .arg(cols)
+        .arg(rows)
+        .arg(clock, mode, program);
+}
+
 QString formatRulerFrame(const QString& text, int cols, int rows, bool showRuler) {
     QString trimmed = text;
     if (trimmed.endsWith(QLatin1Char('\n'))) trimmed.chop(1);

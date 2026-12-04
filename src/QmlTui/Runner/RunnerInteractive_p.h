@@ -1,9 +1,11 @@
 #pragma once
 
-// Internal: cross-platform stdin line reader thread for interactive Runner sessions.
+// Internal: interactive NDJSON stdio reader and session state for Runner.
 
 #include <QByteArray>
+#include <QList>
 #include <QPointer>
+#include <QString>
 #include <atomic>
 #include <memory>
 #include <thread>
@@ -27,6 +29,21 @@ public:
 private:
     std::shared_ptr<std::atomic<bool>> m_stopped;
     std::thread m_thread;
+};
+
+// State owned by Runner only while running an interactive NDJSON session.
+struct RunnerInteractiveState {
+    bool liveStream = false;
+    bool inCommand = false;
+    bool drainingQueue = false;
+    bool eofPending = false;
+    bool appQuitRequested = false;
+    bool closing = false;
+    QString commandError;
+    QByteArray ipcPrefix;
+    QString lastSentFrame;
+    QList<QByteArray> pendingLines;
+    std::unique_ptr<RunnerInteractiveReader> reader;
 };
 
 } // namespace qmltui

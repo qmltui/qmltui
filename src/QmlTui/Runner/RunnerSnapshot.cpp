@@ -58,15 +58,16 @@ QString rgbaString(uint32_t rgba) {
         .toUpper();
 }
 
+inline constexpr std::pair<TextAttribute, const char*> kAttributeNames[] = {
+    {TextAttribute::Bold, "bold"},        {TextAttribute::Dim, "dim"},
+    {TextAttribute::Italic, "italic"},    {TextAttribute::Underline, "underline"},
+    {TextAttribute::Reversed, "reverse"}, {TextAttribute::Blink, "blink"},
+    {TextAttribute::Conceal, "conceal"},  {TextAttribute::Strikethrough, "strikethrough"},
+};
+
 QString attributeNames(TextAttribute attributes) {
-    static const std::pair<TextAttribute, const char*> names[] = {
-        {TextAttribute::Bold, "bold"},        {TextAttribute::Dim, "dim"},
-        {TextAttribute::Italic, "italic"},    {TextAttribute::Underline, "underline"},
-        {TextAttribute::Reversed, "reverse"}, {TextAttribute::Blink, "blink"},
-        {TextAttribute::Conceal, "conceal"},  {TextAttribute::Strikethrough, "strikethrough"},
-    };
     QStringList result;
-    for (const auto& [flag, name] : names) {
+    for (const auto& [flag, name] : kAttributeNames) {
         if (static_cast<uint8_t>(attributes) & static_cast<uint8_t>(flag))
             result.append(QLatin1String(name));
     }
@@ -110,47 +111,17 @@ void Runner::waitForRegex(const QString& pattern, int timeoutMs) {
         return;
     }
 
-    QString error;
-    const auto matches = [&] {
-        const QString frame = currentFrameText(&error);
-        return error.isEmpty() && re.match(frame).hasMatch();
-    };
-
-    if (matches()) return;
-
-    QDeadlineTimer deadline(validated);
-    if (m_activeLoop) {
-        failScenario(QStringLiteral("Nested Test wait operations are not supported"));
-        return;
-    }
-
-    bool matched = false;
-    QEventLoop loop;
-    QTimer timeout;
-    timeout.setSingleShot(true);
-    const QMetaObject::Connection frameConnection =
-        connect(m_terminalEngine, &TerminalEngine::frameRendered, &loop, [&](quint64) {
-            if (matches()) {
-                matched = true;
-                loop.quit();
+    (void)waitForEngineCondition(
+        [&] {
+            QString error;
+            const QString frame = currentFrameText(&error);
+            if (!error.isEmpty()) {
+                failScenario(error);
+                return false;
             }
-        });
-    connect(&timeout, &QTimer::timeout, &loop, &QEventLoop::quit);
-
-    m_activeLoop = &loop;
-    timeout.start(static_cast<int>((std::max<qint64>)(1, deadline.remainingTime())));
-    m_terminalEngine->requestRender();
-    loop.exec();
-    m_activeLoop = nullptr;
-    disconnect(frameConnection);
-
-    if (hasActiveFailure()) return;
-    if (!matched) {
-        failScenario(QStringLiteral("Timed out after %1 ms waiting for regex pattern \"%2\"")
-                         .arg(validated)
-                         .arg(pattern) +
-                     runner_detail::pausedClockHint());
-    }
+            return re.match(frame).hasMatch();
+        },
+        validated, QStringLiteral("regex pattern \"%1\"").arg(pattern));
 }
 
 void Runner::expectRegex(const QString& pattern, int timeoutMs) {
@@ -169,18 +140,16 @@ void Runner::expectRegex(const QString& pattern, int timeoutMs) {
         failScenario(QStringLiteral("Expected frame to match regex \"%1\"").arg(pattern));
 }
 
-void Runner::expectTextInRegion(int x, int y, int width, int height, const QString& text,
-                                int timeoutMs) {
-    if (!ensureRunning("expectTextInRegion") || !waitForNextFrame(resolveExpectTimeout(timeoutMs)))
-        return;
+bool Runner::extractRegionText(int x, int y, int width, int height, bool trimTrailingSpaces,
+                               QString* outText) {
     if (!m_terminalEngine) {
         failScenario(QStringLiteral("TerminalEngine is no longer available"));
-        return;
+        return false;
     }
     const std::optional<TextGridBuffer> frame = m_terminalEngine->currentFrame();
     if (!frame) {
         failScenario(QStringLiteral("No committed frame buffer is available"));
-        return;
+        return false;
     }
     if (x < 0 || y < 0 || width <= 0 || height <= 0 || x + width > frame->width() ||
         y + height > frame->height()) {
@@ -191,23 +160,36 @@ void Runner::expectTextInRegion(int x, int y, int width, int height, const QStri
                          .arg(height)
                          .arg(frame->width())
                          .arg(frame->height()));
-        return;
+        return false;
     }
 
-    QString regionText;
-    for (int r = y; r < y + height; ++r) {
+    QString result;
+    for (int row = y; row < y + height; ++row) {
         QString line;
-        for (int c = x; c < x + width; ++c) {
-            const Cell& cell = frame->cellAt(c, r);
+        for (int column = x; column < x + width; ++column) {
+            const Cell& cell = frame->cellAt(column, row);
             if (cell.continuation) continue;
             line.append(cell.character().isEmpty() ? QStringLiteral(" ")
                                                    : QString::fromUtf8(cell.character()));
         }
-        regionText.append(line);
-        regionText.append(QLatin1Char('\n'));
+        if (trimTrailingSpaces) {
+            while (line.endsWith(QLatin1Char(' ')))
+                line.chop(1);
+        }
+        result.append(line);
+        result.append(QLatin1Char('\n'));
     }
+    *outText = std::move(result);
+    return true;
+}
 
-    if (!regionText.contains(text)) {
+void Runner::expectTextInRegion(int x, int y, int width, int height, const QString& text,
+                                int timeoutMs) {
+    if (!ensureRunning("expectTextInRegion") || !waitForNextFrame(resolveExpectTimeout(timeoutMs)))
+        return;
+    QString region;
+    if (!extractRegionText(x, y, width, height, /*trimTrailingSpaces=*/false, &region)) return;
+    if (!region.contains(text)) {
         failScenario(QStringLiteral("Expected region [%1,%2,%3,%4] to contain \"%5\"")
                          .arg(x)
                          .arg(y)
@@ -267,121 +249,47 @@ void Runner::expectStyle(int x, int y, const QJSValue& expectedStyle, int timeou
 
     const Cell& cell = frame->cellAt(x, y);
 
-    if (expectedStyle.hasProperty(QStringLiteral("bold"))) {
-        const bool expectedBold = expectedStyle.property(QStringLiteral("bold")).toBool();
-        const bool actualBold = (static_cast<uint8_t>(cell.attributes) &
-                                 static_cast<uint8_t>(TextAttribute::Bold)) != 0;
-        if (expectedBold != actualBold) {
-            failScenario(QStringLiteral("Cell at (%1,%2) bold expected %3 but got %4")
-                             .arg(x)
-                             .arg(y)
-                             .arg(expectedBold)
-                             .arg(actualBold));
-            return;
+    for (const auto& [flag, name] : runner_detail::kAttributeNames) {
+        if (flag == TextAttribute::Reversed) {
+            const bool hasReversed = expectedStyle.hasProperty(QStringLiteral("reversed"));
+            const bool hasReverse = expectedStyle.hasProperty(QStringLiteral("reverse"));
+            if (!hasReversed && !hasReverse) continue;
+            const bool expectedRev =
+                hasReversed ? expectedStyle.property(QStringLiteral("reversed")).toBool()
+                            : expectedStyle.property(QStringLiteral("reverse")).toBool();
+            if (hasReversed && hasReverse &&
+                expectedRev != expectedStyle.property(QStringLiteral("reverse")).toBool()) {
+                failScenario(QStringLiteral(
+                    "expectStyle cannot specify conflicting \"reverse\" and \"reversed\" values"));
+                return;
+            }
+            const bool actualRev = (static_cast<uint8_t>(cell.attributes) &
+                                    static_cast<uint8_t>(TextAttribute::Reversed)) != 0;
+            if (expectedRev != actualRev) {
+                const QString keyName =
+                    hasReversed ? QStringLiteral("reversed") : QStringLiteral("reverse");
+                failScenario(QStringLiteral("Cell at (%1,%2) %3 expected %4 but got %5")
+                                 .arg(x)
+                                 .arg(y)
+                                 .arg(keyName)
+                                 .arg(expectedRev)
+                                 .arg(actualRev));
+                return;
+            }
+            continue;
         }
-    }
-    if (expectedStyle.hasProperty(QStringLiteral("dim"))) {
-        const bool expectedDim = expectedStyle.property(QStringLiteral("dim")).toBool();
-        const bool actualDim =
-            (static_cast<uint8_t>(cell.attributes) & static_cast<uint8_t>(TextAttribute::Dim)) != 0;
-        if (expectedDim != actualDim) {
-            failScenario(QStringLiteral("Cell at (%1,%2) dim expected %3 but got %4")
-                             .arg(x)
-                             .arg(y)
-                             .arg(expectedDim)
-                             .arg(actualDim));
-            return;
-        }
-    }
-    if (expectedStyle.hasProperty(QStringLiteral("italic"))) {
-        const bool expectedItalic = expectedStyle.property(QStringLiteral("italic")).toBool();
-        const bool actualItalic = (static_cast<uint8_t>(cell.attributes) &
-                                   static_cast<uint8_t>(TextAttribute::Italic)) != 0;
-        if (expectedItalic != actualItalic) {
-            failScenario(QStringLiteral("Cell at (%1,%2) italic expected %3 but got %4")
-                             .arg(x)
-                             .arg(y)
-                             .arg(expectedItalic)
-                             .arg(actualItalic));
-            return;
-        }
-    }
-    if (expectedStyle.hasProperty(QStringLiteral("underline"))) {
-        const bool expectedUnderline = expectedStyle.property(QStringLiteral("underline")).toBool();
-        const bool actualUnderline = (static_cast<uint8_t>(cell.attributes) &
-                                      static_cast<uint8_t>(TextAttribute::Underline)) != 0;
-        if (expectedUnderline != actualUnderline) {
-            failScenario(QStringLiteral("Cell at (%1,%2) underline expected %3 but got %4")
-                             .arg(x)
-                             .arg(y)
-                             .arg(expectedUnderline)
-                             .arg(actualUnderline));
-            return;
-        }
-    }
-    const bool hasReversed = expectedStyle.hasProperty(QStringLiteral("reversed"));
-    const bool hasReverse = expectedStyle.hasProperty(QStringLiteral("reverse"));
-    if (hasReversed || hasReverse) {
-        const bool expectedRev = hasReversed
-                                     ? expectedStyle.property(QStringLiteral("reversed")).toBool()
-                                     : expectedStyle.property(QStringLiteral("reverse")).toBool();
-        if (hasReversed && hasReverse &&
-            expectedRev != expectedStyle.property(QStringLiteral("reverse")).toBool()) {
-            failScenario(QStringLiteral(
-                "expectStyle cannot specify conflicting \"reverse\" and \"reversed\" values"));
-            return;
-        }
-        const bool actualRev = (static_cast<uint8_t>(cell.attributes) &
-                                static_cast<uint8_t>(TextAttribute::Reversed)) != 0;
-        if (expectedRev != actualRev) {
-            const QString keyName =
-                hasReversed ? QStringLiteral("reversed") : QStringLiteral("reverse");
+        const QString key = QLatin1String(name);
+        if (!expectedStyle.hasProperty(key)) continue;
+        const bool expectedFlag = expectedStyle.property(key).toBool();
+        const bool actualFlag =
+            (static_cast<uint8_t>(cell.attributes) & static_cast<uint8_t>(flag)) != 0;
+        if (expectedFlag != actualFlag) {
             failScenario(QStringLiteral("Cell at (%1,%2) %3 expected %4 but got %5")
                              .arg(x)
                              .arg(y)
-                             .arg(keyName)
-                             .arg(expectedRev)
-                             .arg(actualRev));
-            return;
-        }
-    }
-    if (expectedStyle.hasProperty(QStringLiteral("blink"))) {
-        const bool expectedBlink = expectedStyle.property(QStringLiteral("blink")).toBool();
-        const bool actualBlink = (static_cast<uint8_t>(cell.attributes) &
-                                  static_cast<uint8_t>(TextAttribute::Blink)) != 0;
-        if (expectedBlink != actualBlink) {
-            failScenario(QStringLiteral("Cell at (%1,%2) blink expected %3 but got %4")
-                             .arg(x)
-                             .arg(y)
-                             .arg(expectedBlink)
-                             .arg(actualBlink));
-            return;
-        }
-    }
-    if (expectedStyle.hasProperty(QStringLiteral("conceal"))) {
-        const bool expectedConceal = expectedStyle.property(QStringLiteral("conceal")).toBool();
-        const bool actualConceal = (static_cast<uint8_t>(cell.attributes) &
-                                    static_cast<uint8_t>(TextAttribute::Conceal)) != 0;
-        if (expectedConceal != actualConceal) {
-            failScenario(QStringLiteral("Cell at (%1,%2) conceal expected %3 but got %4")
-                             .arg(x)
-                             .arg(y)
-                             .arg(expectedConceal)
-                             .arg(actualConceal));
-            return;
-        }
-    }
-    if (expectedStyle.hasProperty(QStringLiteral("strikethrough"))) {
-        const bool expectedStrike =
-            expectedStyle.property(QStringLiteral("strikethrough")).toBool();
-        const bool actualStrike = (static_cast<uint8_t>(cell.attributes) &
-                                   static_cast<uint8_t>(TextAttribute::Strikethrough)) != 0;
-        if (expectedStrike != actualStrike) {
-            failScenario(QStringLiteral("Cell at (%1,%2) strikethrough expected %3 but got %4")
-                             .arg(x)
-                             .arg(y)
-                             .arg(expectedStrike)
-                             .arg(actualStrike));
+                             .arg(key)
+                             .arg(expectedFlag)
+                             .arg(actualFlag));
             return;
         }
     }
@@ -848,11 +756,6 @@ bool Runner::writeTextArtifact(const QString& relativePath, const QString& conte
     QString* destinationError = error ? error : &localError;
     const QString path = resolveArtifactPath(relativePath, destinationError);
     if (path.isEmpty()) return false;
-    if (!QDir().mkpath(QFileInfo(path).absolutePath())) {
-        *destinationError =
-            QStringLiteral("Cannot create artifact parent directory for %1").arg(path);
-        return false;
-    }
 
     QSaveFile file(path);
     if (!file.open(QIODevice::WriteOnly | QIODevice::Text)) {
@@ -969,38 +872,9 @@ QVariantList Runner::findText(const QString& text) {
 }
 
 QString Runner::regionText(int x, int y, int width, int height) {
-    if (!ensureRunning("regionText") || !m_terminalEngine) return {};
-    const std::optional<TextGridBuffer> frame = m_terminalEngine->currentFrame();
-    if (!frame) {
-        failScenario(QStringLiteral("No committed frame buffer is available"));
-        return {};
-    }
-    if (x < 0 || y < 0 || width <= 0 || height <= 0 || x + width > frame->width() ||
-        y + height > frame->height()) {
-        failScenario(QStringLiteral("Region bounds [%1,%2,%3,%4] out of frame size %5x%6")
-                         .arg(x)
-                         .arg(y)
-                         .arg(width)
-                         .arg(height)
-                         .arg(frame->width())
-                         .arg(frame->height()));
-        return {};
-    }
-
+    if (!ensureRunning("regionText")) return {};
     QString result;
-    for (int row = y; row < y + height; ++row) {
-        QString line;
-        for (int column = x; column < x + width; ++column) {
-            const Cell& cell = frame->cellAt(column, row);
-            if (cell.continuation) continue;
-            line.append(cell.character().isEmpty() ? QStringLiteral(" ")
-                                                   : QString::fromUtf8(cell.character()));
-        }
-        while (line.endsWith(QLatin1Char(' ')))
-            line.chop(1);
-        result.append(line);
-        result.append(QLatin1Char('\n'));
-    }
+    if (!extractRegionText(x, y, width, height, /*trimTrailingSpaces=*/true, &result)) return {};
     return result;
 }
 
@@ -1194,6 +1068,8 @@ void Runner::waitForItem(const QString& objectName, int timeoutMs) {
         if (locateItem(objectName, &rect, &pollError)) {
             matched = true;
             loop.quit();
+        } else if (!pollError.isEmpty()) {
+            error = pollError;
         }
     };
     const QMetaObject::Connection frameConnection = connect(

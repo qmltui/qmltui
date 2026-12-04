@@ -63,9 +63,13 @@ bool requireIntArg(const QJsonObject& args, const QString& key, int* out, QStrin
     return true;
 }
 
-int optionalIntArg(const QJsonObject& args, const QString& key, int fallback) {
-    const QJsonValue value = args.value(key);
-    return value.isDouble() ? value.toInt(fallback) : fallback;
+bool optionalIntArg(const QJsonObject& args, const QString& key, int fallback, int* out,
+                    QString* error) {
+    if (!args.contains(key) || args.value(key).isUndefined() || args.value(key).isNull()) {
+        *out = fallback;
+        return true;
+    }
+    return requireIntArg(args, key, out, error);
 }
 
 QString optionalStringArg(const QJsonObject& args, const QString& key, const QString& fallback) {
@@ -134,11 +138,26 @@ void RunnerInteractiveReader::stop(bool detachIfBlocked) {
 
 void Runner::emitInteractiveMessage(const QJsonObject& message) const {
     QByteArray line;
-    if (!m_ipcPrefix.isEmpty()) line.append(m_ipcPrefix);
+    if (m_interactive && !m_interactive->ipcPrefix.isEmpty()) line.append(m_interactive->ipcPrefix);
     line.append(QJsonDocument(message).toJson(QJsonDocument::Compact));
     line.append('\n');
     std::fwrite(line.constData(), 1, static_cast<size_t>(line.size()), stdout);
     std::fflush(stdout);
+}
+
+QJsonObject Runner::viewportJson() const {
+    return QJsonObject{
+        {QStringLiteral("columns"), m_terminalEngine ? m_terminalEngine->terminalWidth() : 0},
+        {QStringLiteral("rows"), m_terminalEngine ? m_terminalEngine->terminalHeight() : 0}};
+}
+
+void Runner::appendLiveAnsiFields(QJsonObject& object) const {
+    const QByteArray ansi = currentAnsiFrameBytes();
+    if (!ansi.isEmpty())
+        object.insert(QStringLiteral("ansi"), QString::fromLatin1(ansi.toBase64()));
+    const QByteArray sbAnsi = currentScrollbackAnsiBytes();
+    if (!sbAnsi.isEmpty())
+        object.insert(QStringLiteral("scrollbackAnsi"), QString::fromLatin1(sbAnsi.toBase64()));
 }
 
 QByteArray Runner::currentAnsiFrameBytes() const {
@@ -173,11 +192,7 @@ void Runner::emitLiveFrameEvent() {
     QJsonObject ev;
     ev.insert(QStringLiteral("event"), QStringLiteral("frame"));
     ev.insert(QStringLiteral("frameCount"), frameCount());
-    ev.insert(
-        QStringLiteral("viewport"),
-        QJsonObject{
-            {QStringLiteral("columns"), m_terminalEngine ? m_terminalEngine->terminalWidth() : 0},
-            {QStringLiteral("rows"), m_terminalEngine ? m_terminalEngine->terminalHeight() : 0}});
+    ev.insert(QStringLiteral("viewport"), viewportJson());
     ev.insert(QStringLiteral("ansi"), QString::fromLatin1(ansi.toBase64()));
     const QByteArray sbAnsi = currentScrollbackAnsiBytes();
     if (!sbAnsi.isEmpty())
@@ -188,7 +203,7 @@ void Runner::emitLiveFrameEvent() {
 void Runner::startInteractiveSession() {
     QString frameError;
     const QString initialFrame = currentFrameText(&frameError);
-    m_lastSentFrame = initialFrame;
+    m_interactive->lastSentFrame = initialFrame;
 
     QJsonObject ready;
     ready.insert(QStringLiteral("event"), QStringLiteral("ready"));
@@ -200,11 +215,7 @@ void Runner::startInteractiveSession() {
                      : QStringLiteral("AltScreen"));
     ready.insert(QStringLiteral("clock"),
                  Clock::isVirtual() ? QStringLiteral("virtual") : QStringLiteral("real"));
-    ready.insert(
-        QStringLiteral("viewport"),
-        QJsonObject{
-            {QStringLiteral("columns"), m_terminalEngine ? m_terminalEngine->terminalWidth() : 0},
-            {QStringLiteral("rows"), m_terminalEngine ? m_terminalEngine->terminalHeight() : 0}});
+    ready.insert(QStringLiteral("viewport"), viewportJson());
     ready.insert(QStringLiteral("frame"), initialFrame);
     ready.insert(QStringLiteral("frameCount"), frameCount());
     ready.insert(QStringLiteral("frameStats"), QJsonObject::fromVariantMap(frameStats()));
@@ -212,47 +223,40 @@ void Runner::startInteractiveSession() {
         ready.insert(QStringLiteral("virtualTimeMs"), Clock::instance()->elapsed());
     const QJsonObject rec = recordingStateJson();
     if (!rec.isEmpty()) ready.insert(QStringLiteral("recording"), rec);
-    if (m_liveStream) {
-        const QByteArray ansi = currentAnsiFrameBytes();
-        if (!ansi.isEmpty())
-            ready.insert(QStringLiteral("ansi"), QString::fromLatin1(ansi.toBase64()));
-        const QByteArray sbAnsi = currentScrollbackAnsiBytes();
-        if (!sbAnsi.isEmpty())
-            ready.insert(QStringLiteral("scrollbackAnsi"), QString::fromLatin1(sbAnsi.toBase64()));
-    }
+    if (m_interactive->liveStream) appendLiveAnsiFields(ready);
     emitInteractiveMessage(ready);
 
-    m_interactiveReader = std::make_unique<RunnerInteractiveReader>(this);
+    m_interactive->reader = std::make_unique<RunnerInteractiveReader>(this);
 }
 
 void Runner::handleInteractiveEof() {
-    if (m_interactiveClosing || m_state != State::Running) return;
-    m_interactiveEofPending = true;
-    if (!m_inCommand && !m_drainingInteractiveQueue) drainInteractiveQueue();
+    if (!m_interactive || m_interactive->closing || m_state != State::Running) return;
+    m_interactive->eofPending = true;
+    if (!m_interactive->inCommand && !m_interactive->drainingQueue) drainInteractiveQueue();
 }
 
 void Runner::handleInteractiveLine(const QByteArray& rawLine) {
-    if (m_interactiveClosing || m_state != State::Running) return;
-    m_pendingInteractiveLines.append(rawLine);
-    if (!m_inCommand && !m_drainingInteractiveQueue) drainInteractiveQueue();
+    if (!m_interactive || m_interactive->closing || m_state != State::Running) return;
+    m_interactive->pendingLines.append(rawLine);
+    if (!m_interactive->inCommand && !m_interactive->drainingQueue) drainInteractiveQueue();
 }
 
 void Runner::drainInteractiveQueue() {
-    if (m_drainingInteractiveQueue || m_inCommand || m_interactiveClosing ||
-        m_state != State::Running) {
+    if (!m_interactive || m_interactive->drainingQueue || m_interactive->inCommand ||
+        m_interactive->closing || m_state != State::Running) {
         return;
     }
-    m_drainingInteractiveQueue = true;
-    while (!m_pendingInteractiveLines.isEmpty() && !m_interactiveClosing &&
+    m_interactive->drainingQueue = true;
+    while (!m_interactive->pendingLines.isEmpty() && !m_interactive->closing &&
            m_state == State::Running) {
-        const QByteArray nextLine = m_pendingInteractiveLines.takeFirst();
+        const QByteArray nextLine = m_interactive->pendingLines.takeFirst();
         processInteractiveLine(nextLine);
     }
-    m_drainingInteractiveQueue = false;
-    if (m_interactiveEofPending && !m_interactiveClosing && m_state == State::Running) {
-        m_interactiveEofPending = false;
-        m_interactiveClosing = true;
-        if (m_interactiveReader) m_interactiveReader->stop(/*detachIfBlocked=*/false);
+    m_interactive->drainingQueue = false;
+    if (m_interactive->eofPending && !m_interactive->closing && m_state == State::Running) {
+        m_interactive->eofPending = false;
+        m_interactive->closing = true;
+        if (m_interactive->reader) m_interactive->reader->stop(/*detachIfBlocked=*/false);
         m_state = State::Passed;
         m_watchdog.stop();
         stopHardWatchdog();
@@ -261,7 +265,7 @@ void Runner::drainInteractiveQueue() {
 }
 
 void Runner::processInteractiveLine(const QByteArray& rawLine) {
-    if (m_interactiveClosing || m_state != State::Running) return;
+    if (!m_interactive || m_interactive->closing || m_state != State::Running) return;
 
     const QByteArray trimmed = rawLine.trimmed();
     if (trimmed.isEmpty()) return;
@@ -293,55 +297,37 @@ void Runner::processInteractiveLine(const QByteArray& rawLine) {
     }
 
     if (cmd == QLatin1String("setLiveStream")) {
-        m_liveStream = args.value(QStringLiteral("enabled")).toBool(true);
-        QJsonObject reply{
-            {QStringLiteral("id"), id},
-            {QStringLiteral("ok"), true},
-            {QStringLiteral("liveStream"), m_liveStream},
-            {QStringLiteral("frameCount"), frameCount()},
-            {QStringLiteral("viewport"),
-             QJsonObject{{QStringLiteral("columns"),
-                          m_terminalEngine ? m_terminalEngine->terminalWidth() : 0},
-                         {QStringLiteral("rows"),
-                          m_terminalEngine ? m_terminalEngine->terminalHeight() : 0}}}};
-        if (m_liveStream) {
-            const QByteArray ansi = currentAnsiFrameBytes();
-            if (!ansi.isEmpty())
-                reply.insert(QStringLiteral("ansi"), QString::fromLatin1(ansi.toBase64()));
-            const QByteArray sbAnsi = currentScrollbackAnsiBytes();
-            if (!sbAnsi.isEmpty())
-                reply.insert(QStringLiteral("scrollbackAnsi"),
-                             QString::fromLatin1(sbAnsi.toBase64()));
-        }
+        m_interactive->liveStream = args.value(QStringLiteral("enabled")).toBool(true);
+        QJsonObject reply{{QStringLiteral("id"), id},
+                          {QStringLiteral("ok"), true},
+                          {QStringLiteral("liveStream"), m_interactive->liveStream},
+                          {QStringLiteral("frameCount"), frameCount()},
+                          {QStringLiteral("viewport"), viewportJson()}};
+        if (m_interactive->liveStream) appendLiveAnsiFields(reply);
         emitInteractiveMessage(reply);
         return;
     }
 
     if (cmd == QLatin1String("close")) {
-        m_interactiveClosing = true;
+        m_interactive->closing = true;
         if (m_cast && m_cast->isOpen()) {
             if (m_terminalEngine) m_terminalEngine->setTerminalOutputEnabled(false);
             closeCast();
         }
         QString frameError;
         const QString finalFrame = currentFrameText(&frameError);
-        QJsonObject reply{
-            {QStringLiteral("id"), id},
-            {QStringLiteral("ok"), true},
-            {QStringLiteral("closed"), true},
-            {QStringLiteral("frame"), finalFrame},
-            {QStringLiteral("frameCount"), frameCount()},
-            {QStringLiteral("frameStats"), QJsonObject::fromVariantMap(frameStats())},
-            {QStringLiteral("viewport"),
-             QJsonObject{{QStringLiteral("columns"),
-                          m_terminalEngine ? m_terminalEngine->terminalWidth() : 0},
-                         {QStringLiteral("rows"),
-                          m_terminalEngine ? m_terminalEngine->terminalHeight() : 0}}}};
+        QJsonObject reply{{QStringLiteral("id"), id},
+                          {QStringLiteral("ok"), true},
+                          {QStringLiteral("closed"), true},
+                          {QStringLiteral("frame"), finalFrame},
+                          {QStringLiteral("frameCount"), frameCount()},
+                          {QStringLiteral("frameStats"), QJsonObject::fromVariantMap(frameStats())},
+                          {QStringLiteral("viewport"), viewportJson()}};
         if (Clock::isVirtual())
             reply.insert(QStringLiteral("virtualTimeMs"), Clock::instance()->elapsed());
         emitInteractiveMessage(reply);
 
-        if (m_interactiveReader) m_interactiveReader->stop(/*detachIfBlocked=*/true);
+        if (m_interactive->reader) m_interactive->reader->stop(/*detachIfBlocked=*/true);
         m_state = State::Passed;
         m_watchdog.stop();
         stopHardWatchdog();
@@ -351,34 +337,40 @@ void Runner::processInteractiveLine(const QByteArray& rawLine) {
 
     int commandTimeoutMs = (std::max)(m_operationTimeoutMs + 5000, 30000);
     if (request.contains(QStringLiteral("timeoutMs"))) {
-        const int requested = request.value(QStringLiteral("timeoutMs")).toInt(-1);
-        if (requested < runner_detail::minimumTimeoutMs ||
+        int requested = -1;
+        QString timeoutErr;
+        if (!requireIntArg(request, QStringLiteral("timeoutMs"), &requested, &timeoutErr) ||
+            requested < runner_detail::minimumTimeoutMs ||
             requested > runner_detail::maximumScenarioTimeoutMs) {
             emitInteractiveMessage(QJsonObject{
                 {QStringLiteral("id"), id},
                 {QStringLiteral("ok"), false},
-                {QStringLiteral("error"), QStringLiteral("timeoutMs must be between %1 and %2")
-                                              .arg(runner_detail::minimumTimeoutMs)
-                                              .arg(runner_detail::maximumScenarioTimeoutMs)}});
+                {QStringLiteral("error"),
+                 timeoutErr.isEmpty() ? QStringLiteral("timeoutMs must be between %1 and %2")
+                                            .arg(runner_detail::minimumTimeoutMs)
+                                            .arg(runner_detail::maximumScenarioTimeoutMs)
+                                      : timeoutErr}});
             return;
         }
         commandTimeoutMs = requested;
     }
 
     const int frameCountBefore = frameCount();
-    QString frameBeforeError;
-    const QString frameBefore = currentFrameText(&frameBeforeError);
 
-    m_inCommand = true;
-    m_commandError.clear();
+    m_interactive->inCommand = true;
+    m_interactive->commandError.clear();
     m_watchdog.start(commandTimeoutMs);
 
     QJsonValue resultValue = QJsonValue::Undefined;
     QJsonObject computedTree;
+    QString precomputedScrollback;
+    int precomputedScrollbackFromRow = 0;
+    bool hasPrecomputedScrollback = false;
     QString argError;
 
     const auto failArg = [&] {
-        if (!argError.isEmpty() && m_commandError.isEmpty()) m_commandError = argError;
+        if (!argError.isEmpty() && m_interactive->commandError.isEmpty())
+            m_interactive->commandError = argError;
     };
 
     if (cmd == QLatin1String("press") || cmd == QLatin1String("injectKey")) {
@@ -472,8 +464,9 @@ void Runner::processInteractiveLine(const QByteArray& rawLine) {
         }
     } else if (cmd == QLatin1String("clickText")) {
         QString text;
-        if (requireStringArg(args, QStringLiteral("text"), &text, &argError)) {
-            const int occurrence = optionalIntArg(args, QStringLiteral("occurrence"), 0);
+        int occurrence = 0;
+        if (requireStringArg(args, QStringLiteral("text"), &text, &argError) &&
+            optionalIntArg(args, QStringLiteral("occurrence"), 0, &occurrence, &argError)) {
             const QString button =
                 optionalStringArg(args, QStringLiteral("button"), QStringLiteral("left"));
             clickText(text, occurrence, button, stringListArg(args, QStringLiteral("modifiers")));
@@ -482,8 +475,9 @@ void Runner::processInteractiveLine(const QByteArray& rawLine) {
         }
     } else if (cmd == QLatin1String("hoverText")) {
         QString text;
-        if (requireStringArg(args, QStringLiteral("text"), &text, &argError)) {
-            const int occurrence = optionalIntArg(args, QStringLiteral("occurrence"), 0);
+        int occurrence = 0;
+        if (requireStringArg(args, QStringLiteral("text"), &text, &argError) &&
+            optionalIntArg(args, QStringLiteral("occurrence"), 0, &occurrence, &argError)) {
             hoverText(text, occurrence, stringListArg(args, QStringLiteral("modifiers")));
         } else {
             failArg();
@@ -510,76 +504,111 @@ void Runner::processInteractiveLine(const QByteArray& rawLine) {
         else
             failArg();
     } else if (cmd == QLatin1String("waitForFrame")) {
-        waitForFrame(optionalIntArg(args, QStringLiteral("timeoutMs"), m_operationTimeoutMs));
+        int timeoutMs = 0;
+        if (optionalIntArg(args, QStringLiteral("timeoutMs"), m_operationTimeoutMs, &timeoutMs,
+                           &argError))
+            waitForFrame(timeoutMs);
+        else
+            failArg();
     } else if (cmd == QLatin1String("expectRepaint")) {
-        expectRepaint(optionalIntArg(args, QStringLiteral("timeoutMs"), m_operationTimeoutMs));
+        int timeoutMs = 0;
+        if (optionalIntArg(args, QStringLiteral("timeoutMs"), m_operationTimeoutMs, &timeoutMs,
+                           &argError))
+            expectRepaint(timeoutMs);
+        else
+            failArg();
     } else if (cmd == QLatin1String("waitForText")) {
         QString text;
-        if (requireStringArg(args, QStringLiteral("text"), &text, &argError))
-            waitForText(text,
-                        optionalIntArg(args, QStringLiteral("timeoutMs"), m_operationTimeoutMs));
+        int timeoutMs = 0;
+        if (requireStringArg(args, QStringLiteral("text"), &text, &argError) &&
+            optionalIntArg(args, QStringLiteral("timeoutMs"), m_operationTimeoutMs, &timeoutMs,
+                           &argError))
+            waitForText(text, timeoutMs);
         else
             failArg();
     } else if (cmd == QLatin1String("waitForRegex")) {
         QString pattern;
-        if (requireStringArg(args, QStringLiteral("pattern"), &pattern, &argError))
-            waitForRegex(pattern,
-                         optionalIntArg(args, QStringLiteral("timeoutMs"), m_operationTimeoutMs));
+        int timeoutMs = 0;
+        if (requireStringArg(args, QStringLiteral("pattern"), &pattern, &argError) &&
+            optionalIntArg(args, QStringLiteral("timeoutMs"), m_operationTimeoutMs, &timeoutMs,
+                           &argError))
+            waitForRegex(pattern, timeoutMs);
         else
             failArg();
     } else if (cmd == QLatin1String("waitForItem")) {
         QString objectName;
-        if (requireStringArg(args, QStringLiteral("objectName"), &objectName, &argError))
-            waitForItem(objectName,
-                        optionalIntArg(args, QStringLiteral("timeoutMs"), m_operationTimeoutMs));
+        int timeoutMs = 0;
+        if (requireStringArg(args, QStringLiteral("objectName"), &objectName, &argError) &&
+            optionalIntArg(args, QStringLiteral("timeoutMs"), m_operationTimeoutMs, &timeoutMs,
+                           &argError))
+            waitForItem(objectName, timeoutMs);
         else
             failArg();
     } else if (cmd == QLatin1String("waitForScrollbackText")) {
         QString text;
-        if (requireStringArg(args, QStringLiteral("text"), &text, &argError))
-            waitForScrollbackText(
-                text, optionalIntArg(args, QStringLiteral("timeoutMs"), m_operationTimeoutMs));
+        int timeoutMs = 0;
+        if (requireStringArg(args, QStringLiteral("text"), &text, &argError) &&
+            optionalIntArg(args, QStringLiteral("timeoutMs"), m_operationTimeoutMs, &timeoutMs,
+                           &argError))
+            waitForScrollbackText(text, timeoutMs);
         else
             failArg();
     } else if (cmd == QLatin1String("expectText")) {
         QString text;
-        if (requireStringArg(args, QStringLiteral("text"), &text, &argError))
-            expectText(text, optionalIntArg(args, QStringLiteral("timeoutMs"), -1));
+        int timeoutMs = -1;
+        if (requireStringArg(args, QStringLiteral("text"), &text, &argError) &&
+            optionalIntArg(args, QStringLiteral("timeoutMs"), -1, &timeoutMs, &argError))
+            expectText(text, timeoutMs);
         else
             failArg();
     } else if (cmd == QLatin1String("expectNoText")) {
         QString text;
-        if (requireStringArg(args, QStringLiteral("text"), &text, &argError))
-            expectNoText(text, optionalIntArg(args, QStringLiteral("timeoutMs"), -1));
+        int timeoutMs = -1;
+        if (requireStringArg(args, QStringLiteral("text"), &text, &argError) &&
+            optionalIntArg(args, QStringLiteral("timeoutMs"), -1, &timeoutMs, &argError))
+            expectNoText(text, timeoutMs);
         else
             failArg();
     } else if (cmd == QLatin1String("expectRegex")) {
         QString pattern;
-        if (requireStringArg(args, QStringLiteral("pattern"), &pattern, &argError))
-            expectRegex(pattern, optionalIntArg(args, QStringLiteral("timeoutMs"), -1));
+        int timeoutMs = -1;
+        if (requireStringArg(args, QStringLiteral("pattern"), &pattern, &argError) &&
+            optionalIntArg(args, QStringLiteral("timeoutMs"), -1, &timeoutMs, &argError))
+            expectRegex(pattern, timeoutMs);
         else
             failArg();
     } else if (cmd == QLatin1String("expectScrollbackText")) {
         QString text;
-        if (requireStringArg(args, QStringLiteral("text"), &text, &argError))
-            expectScrollbackText(text, optionalIntArg(args, QStringLiteral("timeoutMs"), -1));
+        int timeoutMs = -1;
+        if (requireStringArg(args, QStringLiteral("text"), &text, &argError) &&
+            optionalIntArg(args, QStringLiteral("timeoutMs"), -1, &timeoutMs, &argError))
+            expectScrollbackText(text, timeoutMs);
         else
             failArg();
     } else if (cmd == QLatin1String("expectNoScrollbackText")) {
         QString text;
-        if (requireStringArg(args, QStringLiteral("text"), &text, &argError))
-            expectNoScrollbackText(text, optionalIntArg(args, QStringLiteral("timeoutMs"), -1));
+        int timeoutMs = -1;
+        if (requireStringArg(args, QStringLiteral("text"), &text, &argError) &&
+            optionalIntArg(args, QStringLiteral("timeoutMs"), -1, &timeoutMs, &argError))
+            expectNoScrollbackText(text, timeoutMs);
         else
             failArg();
     } else if (cmd == QLatin1String("frame") || cmd == QLatin1String("styled") ||
                cmd == QLatin1String("frameStats")) {
         // Inspection-only commands; payload assembled below.
     } else if (cmd == QLatin1String("scrollback")) {
-        if (ensureScrollbackSession("scrollback")) {
-            const int fromRow = optionalIntArg(args, QStringLiteral("fromRow"), 0);
+        int fromRow = 0;
+        if (!optionalIntArg(args, QStringLiteral("fromRow"), 0, &fromRow, &argError)) {
+            failArg();
+        } else if (ensureScrollbackSession("scrollback")) {
             QString sbError;
-            (void)scrollbackTextFrom(fromRow, false, &sbError);
-            if (!sbError.isEmpty()) failScenario(sbError, false);
+            precomputedScrollback = scrollbackTextFrom(fromRow, false, &sbError);
+            if (!sbError.isEmpty()) {
+                failScenario(sbError, false);
+            } else {
+                precomputedScrollbackFromRow = fromRow;
+                hasPrecomputedScrollback = true;
+            }
         }
     } else if (cmd == QLatin1String("cell")) {
         int x = 0;
@@ -587,7 +616,8 @@ void Runner::processInteractiveLine(const QByteArray& rawLine) {
         if (requireIntArg(args, QStringLiteral("x"), &x, &argError) &&
             requireIntArg(args, QStringLiteral("y"), &y, &argError)) {
             const QVariantMap map = cell(x, y);
-            if (m_commandError.isEmpty()) resultValue = QJsonObject::fromVariantMap(map);
+            if (m_interactive->commandError.isEmpty())
+                resultValue = QJsonObject::fromVariantMap(map);
         } else {
             failArg();
         }
@@ -595,7 +625,8 @@ void Runner::processInteractiveLine(const QByteArray& rawLine) {
         QString text;
         if (requireStringArg(args, QStringLiteral("text"), &text, &argError)) {
             const QVariantList matches = findText(text);
-            if (m_commandError.isEmpty()) resultValue = QJsonArray::fromVariantList(matches);
+            if (m_interactive->commandError.isEmpty())
+                resultValue = QJsonArray::fromVariantList(matches);
         } else {
             failArg();
         }
@@ -609,7 +640,7 @@ void Runner::processInteractiveLine(const QByteArray& rawLine) {
             requireIntArg(args, QStringLiteral("width"), &w, &argError) &&
             requireIntArg(args, QStringLiteral("height"), &h, &argError)) {
             const QString text = regionText(x, y, w, h);
-            if (m_commandError.isEmpty()) resultValue = text;
+            if (m_interactive->commandError.isEmpty()) resultValue = text;
         } else {
             failArg();
         }
@@ -617,7 +648,8 @@ void Runner::processInteractiveLine(const QByteArray& rawLine) {
         QString objectName;
         if (requireStringArg(args, QStringLiteral("objectName"), &objectName, &argError)) {
             const QVariantMap rect = itemRect(objectName);
-            if (m_commandError.isEmpty()) resultValue = QJsonObject::fromVariantMap(rect);
+            if (m_interactive->commandError.isEmpty())
+                resultValue = QJsonObject::fromVariantMap(rect);
         } else {
             failArg();
         }
@@ -641,58 +673,42 @@ void Runner::processInteractiveLine(const QByteArray& rawLine) {
     } else if (cmd == QLatin1String("itemTree")) {
         const bool includeHidden = args.value(QStringLiteral("includeHidden")).toBool(false);
         const QVariantMap tree = itemTree(includeHidden);
-        if (m_commandError.isEmpty()) computedTree = QJsonObject::fromVariantMap(tree);
+        if (m_interactive->commandError.isEmpty()) computedTree = QJsonObject::fromVariantMap(tree);
     } else if (cmd == QLatin1String("size")) {
         const QVariantMap sz = size();
-        if (m_commandError.isEmpty()) resultValue = QJsonObject::fromVariantMap(sz);
+        if (m_interactive->commandError.isEmpty()) resultValue = QJsonObject::fromVariantMap(sz);
     } else if (cmd == QLatin1String("now")) {
         resultValue = now();
     } else if (cmd == QLatin1String("frameCount")) {
         resultValue = frameCount();
     } else if (cmd == QLatin1String("startRecording")) {
         QString path;
-        if (requireStringArg(args, QStringLiteral("path"), &path, &argError)) {
-            const int maxIdleMs = optionalIntArg(args, QStringLiteral("maxIdleMs"), 0);
+        int maxIdleMs = 0;
+        if (requireStringArg(args, QStringLiteral("path"), &path, &argError) &&
+            optionalIntArg(args, QStringLiteral("maxIdleMs"), 0, &maxIdleMs, &argError)) {
             startRecording(path, maxIdleMs);
         } else {
             failArg();
         }
     } else if (cmd == QLatin1String("pauseRecording")) {
-        if (!m_cast || !m_cast->isOpen()) {
-            failScenario(QStringLiteral("Cannot pause recording: no recording is in progress"),
-                         false);
-        } else if (m_castPaused) {
-            failScenario(QStringLiteral("Cannot pause recording: recording is already paused"),
-                         false);
-        } else {
-            pauseRecording();
-        }
+        QString recError;
+        if (!pauseRecordingImpl(&recError))
+            failScenario(QStringLiteral("Cannot pause recording: %1").arg(recError), false);
     } else if (cmd == QLatin1String("resumeRecording")) {
-        if (!m_cast || !m_cast->isOpen()) {
-            failScenario(QStringLiteral("Cannot resume recording: no recording is in progress"),
-                         false);
-        } else if (!m_castPaused) {
-            failScenario(QStringLiteral("Cannot resume recording: recording is not paused"), false);
-        } else {
-            resumeRecording();
-        }
+        QString recError;
+        if (!resumeRecordingImpl(&recError))
+            failScenario(QStringLiteral("Cannot resume recording: %1").arg(recError), false);
     } else if (cmd == QLatin1String("stopRecording")) {
-        if (!m_cast || !m_cast->isOpen()) {
-            failScenario(QStringLiteral("Cannot stop recording: no recording is in progress"),
-                         false);
-        } else {
-            stopRecording();
-        }
+        QString recError;
+        if (!stopRecordingImpl(&recError))
+            failScenario(QStringLiteral("Cannot stop recording: %1").arg(recError), false);
     } else if (cmd == QLatin1String("marker")) {
         QString label;
         if (requireStringArg(args, QStringLiteral("label"), &label, &argError)) {
-            if (!m_cast || !m_cast->isOpen()) {
-                failScenario(
-                    QStringLiteral("Cannot write marker \"%1\": no recording is in progress")
-                        .arg(label),
-                    false);
-            } else {
-                marker(label);
+            QString recError;
+            if (!markerImpl(label, &recError)) {
+                failScenario(QStringLiteral("Cannot write marker \"%1\": %2").arg(label, recError),
+                             false);
             }
         } else {
             failArg();
@@ -726,13 +742,13 @@ void Runner::processInteractiveLine(const QByteArray& rawLine) {
                 const bool interrupted = stopHardWatchdog();
                 m_evaluating = false;
                 if (interrupted) {
-                    if (m_commandError.isEmpty()) {
-                        m_commandError =
+                    if (m_interactive->commandError.isEmpty()) {
+                        m_interactive->commandError =
                             QStringLiteral("Command did not yield to the event loop within %1 ms; "
                                            "JavaScript execution was interrupted")
                                 .arg(commandTimeoutMs);
                     }
-                } else if (m_commandError.isEmpty()) {
+                } else if (m_interactive->commandError.isEmpty()) {
                     if (evalResult.isError())
                         failScenario(formatJsError(evalResult), false);
                     else if (!evalResult.isUndefined())
@@ -743,18 +759,16 @@ void Runner::processInteractiveLine(const QByteArray& rawLine) {
             failArg();
         }
     } else {
-        m_commandError = QStringLiteral("Unknown interactive command: %1").arg(cmd);
+        m_interactive->commandError = QStringLiteral("Unknown interactive command: %1").arg(cmd);
     }
 
     m_watchdog.stop();
 
-    const bool ok = m_commandError.isEmpty();
-    const QString errorMessage = m_commandError;
-    m_inCommand = false;
-    m_commandError.clear();
+    const bool ok = m_interactive->commandError.isEmpty();
+    const QString errorMessage = m_interactive->commandError;
+    m_interactive->inCommand = false;
+    m_interactive->commandError.clear();
 
-    QString frameError;
-    const QString frameAfter = currentFrameText(&frameError);
     const int frameCountAfter = frameCount();
 
     const bool includeDiff = include.value(QStringLiteral("diff")).toBool(false);
@@ -774,21 +788,20 @@ void Runner::processInteractiveLine(const QByteArray& rawLine) {
         include.value(QStringLiteral("includeHidden"))
             .toBool(args.value(QStringLiteral("includeHidden")).toBool(false));
 
+    QString frameError;
+    QString frameAfter;
+    if (includeFrame || emitDiff) frameAfter = currentFrameText(&frameError);
+
     QJsonObject reply;
     reply.insert(QStringLiteral("id"), id);
     reply.insert(QStringLiteral("ok"), ok);
     if (!ok) reply.insert(QStringLiteral("error"), errorMessage);
     if (!resultValue.isUndefined()) reply.insert(QStringLiteral("result"), resultValue);
 
-    reply.insert(
-        QStringLiteral("viewport"),
-        QJsonObject{
-            {QStringLiteral("columns"), m_terminalEngine ? m_terminalEngine->terminalWidth() : 0},
-            {QStringLiteral("rows"), m_terminalEngine ? m_terminalEngine->terminalHeight() : 0}});
+    reply.insert(QStringLiteral("viewport"), viewportJson());
     reply.insert(QStringLiteral("frameCount"), frameCountAfter);
     reply.insert(QStringLiteral("frameDelta"), frameCountAfter - frameCountBefore);
-    reply.insert(QStringLiteral("changed"),
-                 frameCountAfter != frameCountBefore || frameAfter != frameBefore);
+    reply.insert(QStringLiteral("changed"), frameCountAfter != frameCountBefore);
     reply.insert(QStringLiteral("frameStats"), QJsonObject::fromVariantMap(frameStats()));
     reply.insert(QStringLiteral("clock"),
                  Clock::isVirtual() ? QStringLiteral("virtual") : QStringLiteral("real"));
@@ -796,7 +809,7 @@ void Runner::processInteractiveLine(const QByteArray& rawLine) {
         reply.insert(QStringLiteral("virtualTimeMs"), Clock::instance()->elapsed());
     const QJsonObject rec = recordingStateJson();
     if (!rec.isEmpty()) reply.insert(QStringLiteral("recording"), rec);
-    if (m_appQuitRequested) reply.insert(QStringLiteral("exiting"), true);
+    if (m_interactive->appQuitRequested) reply.insert(QStringLiteral("exiting"), true);
 
     if (includeFrame && frameError.isEmpty()) reply.insert(QStringLiteral("frame"), frameAfter);
     if (emitDiff && frameError.isEmpty()) {
@@ -804,7 +817,7 @@ void Runner::processInteractiveLine(const QByteArray& rawLine) {
             if (text.endsWith(QLatin1Char('\n'))) text.chop(1);
             return text.isEmpty() ? QStringList{} : text.split(QLatin1Char('\n'));
         };
-        const QStringList beforeRows = splitRows(m_lastSentFrame);
+        const QStringList beforeRows = splitRows(m_interactive->lastSentFrame);
         const QStringList afterRows = splitRows(frameAfter);
         const qsizetype count = (std::max)(beforeRows.size(), afterRows.size());
         QJsonArray diffRows;
@@ -826,11 +839,16 @@ void Runner::processInteractiveLine(const QByteArray& rawLine) {
     }
     if (includeScrollback && m_terminal && m_terminal->mode() == Terminal::Mode::Inline &&
         m_terminalEngine && m_terminalEngine->scrollbackHistoryEnabled()) {
-        const int fromRow = include.contains(QStringLiteral("fromRow"))
-                                ? include.value(QStringLiteral("fromRow")).toInt(0)
-                                : optionalIntArg(args, QStringLiteral("fromRow"), 0);
+        int fromRow = 0;
+        QString ignoredErr;
+        if (include.contains(QStringLiteral("fromRow")))
+            (void)optionalIntArg(include, QStringLiteral("fromRow"), 0, &fromRow, &ignoredErr);
+        else
+            (void)optionalIntArg(args, QStringLiteral("fromRow"), 0, &fromRow, &ignoredErr);
         QString sbError;
-        const QString sb = scrollbackTextFrom(fromRow, false, &sbError);
+        const QString sb = (hasPrecomputedScrollback && fromRow == precomputedScrollbackFromRow)
+                               ? precomputedScrollback
+                               : scrollbackTextFrom(fromRow, false, &sbError);
         if (sbError.isEmpty()) {
             reply.insert(QStringLiteral("scrollback"), sb);
             reply.insert(QStringLiteral("scrollbackRowCount"),
@@ -847,22 +865,19 @@ void Runner::processInteractiveLine(const QByteArray& rawLine) {
         if (cmd == QLatin1String("itemTree") && !computedTree.isEmpty()) {
             reply.insert(QStringLiteral("tree"), computedTree);
         } else if (m_terminal && m_terminalEngine) {
-            const std::optional<TextGridBuffer> current = m_terminalEngine->currentFrame();
-            const QRect viewportRect = current ? QRect(0, 0, current->width(), current->height())
-                                               : QRect(0, 0, m_terminalEngine->terminalWidth(),
-                                                       m_terminalEngine->terminalHeight());
-            reply.insert(QStringLiteral("tree"), QJsonObject::fromVariantMap(serializeItemNode(
-                                                     m_terminal, viewportRect, includeHidden)));
+            reply.insert(QStringLiteral("tree"),
+                         QJsonObject::fromVariantMap(itemTree(includeHidden)));
         }
     }
 
-    if ((includeFrame || emitDiff) && frameError.isEmpty()) m_lastSentFrame = frameAfter;
+    if ((includeFrame || emitDiff) && frameError.isEmpty())
+        m_interactive->lastSentFrame = frameAfter;
     emitInteractiveMessage(reply);
 
-    if (m_appQuitRequested) {
-        m_interactiveClosing = true;
+    if (m_interactive->appQuitRequested) {
+        m_interactive->closing = true;
         finalizeInteractiveArtifacts();
-        if (m_interactiveReader) m_interactiveReader->stop(/*detachIfBlocked=*/true);
+        if (m_interactive->reader) m_interactive->reader->stop(/*detachIfBlocked=*/true);
     }
 }
 

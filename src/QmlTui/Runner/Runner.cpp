@@ -51,6 +51,9 @@ public:
         m_runner->beginOperation(name, stack);
     }
     Q_INVOKABLE void endOperation() { m_runner->endOperation(); }
+    Q_INVOKABLE void clickFrame(int x, int y, const QString& button, const QStringList& modifiers) {
+        m_runner->clickFrame(x, y, button, modifiers);
+    }
 
 private:
     Runner* const m_runner;
@@ -299,11 +302,12 @@ Runner* Runner::startFromEnvironment(QQmlEngine* qmlEngine, Terminal* terminal) 
                               operationTimeout, scenarioTimeout, configurationError);
     runner->m_mode = mode;
     runner->m_temporaryScriptPath = temporaryScriptPath;
-    runner->m_interactive = interactive;
     if (interactive) {
-        runner->m_liveStream = environmentFlagEnabled("QMLTUI_RUNNER_LIVE_STREAM");
+        runner->m_interactive = std::make_unique<RunnerInteractiveState>();
+        runner->m_interactive->liveStream = environmentFlagEnabled("QMLTUI_RUNNER_LIVE_STREAM");
         const QByteArray token = qgetenv("QMLTUI_RUNNER_SESSION_TOKEN").trimmed();
-        if (!token.isEmpty()) runner->m_ipcPrefix = QByteArrayLiteral("QMLTUI_IPC_") + token + ':';
+        if (!token.isEmpty())
+            runner->m_interactive->ipcPrefix = QByteArrayLiteral("QMLTUI_IPC_") + token + ':';
     }
     s_activeRunner = runner;
     QTimer::singleShot(0, runner, &Runner::start);
@@ -342,9 +346,9 @@ Runner::Runner(QQmlEngine* qmlEngine, Terminal* terminal, QString scriptPath,
 }
 
 Runner::~Runner() {
-    if (m_interactiveReader) {
-        m_interactiveReader->stop(/*detachIfBlocked=*/true);
-        m_interactiveReader.reset();
+    if (m_interactive && m_interactive->reader) {
+        m_interactive->reader->stop(/*detachIfBlocked=*/true);
+        m_interactive->reader.reset();
     }
     // A joinable std::thread would terminate the process on destruction.
     (void)stopHardWatchdog();
@@ -376,7 +380,7 @@ void Runner::start() {
                             {QStringLiteral("token"), handshakeToken},
                             {QStringLiteral("pid"), QCoreApplication::applicationPid()},
                             {QStringLiteral("mode"), m_mode},
-                            {QStringLiteral("interactive"), m_interactive},
+                            {QStringLiteral("interactive"), m_interactive != nullptr},
                             {QStringLiteral("qmltuiVersion"), QStringLiteral(QMLTUI_VERSION)}})
                 .toJson(QJsonDocument::Compact);
         if (handshakePath.isEmpty() || handshakeToken.isEmpty() ||
@@ -409,29 +413,29 @@ void Runner::start() {
 
     if (m_interactive) {
         connect(m_qmlEngine, &QObject::destroyed, this, [this] {
-            if (!m_interactiveClosing)
+            if (!m_interactive->closing)
                 failScenario(QStringLiteral("QQmlEngine was destroyed during the session"), false);
         });
         connect(m_terminal, &QObject::destroyed, this, [this] {
-            if (!m_interactiveClosing)
+            if (!m_interactive->closing)
                 failScenario(QStringLiteral("Target Terminal was destroyed during the session"),
                              false);
         });
         connect(m_terminalEngine, &TerminalEngine::renderFailed, this,
                 [this](const QString& message) { failScenario(message); });
         connect(m_terminalEngine, &TerminalEngine::frameRendered, this, [this](quint64) {
-            if (m_liveStream && m_state == State::Running && !m_interactiveClosing)
+            if (m_interactive->liveStream && m_state == State::Running && !m_interactive->closing)
                 emitLiveFrameEvent();
         });
         connect(m_qmlEngine, &QQmlEngine::quit, this, [this] {
-            m_appQuitRequested = true;
+            m_interactive->appQuitRequested = true;
             if (m_activeLoop) m_activeLoop->quit();
         });
         if (QCoreApplication* app = QCoreApplication::instance()) {
             connect(app, &QCoreApplication::aboutToQuit, this, [this] {
-                m_interactiveClosing = true;
+                m_interactive->closing = true;
                 finalizeInteractiveArtifacts();
-                if (m_interactiveReader) m_interactiveReader->stop(/*detachIfBlocked=*/true);
+                if (m_interactive->reader) m_interactive->reader->stop(/*detachIfBlocked=*/true);
             });
         }
         if (!waitForNextFrame(m_operationTimeoutMs)) return;
@@ -691,11 +695,15 @@ bool Runner::installJavaScriptFacade() {
         bridge.endOperation();
         return result;
     };
-    const optionValue = function(name, options, key, fallback) {
+    const validateRegionOptions = function(name, options, allowed) {
         if (options === undefined || options === null)
-            return fallback;
+            return {};
         if (!isPlainObject(options))
             nativeRunner.fail(name + "() options must be an object");
+        rejectUnknownOptions(name, options, allowed);
+        return options;
+    };
+    const optionValue = function(options, key, fallback) {
         return Object.prototype.hasOwnProperty.call(options, key) ? options[key] : fallback;
     };
     const makeRegion = function(x, y, width, height) {
@@ -717,16 +725,15 @@ bool Runner::installJavaScriptFacade() {
         };
         region.expectText = function(text, options) {
             composite("region.expectText", function() {
-                rejectUnknownOptions("region.expectText", options || {}, ["timeout"]);
+                const opts = validateRegionOptions("region.expectText", options, ["timeout"]);
                 nativeRunner.expectTextInRegion(x, y, width, height, text,
-                                                optionValue("region.expectText", options, "timeout", -1));
+                                                optionValue(opts, "timeout", -1));
             });
         };
         region.expectNoText = function(text, options) {
             composite("region.expectNoText", function() {
-                rejectUnknownOptions("region.expectNoText", options || {}, ["timeout"]);
-                nativeRunner.waitForFrame(
-                    optionValue("region.expectNoText", options, "timeout", opTimeout));
+                const opts = validateRegionOptions("region.expectNoText", options, ["timeout"]);
+                nativeRunner.waitForFrame(optionValue(opts, "timeout", opTimeout));
                 if (nativeRunner.regionText(x, y, width, height).includes(text)) {
                     nativeRunner.fail("Expected region " + bounds
                                       + " not to contain \"" + text + "\"");
@@ -735,44 +742,45 @@ bool Runner::installJavaScriptFacade() {
         };
         region.waitForText = function(text, options) {
             composite("region.waitForText", function() {
-                rejectUnknownOptions("region.waitForText", options || {}, ["timeout"]);
+                const opts = validateRegionOptions("region.waitForText", options, ["timeout"]);
                 nativeRunner.waitForCondition(function() {
                     return nativeRunner.regionText(x, y, width, height).includes(text);
-                }, optionValue("region.waitForText", options, "timeout", 2000));
+                }, optionValue(opts, "timeout", 2000));
             });
         };
         region.expectSnapshot = function(path, options) {
             composite("region.expectSnapshot", function() {
-                rejectUnknownOptions("region.expectSnapshot", options || {}, ["timeout"]);
+                const opts = validateRegionOptions("region.expectSnapshot", options, ["timeout"]);
                 nativeRunner.expectRegionSnapshot(x, y, width, height, path,
-                                                  optionValue("region.expectSnapshot", options, "timeout", -1));
+                                                  optionValue(opts, "timeout", -1));
             });
         };
         region.clickText = function(text, options) {
             composite("region.clickText", function() {
-                rejectUnknownOptions("region.clickText", options || {},
-                                     ["occurrence", "button", "modifiers"]);
+                const opts = validateRegionOptions("region.clickText", options,
+                                                   ["occurrence", "button", "modifiers"]);
                 const matches = matchesInside(text);
-                const occurrence = optionValue("region.clickText", options, "occurrence", 0);
+                const occurrence = optionValue(opts, "occurrence", 0);
                 if (occurrence < 0 || occurrence >= matches.length) {
                     nativeRunner.fail("Text \"" + text + "\" occurrence " + occurrence
                                       + " was not found in region " + bounds
                                       + " (" + matches.length + " matches)");
                 }
                 const match = matches[occurrence];
-                nativeRunner.clickFrame(match.x + Math.floor(Math.max(0, match.width - 1) / 2),
-                                        match.y,
-                                        optionValue("region.clickText", options, "button", "left"),
-                                        optionValue("region.clickText", options, "modifiers", []));
+                bridge.clickFrame(match.x + Math.floor(Math.max(0, match.width - 1) / 2),
+                                  match.y,
+                                  optionValue(opts, "button", "left"),
+                                  optionValue(opts, "modifiers", []));
             });
         };
         region.click = function(options) {
             composite("region.click", function() {
-                rejectUnknownOptions("region.click", options || {}, ["button", "modifiers"]);
-                nativeRunner.clickFrame(x + Math.floor((width - 1) / 2),
-                                        y + Math.floor((height - 1) / 2),
-                                        optionValue("region.click", options, "button", "left"),
-                                        optionValue("region.click", options, "modifiers", []));
+                const opts = validateRegionOptions("region.click", options,
+                                                   ["button", "modifiers"]);
+                bridge.clickFrame(x + Math.floor((width - 1) / 2),
+                                  y + Math.floor((height - 1) / 2),
+                                  optionValue(opts, "button", "left"),
+                                  optionValue(opts, "modifiers", []));
             });
         };
         return region;
@@ -872,11 +880,12 @@ void Runner::completeCurrentOperation(const QString& status) {
 }
 
 bool Runner::hasActiveFailure() const {
-    return m_state == State::Failed || (m_interactive && !m_commandError.isEmpty());
+    return m_state == State::Failed || (m_interactive && !m_interactive->commandError.isEmpty());
 }
 
 bool Runner::ensureRunning(const char* operation) {
-    if (m_state == State::Running && !(m_interactive && !m_commandError.isEmpty())) return true;
+    if (m_state == State::Running && !(m_interactive && !m_interactive->commandError.isEmpty()))
+        return true;
     if (!hasActiveFailure()) {
         failScenario(QStringLiteral("app.%1() is not valid in the current scenario state")
                          .arg(QString::fromLatin1(operation)));
@@ -901,7 +910,7 @@ int Runner::resolveExpectTimeout(int timeoutMs) {
 
 bool Runner::waitForNextFrame(int timeoutMs, bool requestRender) {
     if (!m_terminalEngine) return false;
-    if (m_interactive && m_appQuitRequested) return true;
+    if (m_interactive && m_interactive->appQuitRequested) return true;
     if (m_activeLoop) {
         failScenario(QStringLiteral("Nested wait operations are not supported"));
         return false;
@@ -935,7 +944,7 @@ bool Runner::waitForNextFrame(int timeoutMs, bool requestRender) {
     disconnect(frameConnection);
 
     if (hasActiveFailure()) return false;
-    if (m_interactive && m_appQuitRequested) return true;
+    if (m_interactive && m_interactive->appQuitRequested) return true;
     if (!received) {
         failScenario((requestRender
                           ? QStringLiteral("Timed out after %1 ms waiting for a committed frame")
@@ -949,77 +958,18 @@ bool Runner::waitForNextFrame(int timeoutMs, bool requestRender) {
     return true;
 }
 
-bool Runner::waitForTextCondition(const QString& text, bool shouldContain, int timeoutMs) {
-    if (text.isEmpty()) {
-        failScenario(QStringLiteral("Text conditions require a non-empty string"));
-        return false;
-    }
-    QString error;
-    const auto matches = [&] {
-        const QString frame = currentFrameText(&error);
-        return error.isEmpty() && (frame.contains(text) == shouldContain);
-    };
-    if (matches()) return true;
-    if (!error.isEmpty()) {
-        failScenario(error);
-        return false;
-    }
-
-    QDeadlineTimer deadline(timeoutMs);
-    if (m_activeLoop) {
-        failScenario(QStringLiteral("Nested Test wait operations are not supported"));
-        return false;
-    }
-
-    bool matched = false;
-    QEventLoop loop;
-    QTimer timeout;
-    timeout.setSingleShot(true);
-    const QMetaObject::Connection frameConnection =
-        connect(m_terminalEngine, &TerminalEngine::frameRendered, &loop, [&](quint64) {
-            if (matches()) {
-                matched = true;
-                loop.quit();
-            } else if (!error.isEmpty()) {
-                loop.quit();
-            }
-        });
-    connect(&timeout, &QTimer::timeout, &loop, &QEventLoop::quit);
-
-    m_activeLoop = &loop;
-    timeout.start(static_cast<int>((std::max<qint64>)(1, deadline.remainingTime())));
-    m_terminalEngine->requestRender();
-    loop.exec();
-    m_activeLoop = nullptr;
-    disconnect(frameConnection);
-
-    if (hasActiveFailure()) return false;
-    if (!error.isEmpty()) {
-        failScenario(error);
-        return false;
-    }
-    if (!matched) {
-        failScenario(QStringLiteral("Timed out after %1 ms waiting for text \"%2\"")
-                         .arg(timeoutMs)
-                         .arg(text) +
-                     pausedClockHint());
-        return false;
-    }
-    return true;
-}
-
 void Runner::sleep(int durationMs) {
     if (!ensureRunning("sleep")) return;
     // Under the virtual clock a sleep means "let this much application time
     // pass", so existing scenarios run instantly without edits.
     if (Clock::isVirtual()) {
-        advanceVirtualTime("sleep", durationMs);
+        advanceVirtualTime(durationMs);
         return;
     }
     const int validated = validateTimeout(durationMs);
     if (!validated) return;
     if (m_activeLoop) {
-        failScenario(QStringLiteral("Nested Test wait operations are not supported"));
+        failScenario(QStringLiteral("Nested wait operations are not supported"));
         return;
     }
 
@@ -1042,11 +992,10 @@ void Runner::advanceTime(int durationMs) {
             "or qmltui_add_scenario(... CLOCK VIRTUAL)"));
         return;
     }
-    advanceVirtualTime("advanceTime", durationMs);
+    advanceVirtualTime(durationMs);
 }
 
-void Runner::advanceVirtualTime(const char* operation, int durationMs) {
-    Q_UNUSED(operation);
+void Runner::advanceVirtualTime(int durationMs) {
     const int validated = validateTimeout(durationMs);
     if (!validated) return;
     if (m_activeLoop) {
@@ -1068,7 +1017,7 @@ void Runner::advanceVirtualTime(const char* operation, int durationMs) {
         QCoreApplication::processEvents(QEventLoop::AllEvents);
         QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
         if (m_state != State::Running || hasActiveFailure() ||
-            (m_interactive && m_appQuitRequested)) {
+            (m_interactive && m_interactive->appQuitRequested)) {
             return;
         }
     }
@@ -1123,11 +1072,9 @@ void Runner::resize(int columns, int rows) {
         return frame->height() == rows;
     };
 
-    if (m_cast && m_cast->isOpen() && !m_castPaused) {
+    if (m_cast && m_cast->isOpen() && !m_cast->isPaused()) {
         drainCast();
-        m_cast->resize(castElapsedMs(), columns, rows);
-        m_castWidth = columns;
-        m_castHeight = rows;
+        m_cast->resize(Clock::instance()->elapsed(), columns, rows);
     }
     m_terminalEngine->setTestViewportSize(QSize(columns, rows));
     // The next committed frame is normally already at the new size, but a
@@ -1260,7 +1207,22 @@ void Runner::waitForCondition(const QJSValue& condition, int timeoutMs) {
 void Runner::waitForText(const QString& text, int timeoutMs) {
     if (!ensureRunning("waitForText")) return;
     const int validated = validateTimeout(timeoutMs);
-    if (validated) (void)waitForTextCondition(text, true, validated);
+    if (!validated) return;
+    if (text.isEmpty()) {
+        failScenario(QStringLiteral("Text conditions require a non-empty string"));
+        return;
+    }
+    (void)waitForEngineCondition(
+        [this, &text] {
+            QString error;
+            const QString frame = currentFrameText(&error);
+            if (!error.isEmpty()) {
+                failScenario(error);
+                return false;
+            }
+            return frame.contains(text);
+        },
+        validated, QStringLiteral("text \"%1\"").arg(text));
 }
 
 void Runner::expectText(const QString& text, int timeoutMs) {
@@ -1291,7 +1253,7 @@ bool Runner::waitForEngineCondition(const std::function<bool()>& check, int time
 
     QDeadlineTimer deadline(timeoutMs);
     if (m_activeLoop) {
-        failScenario(QStringLiteral("Nested Test wait operations are not supported"));
+        failScenario(QStringLiteral("Nested wait operations are not supported"));
         return false;
     }
 
@@ -1401,63 +1363,41 @@ bool Runner::openCast(const QString& requestedPath, QString* error, int maxIdleM
     const QString title = QFileInfo(path).completeBaseName();
     const int cols = m_terminalEngine->terminalWidth();
     const int rows = m_terminalEngine->terminalHeight();
-    if (!m_cast->open(path, cols, rows, title, error, maxIdleMs)) return false;
-    m_castStartMs = Clock::instance()->elapsed();
-    m_castPausedAtMs = 0;
-    m_castPausedAccumMs = 0;
-    m_castPaused = false;
-    m_castWidth = cols;
-    m_castHeight = rows;
-    m_castMaxIdleMs = maxIdleMs;
     const QString relative = QDir(m_artifactDirectory).relativeFilePath(path);
     const QString displayPath =
         relative.startsWith(QLatin1String("..")) ? path : QDir::cleanPath(relative);
-    m_castCurrentPath = displayPath;
+    if (!m_cast->open(path, displayPath, cols, rows, title, Clock::instance()->elapsed(), error,
+                      maxIdleMs)) {
+        return false;
+    }
     m_castPaths.append(displayPath);
     return true;
 }
 
 void Runner::closeCast() {
     if (!m_cast) return;
-    if (m_castPaused) {
+    if (m_cast->isPaused()) {
         if (s_recordingBackend) s_recordingBackend->clearOutput();
     } else {
         drainCast();
     }
     m_cast->close();
-    m_castPaused = false;
-    m_castPausedAtMs = 0;
-    m_castPausedAccumMs = 0;
-    m_castWidth = 0;
-    m_castHeight = 0;
-    m_castMaxIdleMs = 0;
-    m_castCurrentPath.clear();
 }
 
 void Runner::drainCast() {
     if (!s_recordingBackend) return;
-    if (!m_cast || !m_cast->isOpen() || m_castPaused) {
+    if (!m_cast || !m_cast->isOpen() || m_cast->isPaused()) {
         s_recordingBackend->clearOutput();
         return;
     }
     const std::string& bytes = s_recordingBackend->output();
     if (bytes.empty()) return;
-    m_cast->output(castElapsedMs(), bytes);
+    m_cast->output(Clock::instance()->elapsed(), bytes);
     s_recordingBackend->clearOutput();
 }
 
-qint64 Runner::castElapsedMs() const {
-    const qint64 effectiveNow = m_castPaused ? m_castPausedAtMs : Clock::instance()->elapsed();
-    return (std::max<qint64>)(0, effectiveNow - m_castStartMs - m_castPausedAccumMs);
-}
-
 QJsonObject Runner::recordingStateJson() const {
-    if (!m_cast || !m_cast->isOpen()) return {};
-    QJsonObject state{{QStringLiteral("active"), true},
-                      {QStringLiteral("paused"), m_castPaused},
-                      {QStringLiteral("path"), m_castCurrentPath}};
-    if (m_castMaxIdleMs > 0) state.insert(QStringLiteral("maxIdleMs"), m_castMaxIdleMs);
-    return state;
+    return m_cast ? m_cast->statusJson() : QJsonObject{};
 }
 
 void Runner::startRecording(const QString& relativePath, int maxIdleMs) {
@@ -1492,74 +1432,94 @@ void Runner::startRecording(const QString& relativePath, int maxIdleMs) {
     (void)waitForNextFrame(m_operationTimeoutMs);
 }
 
-void Runner::pauseRecording() {
-    if (!ensureRunning("pauseRecording")) return;
+bool Runner::pauseRecordingImpl(QString* error) {
     if (!m_cast || !m_cast->isOpen()) {
-        qWarning().noquote() << QStringLiteral(
-            "[Test] WARNING: pauseRecording() ignored because no recording is in progress");
-        return;
+        if (error) *error = QStringLiteral("no recording is in progress");
+        return false;
     }
-    if (m_castPaused) {
-        qWarning().noquote() << QStringLiteral(
-            "[Test] WARNING: pauseRecording() ignored because recording is already paused");
-        return;
+    if (m_cast->isPaused()) {
+        if (error) *error = QStringLiteral("recording is already paused");
+        return false;
     }
     drainCast();
-    m_castPausedAtMs = Clock::instance()->elapsed();
-    m_castPaused = true;
+    m_cast->pause(Clock::instance()->elapsed());
+    return true;
+}
+
+bool Runner::resumeRecordingImpl(QString* error) {
+    if (!m_cast || !m_cast->isOpen()) {
+        if (error) *error = QStringLiteral("no recording is in progress");
+        return false;
+    }
+    if (!m_cast->isPaused()) {
+        if (error) *error = QStringLiteral("recording is not paused");
+        return false;
+    }
+    const int cols = m_terminalEngine ? m_terminalEngine->terminalWidth() : 0;
+    const int rows = m_terminalEngine ? m_terminalEngine->terminalHeight() : 0;
+    if (s_recordingBackend) s_recordingBackend->clearOutput();
+    m_cast->resume(Clock::instance()->elapsed(), cols, rows);
+    if (m_terminalEngine) {
+        if (m_terminalEngine->renderer()) m_terminalEngine->renderer()->discardCommittedState();
+        (void)waitForNextFrame(m_operationTimeoutMs);
+    }
+    return true;
+}
+
+bool Runner::stopRecordingImpl(QString* error) {
+    if (!m_cast || !m_cast->isOpen()) {
+        if (error) *error = QStringLiteral("no recording is in progress");
+        return false;
+    }
+    closeCast();
+    return true;
+}
+
+bool Runner::markerImpl(const QString& label, QString* error) {
+    if (!m_cast || !m_cast->isOpen()) {
+        if (error) *error = QStringLiteral("no recording is in progress");
+        return false;
+    }
+    drainCast();
+    m_cast->marker(Clock::instance()->elapsed(), label);
+    return true;
+}
+
+void Runner::pauseRecording() {
+    if (!ensureRunning("pauseRecording")) return;
+    QString error;
+    if (!pauseRecordingImpl(&error)) {
+        qWarning().noquote()
+            << QStringLiteral("[Runner] WARNING: pauseRecording() ignored because %1").arg(error);
+    }
 }
 
 void Runner::resumeRecording() {
     if (!ensureRunning("resumeRecording")) return;
-    if (!m_cast || !m_cast->isOpen()) {
-        qWarning().noquote() << QStringLiteral(
-            "[Test] WARNING: resumeRecording() ignored because no recording is in progress");
-        return;
-    }
-    if (!m_castPaused) {
-        qWarning().noquote() << QStringLiteral(
-            "[Test] WARNING: resumeRecording() ignored because recording is not paused");
-        return;
-    }
-    const qint64 nowMs = Clock::instance()->elapsed();
-    m_castPausedAccumMs += (std::max<qint64>)(0, nowMs - m_castPausedAtMs);
-    m_castPausedAtMs = 0;
-    m_castPaused = false;
-    if (s_recordingBackend) s_recordingBackend->clearOutput();
-    if (m_terminalEngine) {
-        const int cols = m_terminalEngine->terminalWidth();
-        const int rows = m_terminalEngine->terminalHeight();
-        if (cols != m_castWidth || rows != m_castHeight) {
-            m_cast->resize(castElapsedMs(), cols, rows);
-            m_castWidth = cols;
-            m_castHeight = rows;
-        }
-        if (m_terminalEngine->renderer()) m_terminalEngine->renderer()->discardCommittedState();
-        (void)waitForNextFrame(m_operationTimeoutMs);
+    QString error;
+    if (!resumeRecordingImpl(&error)) {
+        qWarning().noquote()
+            << QStringLiteral("[Runner] WARNING: resumeRecording() ignored because %1").arg(error);
     }
 }
 
 void Runner::stopRecording() {
     if (!ensureRunning("stopRecording")) return;
-    if (!m_cast || !m_cast->isOpen()) {
-        qWarning().noquote() << QStringLiteral(
-            "[Test] WARNING: stopRecording() ignored because no recording is in progress");
-        return;
+    QString error;
+    if (!stopRecordingImpl(&error)) {
+        qWarning().noquote()
+            << QStringLiteral("[Runner] WARNING: stopRecording() ignored because %1").arg(error);
     }
-    closeCast();
 }
 
 void Runner::marker(const QString& label) {
     if (!ensureRunning("marker")) return;
-    if (!m_cast || !m_cast->isOpen()) {
-        qWarning().noquote()
-            << QStringLiteral(
-                   "[Test] WARNING: marker(\"%1\") ignored because no recording is in progress")
-                   .arg(label);
-        return;
+    QString error;
+    if (!markerImpl(label, &error)) {
+        qWarning().noquote() << QStringLiteral(
+                                    "[Runner] WARNING: marker(\"%1\") ignored because %2")
+                                    .arg(label, error);
     }
-    drainCast();
-    m_cast->marker(castElapsedMs(), label);
 }
 
 void Runner::fail(const QString& message) {
@@ -1621,8 +1581,8 @@ void Runner::onPromiseRejected(const QString& error) {
 
 void Runner::failScenario(const QString& message, bool raiseJsError) {
     if (m_state == State::Failed || m_state == State::Passed) return;
-    if (m_interactive && m_inCommand) {
-        if (m_commandError.isEmpty()) m_commandError = message;
+    if (m_interactive && m_interactive->inCommand) {
+        if (m_interactive->commandError.isEmpty()) m_interactive->commandError = message;
         completeCurrentOperation(QStringLiteral("failed"));
         if (m_activeLoop) m_activeLoop->quit();
         if (raiseJsError && m_evaluating && m_qmlEngine) m_qmlEngine->throwError(message);
@@ -1665,10 +1625,10 @@ void Runner::scheduleExit(int exitCode) {
 
     QString summary =
         exitCode == 0
-            ? QStringLiteral("[Test] PASSED in %1 ms; artifacts: %2")
+            ? QStringLiteral("[Runner] PASSED in %1 ms; artifacts: %2")
                   .arg(m_elapsed.isValid() ? m_elapsed.elapsed() : 0)
                   .arg(m_artifactDirectory)
-            : QStringLiteral("[Test] FAILED: %1; artifacts: %2")
+            : QStringLiteral("[Runner] FAILED: %1; artifacts: %2")
                   .arg(m_message.isEmpty() ? QStringLiteral("Scenario failed") : m_message,
                        m_artifactDirectory);
     // A rewritten baseline must never be silent: name every file that changed.

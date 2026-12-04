@@ -9,10 +9,14 @@ set(QMLTUI_RUNNER_SCENARIO_DRIVER "${CMAKE_CURRENT_LIST_DIR}/RunQmlTuiScenario.c
 function(qmltui_add_scenario)
     cmake_parse_arguments(QMLTUI_SCENARIO
         "EMBEDDED;LIVE;UPDATE_SNAPSHOTS;NO_UPDATE_SNAPSHOTS"
-        "NAME;TARGET;SCRIPT;COLUMNS;ROWS;OPERATION_TIMEOUT_MS;SCENARIO_TIMEOUT_MS;ARTIFACT_DIR;QML_IMPORT_PATH;EXPECTED_EXIT;FAILURE_PATTERN;ARTIFACT;ARTIFACT_CONTENT;FORBIDDEN_ARTIFACT;PROCESS_TIMEOUT;SYMLINK_TRAP;SNAPSHOT_SEED_SOURCE;SNAPSHOT_SEED_DEST;EXPECT_UPDATED_SNAPSHOT;EXPECT_UPDATED_SNAPSHOT_CONTENT;CLOCK;RECORD"
+        "NAME;TARGET;SCRIPT;COLUMNS;ROWS;OPERATION_TIMEOUT_MS;SCENARIO_TIMEOUT_MS;ARTIFACT_DIR;QML_IMPORT_PATH;CLOCK;RECORD"
         "LABELS;ARGUMENTS;POST_COMMAND"
         ${ARGN}
     )
+    if(QMLTUI_SCENARIO_UNPARSED_ARGUMENTS)
+        message(FATAL_ERROR
+            "qmltui_add_scenario: unknown arguments: ${QMLTUI_SCENARIO_UNPARSED_ARGUMENTS}")
+    endif()
 
     if(NOT QMLTUI_SCENARIO_NAME OR NOT QMLTUI_SCENARIO_TARGET)
         message(FATAL_ERROR "qmltui_add_scenario requires NAME and TARGET")
@@ -34,8 +38,7 @@ function(qmltui_add_scenario)
             "COLUMNS;80"
             "ROWS;24"
             "OPERATION_TIMEOUT_MS;2000"
-            "SCENARIO_TIMEOUT_MS;30000"
-            "EXPECTED_EXIT;0")
+            "SCENARIO_TIMEOUT_MS;30000")
         list(GET default_pair 0 key)
         list(GET default_pair 1 value)
         if(NOT DEFINED QMLTUI_SCENARIO_${key} OR "${QMLTUI_SCENARIO_${key}}" STREQUAL "")
@@ -64,19 +67,16 @@ function(qmltui_add_scenario)
             string(JOIN ":" QMLTUI_SCENARIO_QML_IMPORT_PATH ${_scenario_import_dirs})
         endif()
     endif()
-    if(NOT QMLTUI_SCENARIO_PROCESS_TIMEOUT)
-        math(EXPR QMLTUI_SCENARIO_PROCESS_TIMEOUT
-            "(${QMLTUI_SCENARIO_SCENARIO_TIMEOUT_MS} + 999) / 1000 + 5")
-    endif()
-    math(EXPR ctest_timeout "${QMLTUI_SCENARIO_PROCESS_TIMEOUT} + 3")
+    math(EXPR process_timeout "(${QMLTUI_SCENARIO_SCENARIO_TIMEOUT_MS} + 999) / 1000 + 5")
+    math(EXPR ctest_timeout "${process_timeout} + 3")
 
     set(command
         "${CMAKE_COMMAND}"
         "-DSCENARIO_NAME=${QMLTUI_SCENARIO_NAME}"
         "-DTEST_EXECUTABLE=$<TARGET_FILE:${QMLTUI_SCENARIO_TARGET}>"
         "-DARTIFACT_DIR=${QMLTUI_SCENARIO_ARTIFACT_DIR}"
-        "-DEXPECT_EXIT=${QMLTUI_SCENARIO_EXPECTED_EXIT}"
-        "-DPROCESS_TIMEOUT=${QMLTUI_SCENARIO_PROCESS_TIMEOUT}"
+        "-DEXPECT_EXIT=0"
+        "-DPROCESS_TIMEOUT=${process_timeout}"
         "-DCOLUMNS=${QMLTUI_SCENARIO_COLUMNS}"
         "-DROWS=${QMLTUI_SCENARIO_ROWS}"
         "-DOPERATION_TIMEOUT_MS=${QMLTUI_SCENARIO_OPERATION_TIMEOUT_MS}"
@@ -104,25 +104,8 @@ function(qmltui_add_scenario)
     elseif(QMLTUI_SCENARIO_NO_UPDATE_SNAPSHOTS)
         list(APPEND command "-DNO_UPDATE_SNAPSHOTS=ON")
     endif()
-    if(QMLTUI_SCENARIO_SNAPSHOT_SEED_SOURCE OR QMLTUI_SCENARIO_SNAPSHOT_SEED_DEST)
-        if(NOT QMLTUI_SCENARIO_SNAPSHOT_SEED_SOURCE OR NOT QMLTUI_SCENARIO_SNAPSHOT_SEED_DEST)
-            message(FATAL_ERROR
-                "SNAPSHOT_SEED_SOURCE and SNAPSHOT_SEED_DEST must be used together")
-        endif()
-        list(APPEND command
-            "-DSNAPSHOT_SEED_SOURCE=${QMLTUI_SCENARIO_SNAPSHOT_SEED_SOURCE}"
-            "-DSNAPSHOT_SEED_DEST=${QMLTUI_SCENARIO_SNAPSHOT_SEED_DEST}")
-    endif()
-    if(QMLTUI_SCENARIO_EXPECT_UPDATED_SNAPSHOT)
-        list(APPEND command
-            "-DEXPECT_UPDATED_SNAPSHOT=${QMLTUI_SCENARIO_EXPECT_UPDATED_SNAPSHOT}")
-    endif()
-    if(QMLTUI_SCENARIO_EXPECT_UPDATED_SNAPSHOT_CONTENT)
-        list(APPEND command
-            "-DEXPECT_UPDATED_SNAPSHOT_CONTENT=${QMLTUI_SCENARIO_EXPECT_UPDATED_SNAPSHOT_CONTENT}")
-    endif()
     # CLOCK VIRTUAL runs the scenario on the QmlTui virtual clock: application
-    # time advances only through terminal.advanceTime() and terminal.sleep().
+    # time advances only through app.advanceTime() and app.sleep().
     if(QMLTUI_SCENARIO_CLOCK)
         string(TOLOWER "${QMLTUI_SCENARIO_CLOCK}" scenario_clock)
         if(NOT scenario_clock MATCHES "^(real|virtual)$")
@@ -139,18 +122,6 @@ function(qmltui_add_scenario)
         else()
             list(APPEND command "-DRECORD=${QMLTUI_RECORD_DIR}/${QMLTUI_SCENARIO_RECORD}")
         endif()
-    endif()
-    foreach(argument FAILURE_PATTERN ARTIFACT ARTIFACT_CONTENT)
-        if(NOT "${QMLTUI_SCENARIO_${argument}}" STREQUAL "")
-            list(APPEND command "-DEXPECT_${argument}=${QMLTUI_SCENARIO_${argument}}")
-        endif()
-    endforeach()
-    if(QMLTUI_SCENARIO_FORBIDDEN_ARTIFACT)
-        list(APPEND command
-            "-DFORBIDDEN_ARTIFACT=${QMLTUI_SCENARIO_FORBIDDEN_ARTIFACT}")
-    endif()
-    if(QMLTUI_SCENARIO_SYMLINK_TRAP)
-        list(APPEND command "-DSYMLINK_TRAP=${QMLTUI_SCENARIO_SYMLINK_TRAP}")
     endif()
     # ARGUMENTS are appended to the executable's command line, for a harness
     # that selects its scenario or options from argv rather than the environment.

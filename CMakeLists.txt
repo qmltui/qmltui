@@ -27,6 +27,7 @@ option(QMLTUI_INSTALL "Generate install rules for QmlTui" ${PROJECT_IS_TOP_LEVEL
 
 include(GNUInstallDirs)
 include(CMakePackageConfigHelpers)
+include(cmake/QmlTuiHelpers.cmake)
 
 set(QMLTUI_INSTALL_QMLDIR "${CMAKE_INSTALL_LIBDIR}/qml" CACHE STRING
     "Install location for QmlTui QML modules")
@@ -36,17 +37,7 @@ set(QT_QML_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/qml" CACHE PATH
     "Build-tree location for generated QML modules")
 file(MAKE_DIRECTORY "${QT_QML_OUTPUT_DIRECTORY}")
 set(QmlTui_QML_IMPORT_PATH "${QT_QML_OUTPUT_DIRECTORY}")
-set(_qmltui_qml_import_paths $CACHE{QML_IMPORT_PATH} ${QML_IMPORT_PATH})
-list(REMOVE_DUPLICATES _qmltui_qml_import_paths)
-if(NOT "${QT_QML_OUTPUT_DIRECTORY}" IN_LIST _qmltui_qml_import_paths)
-    list(APPEND _qmltui_qml_import_paths "${QT_QML_OUTPUT_DIRECTORY}")
-    set(QML_IMPORT_PATH "${_qmltui_qml_import_paths}" CACHE STRING
-        "QML import paths for Qt Creator and QML tooling" FORCE)
-endif()
-unset(_qmltui_qml_import_paths)
-if(NOT "${QmlTui_QML_IMPORT_PATH}" IN_LIST QT_QML_IMPORT_PATH)
-    list(APPEND QT_QML_IMPORT_PATH "${QmlTui_QML_IMPORT_PATH}")
-endif()
+qmltui_register_qml_import_path("${QmlTui_QML_IMPORT_PATH}")
 if(NOT PROJECT_IS_TOP_LEVEL)
     set(QmlTui_QML_IMPORT_PATH "${QmlTui_QML_IMPORT_PATH}" PARENT_SCOPE)
     set(QT_QML_IMPORT_PATH "${QT_QML_IMPORT_PATH}" PARENT_SCOPE)
@@ -63,7 +54,6 @@ set(qt_required_components Core Qml)
 if(QMLTUI_BUILD_TESTS)
     list(APPEND qt_required_components Test)
 endif()
-list(REMOVE_DUPLICATES qt_required_components)
 
 if(QMLTUI_ENABLE_PRIVATE_QT)
     set(QT_NO_PRIVATE_MODULE_WARNING ON CACHE BOOL
@@ -75,39 +65,7 @@ if(QMLTUI_BUILD_TESTS OR QMLTUI_BUILD_BENCHMARKS)
     find_package(Qt6 6.8 QUIET OPTIONAL_COMPONENTS Gui)
 endif()
 
-# Qt <= 6.8.3 FindWrapOpenGL.cmake appends "-framework AGL" when AGL.framework
-# is absent, breaking links against the macOS 26+ SDK where Apple removed AGL.
-if(APPLE)
-    set(_qmltui_created_wrap_opengl FALSE)
-    set(_qmltui_had_opengl_gl FALSE)
-    if(TARGET OpenGL::GL)
-        set(_qmltui_had_opengl_gl TRUE)
-    endif()
-    if(NOT TARGET WrapOpenGL::WrapOpenGL)
-        find_package(WrapOpenGL QUIET)
-        if(TARGET WrapOpenGL::WrapOpenGL)
-            set(_qmltui_created_wrap_opengl TRUE)
-        endif()
-    endif()
-    if(TARGET WrapOpenGL::WrapOpenGL)
-        get_target_property(_qmltui_opengl_libs WrapOpenGL::WrapOpenGL INTERFACE_LINK_LIBRARIES)
-        if(_qmltui_opengl_libs)
-            list(REMOVE_ITEM _qmltui_opengl_libs "-framework AGL")
-            list(FILTER _qmltui_opengl_libs EXCLUDE REGEX "/AGL\\.framework($|/)")
-            set_target_properties(WrapOpenGL::WrapOpenGL PROPERTIES
-                INTERFACE_LINK_LIBRARIES "${_qmltui_opengl_libs}")
-        endif()
-        unset(_qmltui_opengl_libs)
-        if(_qmltui_created_wrap_opengl)
-            if(NOT _qmltui_had_opengl_gl AND TARGET OpenGL::GL)
-                set_target_properties(OpenGL::GL PROPERTIES IMPORTED_GLOBAL TRUE)
-            endif()
-            set_target_properties(WrapOpenGL::WrapOpenGL PROPERTIES IMPORTED_GLOBAL TRUE)
-        endif()
-    endif()
-    unset(_qmltui_created_wrap_opengl)
-    unset(_qmltui_had_opengl_gl)
-endif()
+qmltui_fix_macos_wrap_opengl()
 
 if(NOT QT6_IS_SHARED_LIBS_BUILD OR (DEFINED BUILD_SHARED_LIBS AND NOT BUILD_SHARED_LIBS))
     set(QMLTUI_STATIC_QML_MODULE STATIC)
@@ -213,7 +171,7 @@ if(TARGET QmlTui::Runner AND NOT EMSCRIPTEN)
     add_subdirectory(tools/qmltui-runner)
 endif()
 
-# Example executable to test the library
+# Examples and gallery
 if(QMLTUI_BUILD_EXAMPLES)
     add_subdirectory(examples)
 endif()
@@ -288,6 +246,7 @@ if(QMLTUI_INSTALL)
     install(FILES
         "${CMAKE_CURRENT_BINARY_DIR}/QmlTuiConfig.cmake"
         "${CMAKE_CURRENT_BINARY_DIR}/QmlTuiConfigVersion.cmake"
+        cmake/QmlTuiHelpers.cmake
         cmake/QmlTuiWasm.cmake
         DESTINATION "${CMAKE_INSTALL_LIBDIR}/cmake/QmlTui"
     )

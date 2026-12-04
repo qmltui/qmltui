@@ -33,61 +33,37 @@ def resolve_command(cmd: str) -> str | None:
     return None
 
 
-def find_clang_format() -> str | None:
-    env_bin = os.environ.get("CLANG_FORMAT", "").strip()
+def _find_clang_tool(env_var: str, base_name: str, extra_paths: tuple[str, ...] = ()) -> str | None:
+    env_bin = os.environ.get(env_var, "").strip()
     if env_bin:
         resolved = resolve_command(env_bin)
         if resolved:
             return resolved
 
     candidates = [
-        "clang-format",
-        "clang-format-23",
-        "clang-format-22",
-        "clang-format-21",
-        "clang-format-20",
-        "clang-format-19",
-        "clang-format-18",
-        "clang-format-17",
-        "/usr/bin/clang-format",
-        "/usr/bin/clang-format-18",
-        "/opt/homebrew/bin/clang-format",
-        "/usr/local/bin/clang-format",
-        "C:/Program Files/LLVM/bin/clang-format.exe",
+        base_name,
+        *(f"{base_name}-{ver}" for ver in range(23, 16, -1)),
+        f"/usr/bin/{base_name}",
+        f"/usr/bin/{base_name}-18",
+        f"/opt/homebrew/bin/{base_name}",
+        f"/usr/local/bin/{base_name}",
+        *extra_paths,
     ]
     for cmd in candidates:
         resolved = resolve_command(cmd)
         if resolved:
             return resolved
     return None
+
+
+def find_clang_format() -> str | None:
+    return _find_clang_tool(
+        "CLANG_FORMAT", "clang-format", ("C:/Program Files/LLVM/bin/clang-format.exe",)
+    )
 
 
 def find_git_clang_format() -> str | None:
-    env_bin = os.environ.get("GIT_CLANG_FORMAT", "").strip()
-    if env_bin:
-        resolved = resolve_command(env_bin)
-        if resolved:
-            return resolved
-
-    candidates = [
-        "git-clang-format",
-        "git-clang-format-23",
-        "git-clang-format-22",
-        "git-clang-format-21",
-        "git-clang-format-20",
-        "git-clang-format-19",
-        "git-clang-format-18",
-        "git-clang-format-17",
-        "/usr/bin/git-clang-format",
-        "/usr/bin/git-clang-format-18",
-        "/opt/homebrew/bin/git-clang-format",
-        "/usr/local/bin/git-clang-format",
-    ]
-    for cmd in candidates:
-        resolved = resolve_command(cmd)
-        if resolved:
-            return resolved
-    return None
+    return _find_clang_tool("GIT_CLANG_FORMAT", "git-clang-format")
 
 
 def find_qmlformat() -> str | None:
@@ -581,33 +557,29 @@ def main(argv: list[str] | None = None) -> int:
 
     for file_path in target_files:
         if file_path.suffix in CPP_EXTENSIONS:
-            if filter_mode != "qml":
-                cf_bin = require_clang_format(clang_format_bin)
-                if not check_only:
-                    format_file_in_place(cf_bin, file_path)
-                    print(f"Formatted: {file_path}")
-                else:
-                    ok, diff_out = check_file_formatted(cf_bin, "clang-format", file_path)
-                    if not ok:
-                        print(f"Unformatted C++ file: {file_path}", file=sys.stderr)
-                        if diff_out:
-                            print(first_n_lines(diff_out, 20), file=sys.stderr)
-                        failed = True
+            if filter_mode == "qml":
+                continue
+            tool_bin = require_clang_format(clang_format_bin)
+            tool_name, kind_label = "clang-format", "C++"
         elif file_path.suffix in QML_EXTENSIONS:
-            if filter_mode != "cpp":
-                qf_bin = require_qmlformat(qml_format_bin)
-                if not check_only:
-                    format_file_in_place(qf_bin, file_path)
-                    print(f"Formatted: {file_path}")
-                else:
-                    ok, diff_out = check_file_formatted(qf_bin, "qmlformat", file_path)
-                    if not ok:
-                        print(f"Unformatted QML file: {file_path}", file=sys.stderr)
-                        if diff_out:
-                            print(first_n_lines(diff_out, 20), file=sys.stderr)
-                        failed = True
+            if filter_mode == "cpp":
+                continue
+            tool_bin = require_qmlformat(qml_format_bin)
+            tool_name, kind_label = "qmlformat", "QML"
         else:
             print(f"Skipping unsupported file type: {file_path}", file=sys.stderr)
+            continue
+
+        if not check_only:
+            format_file_in_place(tool_bin, file_path)
+            print(f"Formatted: {file_path}")
+        else:
+            ok, diff_out = check_file_formatted(tool_bin, tool_name, file_path)
+            if not ok:
+                print(f"Unformatted {kind_label} file: {file_path}", file=sys.stderr)
+                if diff_out:
+                    print(first_n_lines(diff_out, 20), file=sys.stderr)
+                failed = True
 
     if check_only and not failed:
         print(f"Format check passed: {len(target_files)} file(s) match code style.")

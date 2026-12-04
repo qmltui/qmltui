@@ -113,6 +113,7 @@ jobs:
           -DCMAKE_CXX_FLAGS="-fsanitize=address,undefined -fno-omit-frame-pointer"
           -DCMAKE_PREFIX_PATH="${QMLTUI_QT_LINUX:-${{ steps.install-qt.outputs.qt-root-dir }}}"
           -DQMLTUI_BUILD_TESTS=ON
+          -DQMLTUI_BUILD_EXAMPLES=ON
           -DQMLTUI_ENABLE_RUNNER=ON
           -DQMLTUI_ENABLE_PRIVATE_QT=ON
           -DQMLTUI_ENABLE_IMAGE=ON
@@ -383,7 +384,7 @@ jobs:
             echo "should_run=true" >> "$GITHUB_OUTPUT"
             exit 0
           fi
-          if git diff --name-only "$base_sha" HEAD | grep -qE '^(CMakeLists\.txt|cmake/(QmlTuiWasm|QmlTuiUtf8proc|QmlTuiConfig)\.cmake(\.in)?|src/QmlTui/(CMakeLists\.txt|Core/|Controls/)|examples/helloworld/|\.github/workflows/ci\.yml$)'; then
+          if git diff --name-only "$base_sha" HEAD | grep -qE '^(CMakeLists\.txt|cmake/(QmlTuiWasm|QmlTuiUtf8proc|QmlTuiHelpers|QmlTuiConfig)\.cmake(\.in)?|src/QmlTui/(CMakeLists\.txt|Core/|Controls/)|examples/helloworld/|\.github/workflows/ci\.yml$)'; then
             echo "should_run=true" >> "$GITHUB_OUTPUT"
           else
             echo "Skipping Wasm compile-guard (no Wasm-relevant files changed)."
@@ -519,11 +520,11 @@ jobs:
     needs: [linux, wasm]
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-24.04
+    env:
+      WEBSITE_DISPATCH_TOKEN: ${{ secrets.WEBSITE_DISPATCH_TOKEN }}
     steps:
       - name: Checkout repository
         if: env.WEBSITE_DISPATCH_TOKEN != ''
-        env:
-          WEBSITE_DISPATCH_TOKEN: ${{ secrets.WEBSITE_DISPATCH_TOKEN }}
         uses: actions/checkout@v4
         with:
           fetch-depth: 0
@@ -531,8 +532,6 @@ jobs:
       - name: Check whether website inputs changed
         id: filter
         if: env.WEBSITE_DISPATCH_TOKEN != ''
-        env:
-          WEBSITE_DISPATCH_TOKEN: ${{ secrets.WEBSITE_DISPATCH_TOKEN }}
         shell: bash
         run: |
           base_sha="${{ github.event.before }}"
@@ -549,8 +548,6 @@ jobs:
 
       - name: Trigger website deployment (optional)
         if: env.WEBSITE_DISPATCH_TOKEN != '' && steps.filter.outputs.should_dispatch == 'true'
-        env:
-          WEBSITE_DISPATCH_TOKEN: ${{ secrets.WEBSITE_DISPATCH_TOKEN }}
         shell: bash
         run: |
           curl -fsSL -X POST \

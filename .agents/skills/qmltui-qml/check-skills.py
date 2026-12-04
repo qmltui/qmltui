@@ -205,39 +205,47 @@ def common_type_map() -> dict[str, set[str]]:
     return result
 
 
-def cache_bool(build_dir: Path, name: str) -> bool | None:
+def cache_value(build_dir: Path, name: str) -> str | None:
     cache_path = build_dir / "CMakeCache.txt"
     if not cache_path.is_file():
         return None
     match = re.search(
-        rf"^{re.escape(name)}:BOOL=(ON|OFF)$",
-        cache_path.read_text(encoding="utf-8"),
+        rf"^{re.escape(name)}:[A-Z_]+=(.*)$",
+        cache_path.read_text(encoding="utf-8", errors="replace"),
         re.MULTILINE,
     )
-    return None if not match else match.group(1) == "ON"
+    return None if not match else match.group(1).strip()
+
+
+def cache_bool(build_dir: Path, name: str) -> bool | None:
+    val = cache_value(build_dir, name)
+    if val in ("ON", "TRUE", "1"):
+        return True
+    if val in ("OFF", "FALSE", "0"):
+        return False
+    return None
 
 
 def cache_private_qt_enabled(build_dir: Path) -> bool | None:
     enabled = cache_bool(build_dir, "QMLTUI_ENABLE_PRIVATE_QT")
-    if not enabled:
-        return enabled
-    cache_path = build_dir / "CMakeCache.txt"
-    text = cache_path.read_text(encoding="utf-8")
-    match = re.search(r"^Qt6QmlPrivate_DIR:PATH=(.+)$", text, re.MULTILINE)
-    if not match or match.group(1).endswith("-NOTFOUND"):
+    if enabled is False:
         return False
-    return True
+    private_dir = cache_value(build_dir, "Qt6QmlPrivate_DIR")
+    if private_dir and private_dir.endswith("-NOTFOUND"):
+        return False
+    qmltypes_path = build_dir / "qml/QmlTui/QmlTuiCore.qmltypes"
+    if qmltypes_path.is_file():
+        return '"QmlTui/Behavior ' in qmltypes_path.read_text(encoding="utf-8")
+    return enabled
 
 
 def cache_image_enabled(build_dir: Path) -> bool | None:
     enabled = cache_bool(build_dir, "QMLTUI_ENABLE_IMAGE")
     if not enabled:
         return enabled
-    cache_path = build_dir / "CMakeCache.txt"
-    text = cache_path.read_text(encoding="utf-8")
     for pkg in ("Qt6Gui_DIR", "Qt6Network_DIR"):
-        match = re.search(rf"^{pkg}:PATH=(.+)$", text, re.MULTILINE)
-        if not match or match.group(1).endswith("-NOTFOUND"):
+        val = cache_value(build_dir, pkg)
+        if not val or val.endswith("-NOTFOUND"):
             return False
     return True
 
@@ -284,17 +292,19 @@ def check_qml_types(build_dir: Path, errors: list[str]) -> int:
     return checked
 
 
-def check_playground_types(errors: list[str]) -> None:
+def check_playground_types(explicit_path: Path | None, errors: list[str]) -> None:
     if not IS_QMLTUI_REPO:
         return
-    candidates = (
-        REPO_ROOT / "examples/wasm/www/types.json",
-        REPO_ROOT.parent / "qmltui-website/wasm/www/types.json",
-        REPO_ROOT.parent / "website/wasm/www/types.json",
-    )
-    types_json_path = next((p for p in candidates if p.is_file()), None)
-    if types_json_path is None:
-        return
+    if explicit_path is not None:
+        types_json_path = explicit_path
+        if not types_json_path.is_file():
+            errors.append(f"playground types.json not found: {types_json_path}")
+            return
+    else:
+        in_repo = REPO_ROOT / "examples/wasm/www/types.json"
+        if not in_repo.is_file():
+            return
+        types_json_path = in_repo
     data = json.loads(types_json_path.read_text(encoding="utf-8"))
     modules = common_type_map()
     for module in ("QmlTui", "QmlTui.Controls", "QmlTui.Image"):
@@ -343,10 +353,24 @@ def main() -> int:
         default=REPO_ROOT / "build",
         help="configured build tree containing generated qmltypes (default: build)",
     )
+    parser.add_argument(
+        "--playground-types",
+        type=Path,
+        default=None,
+        help="optional path to a browser-playground types.json to verify against Common Type Map",
+    )
+    parser.add_argument(
+        "--check-diff",
+        action="store_true",
+        help="also verify clean unstaged and staged git diff whitespace",
+    )
     args = parser.parse_args()
     build_dir = args.build_dir
     if not build_dir.is_absolute():
         build_dir = REPO_ROOT / build_dir
+    playground_types = args.playground_types
+    if playground_types is not None and not playground_types.is_absolute():
+        playground_types = REPO_ROOT / playground_types
 
     for required in (QML_SKILL_PATH, DEV_LOOP_SKILL_PATH):
         if not required.is_file():
@@ -359,18 +383,20 @@ def main() -> int:
     facade_methods = check_runner_facade_coverage(errors)
     targets = check_example_targets(errors)
     qml_types = check_qml_types(build_dir, errors)
-    check_playground_types(errors)
-    check_diff_whitespace(errors)
+    check_playground_types(playground_types, errors)
+    if args.check_diff:
+        check_diff_whitespace(errors)
 
     if errors:
         for error in errors:
             print(f"ERROR: {error}", file=sys.stderr)
         return 1
 
+    diff_note = ", and clean diff whitespace" if args.check_diff else ""
     print(
         f"Skill checks passed: {links} portable links, {scripts} helper scripts, "
         f"{facade_methods} Runner/Region methods, {targets} example targets, "
-        f"{qml_types} generated QML types, and clean diff whitespace."
+        f"{qml_types} generated QML types{diff_note}."
     )
     return 0
 

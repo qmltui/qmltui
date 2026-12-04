@@ -12,7 +12,7 @@ idle gaps). See the [Runner API](../cpp-classes/runner.md).
 
 In `examples/CMakeLists.txt`, `QMLTUI_RECORD_DIR` points to `docs/assets/casts/` and
 `QMLTUI_RECORD_POST_COMMAND` invokes `agg` (resolved at CMake **configure** time via `find_program(QMLTUI_AGG_EXECUTABLE NAMES agg)`) automatically
-whenever `agg` is found in `PATH`. If you install `agg` after configuring, re-run `cmake -S . -B build` so CMake picks it up. You can also render standalone `.cast` files to `.gif` directly with [`scripts/render_cast_gif.py`](../../scripts/render_cast_gif.py). All recording scenarios carry the `Demo` CTest
+whenever `agg` is found in `PATH`. If you install `agg` after configuring, re-run `cmake -S . -B build` so CMake picks it up. All recording scenarios carry the `Demo` CTest
 label so normal `ctest -L Runner` runs stay fast.
 
 ## Prerequisites

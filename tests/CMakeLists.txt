@@ -1,24 +1,12 @@
-if(QMLTUI_BUILD_TESTS)
-    include(CTest)
-    enable_testing()
-endif()
-
 # One directory per library, mirroring src/QmlTui: Core, Controls, Image,
 # and Runner each register their own tests. The installed
 # consumer below is a separate CMake project built against an install tree.
 
-# A Qt Test executable. Every test links the core libraries so a Core test can
-# instantiate controls without ceremony; Image is linked when enabled.
+# A Qt Test executable linking QmlTui::Core and QmlTui::Controls. Tests needing
+# Qt6::Gui (for QStandardItemModel/QColor) or QmlTui::Image link them explicitly.
 function(add_qmltui_test test_name test_source)
     add_executable(${test_name} ${test_source})
-    set(qmltui_test_libraries Qt6::Core Qt6::Test QmlTui::Core QmlTui::Controls)
-    if(TARGET Qt6::Gui)
-        list(APPEND qmltui_test_libraries Qt6::Gui)
-    endif()
-    if(QMLTUI_ENABLE_IMAGE)
-        list(APPEND qmltui_test_libraries QmlTui::Image)
-    endif()
-    target_link_libraries(${test_name} PRIVATE ${qmltui_test_libraries})
+    target_link_libraries(${test_name} PRIVATE Qt6::Core Qt6::Test QmlTui::Core QmlTui::Controls)
     target_compile_definitions(${test_name} PRIVATE QMLTUI_SOURCE_DIR="${qmltui_SOURCE_DIR}")
     add_test(NAME ${test_name} COMMAND ${test_name})
     set_tests_properties(${test_name} PROPERTIES

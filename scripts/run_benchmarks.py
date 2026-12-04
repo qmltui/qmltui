@@ -26,6 +26,7 @@ import argparse
 import datetime
 import html
 import json
+import math
 import os
 import platform
 import re
@@ -65,7 +66,7 @@ def first_cmd_output(cmd: list[str]) -> str:
     try:
         res = subprocess.run(cmd, cwd=REPO_ROOT, text=True, capture_output=True, check=True)
         return res.stdout.strip()
-    except Exception:
+    except (OSError, subprocess.SubprocessError):
         return ""
 
 
@@ -160,7 +161,7 @@ def percentile(values: list[float], fraction: float) -> float:
     if not values:
         return 0.0
     ordered = sorted(values)
-    idx = max(0, min(len(ordered) - 1, int(len(ordered) * fraction + 0.999999) - 1))
+    idx = max(0, min(len(ordered) - 1, math.ceil(len(ordered) * fraction) - 1))
     return ordered[idx]
 
 
@@ -304,6 +305,33 @@ def fmt_mib(kib: int | None) -> str:
     return f"{kib / 1024.0:.1f} MiB"
 
 
+_SVG_SANS = "-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif"
+_SVG_MONO = "'JetBrains Mono', ui-monospace, monospace"
+
+
+def svg_document_header(
+    width: int,
+    height: int,
+    aria_label: str,
+    title: str,
+    subtitle: str,
+    extra_styles: list[str],
+) -> list[str]:
+    return [
+        f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {width} {height}" '
+        f'width="{width}" height="{height}" role="img" aria-label="{html.escape(aria_label)}">',
+        "  <style>",
+        "    .bg { fill: #0d1117; stroke: #30363d; stroke-width: 1; }",
+        f"    .title {{ fill: #f0f6fc; font: 700 17px {_SVG_SANS}; }}",
+        f"    .sub {{ fill: #8b949e; font: 400 12px {_SVG_SANS}; }}",
+        *(f"    {rule}" for rule in extra_styles),
+        "  </style>",
+        f'  <rect class="bg" x="0.5" y="0.5" width="{width - 1}" height="{height - 1}" rx="10" />',
+        f'  <text class="title" x="24" y="34">{html.escape(title)}</text>',
+        f'  <text class="sub" x="24" y="54">{html.escape(subtitle)}</text>',
+    ]
+
+
 def generate_view_scroll_svg(data: dict[str, Any], out_path: Path) -> None:
     vc = data.get("viewCompare")
     if not vc:
@@ -358,26 +386,22 @@ def generate_view_scroll_svg(data: dict[str, Any], out_path: Path) -> None:
             return 2.0
         return max(4.0, plot_w * (val**0.5) / (max_val**0.5))
 
-    lines = [
-        f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {width} {height}" '
-        f'width="{width}" height="{height}" role="img" '
-        f'aria-label="1-row scroll latency comparison: QmlTui vs Qt Quick vs Qt Widgets">',
-        "  <style>",
-        "    .bg { fill: #0d1117; stroke: #30363d; stroke-width: 1; }",
-        "    .title { fill: #f0f6fc; font: 700 17px -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; }",
-        "    .sub { fill: #8b949e; font: 400 12px -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; }",
-        "    .group { fill: #e6edf3; font: 600 13px 'JetBrains Mono', ui-monospace, monospace; }",
-        "    .val { fill: #c9d1d9; font: 600 11.5px 'JetBrains Mono', ui-monospace, monospace; }",
-        "    .val-win { fill: #2cde85; font: 700 11.5px 'JetBrains Mono', ui-monospace, monospace; }",
-        "    .legend { fill: #c9d1d9; font: 400 11.5px -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; }",
-        "    .grid { stroke: #21262d; stroke-width: 1; }",
-        "    .note { fill: #8b949e; font: 400 11px -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; }",
-        "  </style>",
-        f'  <rect class="bg" x="0.5" y="0.5" width="{width - 1}" height="{height - 1}" rx="10" />',
-        '  <text class="title" x="24" y="34">1-Row Scroll Latency — 100,000-Row Model (Lower Is Better)</text>',
-        f'  <text class="sub" x="24" y="54">Median µs per scroll step · 24 visible rows (4×24 GridView) · '
-        f'Qt {html.escape(str(vc.get("qtVersion", "")))} · Release (-O3) · square-root axis</text>',
-    ]
+    lines = svg_document_header(
+        width,
+        height,
+        "1-row scroll latency comparison: QmlTui vs Qt Quick vs Qt Widgets",
+        "1-Row Scroll Latency — 100,000-Row Model (Lower Is Better)",
+        f"Median µs per scroll step · 24 visible rows (4×24 GridView) · "
+        f"Qt {vc.get('qtVersion', '')} · Release (-O3) · square-root axis",
+        [
+            f".group {{ fill: #e6edf3; font: 600 13px {_SVG_MONO}; }}",
+            f".val {{ fill: #c9d1d9; font: 600 11.5px {_SVG_MONO}; }}",
+            f".val-win {{ fill: #2cde85; font: 700 11.5px {_SVG_MONO}; }}",
+            f".legend {{ fill: #c9d1d9; font: 400 11.5px {_SVG_SANS}; }}",
+            ".grid { stroke: #21262d; stroke-width: 1; }",
+            f".note {{ fill: #8b949e; font: 400 11px {_SVG_SANS}; }}",
+        ],
+    )
 
     # Two-column legend
     legend_y = 78
@@ -474,24 +498,23 @@ def generate_render_budget_svg(data: dict[str, Any], out_path: Path) -> None:
     def scale_x(val: float) -> float:
         return max(4.0, plot_w * (val / max_val))
 
-    lines = [
-        f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {width} {height}" '
-        f'width="{width}" height="{height}" role="img" '
-        f'aria-label="QmlTui mutating end-to-end frame time at 80x24 and 240x70">',
-        "  <style>",
-        "    .bg { fill: #0d1117; stroke: #30363d; stroke-width: 1; }",
-        "    .title { fill: #f0f6fc; font: 700 17px -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; }",
-        "    .sub { fill: #8b949e; font: 400 12px -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; }",
-        "    .lbl { fill: #e6edf3; font: 500 12.5px -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; }",
-        "    .val80 { fill: #2cde85; font: 600 11.5px 'JetBrains Mono', ui-monospace, monospace; }",
-        "    .val240 { fill: #58a6ff; font: 600 11.5px 'JetBrains Mono', ui-monospace, monospace; }",
-        "    .legend { fill: #c9d1d9; font: 400 11.5px -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; }",
-        "    .grid { stroke: #21262d; stroke-width: 1; }",
-        "    .note { fill: #8b949e; font: 400 11px -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; }",
-        "  </style>",
-        f'  <rect class="bg" x="0.5" y="0.5" width="{width - 1}" height="{height - 1}" rx="10" />',
-        '  <text class="title" x="24" y="34">End-to-End Mutating Frame Time (Update + Layout + Paint + ANSI Diff)</text>',
-        '  <text class="sub" x="24" y="54">Median µs per frame · 60 Hz frame budget = 16,667 µs · all scenes stay below 6% of a 60 Hz frame</text>',
+    max_frame_pct = max(1, math.ceil((max_val / 16666.7) * 100.0))
+    lines = svg_document_header(
+        width,
+        height,
+        "QmlTui mutating end-to-end frame time at 80x24 and 240x70",
+        "End-to-End Mutating Frame Time (Update + Layout + Paint + ANSI Diff)",
+        f"Median µs per frame · 60 Hz frame budget = 16,667 µs · "
+        f"all scenes stay below {max_frame_pct}% of a 60 Hz frame",
+        [
+            f".lbl {{ fill: #e6edf3; font: 500 12.5px {_SVG_SANS}; }}",
+            f".val80 {{ fill: #2cde85; font: 600 11.5px {_SVG_MONO}; }}",
+            f".val240 {{ fill: #58a6ff; font: 600 11.5px {_SVG_MONO}; }}",
+            f".legend {{ fill: #c9d1d9; font: 400 11.5px {_SVG_SANS}; }}",
+            ".grid { stroke: #21262d; stroke-width: 1; }",
+            f".note {{ fill: #8b949e; font: 400 11px {_SVG_SANS}; }}",
+        ],
+    ) + [
         '  <rect x="24" y="68" width="12" height="12" rx="3" fill="#2cde85" />',
         '  <text class="legend" x="42" y="78">80×24 terminal (1,920 cells)</text>',
         '  <rect x="236" y="68" width="12" height="12" rx="3" fill="#58a6ff" />',
@@ -627,25 +650,21 @@ def generate_footprint_svg(data: dict[str, Any], out_path: Path) -> None:
         height += 36 + len(bars) * (bar_h + bar_gap) - bar_gap + panel_gap
     height += 8
 
-    lines = [
-        f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {width} {height}" '
-        f'width="{width}" height="{height}" role="img" '
-        f'aria-label="QmlTui vs Qt Quick startup time, process RSS, and delegate heap footprint">',
-        "  <style>",
-        "    .bg { fill: #0d1117; stroke: #30363d; stroke-width: 1; }",
-        "    .title { fill: #f0f6fc; font: 700 17px -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; }",
-        "    .sub { fill: #8b949e; font: 400 12px -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; }",
-        "    .ptitle { fill: #f0f6fc; font: 600 13.5px -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; }",
-        "    .psub { fill: #8b949e; font: 400 11.5px -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; }",
-        "    .lbl { fill: #c9d1d9; font: 500 12px -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; }",
-        "    .val-win { fill: #2cde85; font: 700 12px 'JetBrains Mono', ui-monospace, monospace; }",
-        "    .val { fill: #c9d1d9; font: 600 12px 'JetBrains Mono', ui-monospace, monospace; }",
-        "    .sep { stroke: #21262d; stroke-width: 1; }",
-        "  </style>",
-        f'  <rect class="bg" x="0.5" y="0.5" width="{width - 1}" height="{height - 1}" rx="10" />',
-        '  <text class="title" x="24" y="34">Headless Footprint — Startup, Process RSS, and Delegate Heap</text>',
-        '  <text class="sub" x="24" y="54">Standalone executables: QmlTui links only Qt6::Core + Qt6::Qml (no Qt6::Gui, Qt6::Quick, or display server)</text>',
-    ]
+    lines = svg_document_header(
+        width,
+        height,
+        "QmlTui vs Qt Quick startup time, process RSS, and delegate heap footprint",
+        "Headless Footprint — Startup, Process RSS, and Delegate Heap",
+        "Standalone executables: QmlTui links only Qt6::Core + Qt6::Qml (no Qt6::Gui, Qt6::Quick, or display server)",
+        [
+            f".ptitle {{ fill: #f0f6fc; font: 600 13.5px {_SVG_SANS}; }}",
+            f".psub {{ fill: #8b949e; font: 400 11.5px {_SVG_SANS}; }}",
+            f".lbl {{ fill: #c9d1d9; font: 500 12px {_SVG_SANS}; }}",
+            f".val-win {{ fill: #2cde85; font: 700 12px {_SVG_MONO}; }}",
+            f".val {{ fill: #c9d1d9; font: 600 12px {_SVG_MONO}; }}",
+            ".sep { stroke: #21262d; stroke-width: 1; }",
+        ],
+    )
 
     y = header_h + 6
     for p_idx, (ptitle, psub, bars) in enumerate(panels):
@@ -971,7 +990,8 @@ def update_markdown_doc(doc_path: Path, sections: dict[str, str]) -> int:
         if pattern.search(text):
             text = pattern.sub(lambda m: f"{m.group(1)}{body}\n{m.group(3)}", text, count=1)
             updated += 1
-    doc_path.write_text(text, encoding="utf-8")
+    if updated > 0:
+        doc_path.write_text(text, encoding="utf-8")
     return updated
 
 
@@ -1069,12 +1089,13 @@ def main() -> int:
                 "benchmark_runtime",
                 "benchmark_startup_qmltui",
             ]
-            # Build optional Qt Quick startup probe if configured in the Ninja build.
-            ninja_file = build_dir / "build.ninja"
-            if ninja_file.is_file() and "benchmark_startup_qtquick" in ninja_file.read_text(
-                encoding="utf-8", errors="replace"
-            ):
-                targets.append("benchmark_startup_qtquick")
+            # Build optional Qt Quick startup probe when Qt6::Quick was configured.
+            cache_file = build_dir / "CMakeCache.txt"
+            if cache_file.is_file():
+                cache_text = cache_file.read_text(encoding="utf-8", errors="replace")
+                quick_match = re.search(r"^Qt6Quick_DIR:PATH=(.+)$", cache_text, re.MULTILINE)
+                if quick_match and not quick_match.group(1).strip().endswith("-NOTFOUND"):
+                    targets.append("benchmark_startup_qtquick")
             print(f"[benchmarks] Building {', '.join(targets)} ...")
             run_cmd(
                 ["cmake", "--build", str(build_dir), "--target", *targets, f"-j{args.jobs}"],

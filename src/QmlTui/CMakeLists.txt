@@ -21,7 +21,7 @@ if(WIN32)
 endif()
 
 add_subdirectory(Core)
-if(QMLTUI_BUILD_TESTS OR QMLTUI_ENABLE_RUNNER)
+if((QMLTUI_BUILD_TESTS OR QMLTUI_ENABLE_RUNNER) AND NOT EMSCRIPTEN)
     add_subdirectory(Runner)
 endif()
 add_subdirectory(Controls)

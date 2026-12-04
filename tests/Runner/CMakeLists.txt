@@ -73,7 +73,9 @@ unset(QMLTUI_RECORD_DIR)
 unset(QMLTUI_RECORD_POST_COMMAND)
 
 # A Runner self-test scenario driven by a script (or an embedded resource), with
-# bounded timeouts and the artifact checks the runner contract promises.
+# bounded timeouts and the internal self-test assertions (expected failure exit,
+# symlink traps, seeded snapshot updates, forbidden paths) kept out of the public
+# qmltui_add_scenario() API.
 function(add_qmltui_runner_scenario test_name executable script expected_exit)
     cmake_parse_arguments(SCENARIO "EMBEDDED;LIVE;UPDATE_SNAPSHOTS;NO_UPDATE_SNAPSHOTS"
         "FAILURE_PATTERN;ARTIFACT;ARTIFACT_CONTENT;FORBIDDEN_ARTIFACT;PROCESS_TIMEOUT;SYMLINK_TRAP;OPERATION_TIMEOUT_MS;SCENARIO_TIMEOUT_MS;SNAPSHOT_SEED_SOURCE;SNAPSHOT_SEED_DEST;EXPECT_UPDATED_SNAPSHOT;EXPECT_UPDATED_SNAPSHOT_CONTENT;CLOCK;RECORD"
@@ -84,43 +86,71 @@ function(add_qmltui_runner_scenario test_name executable script expected_exit)
     if(NOT SCENARIO_SCENARIO_TIMEOUT_MS)
         set(SCENARIO_SCENARIO_TIMEOUT_MS 8000)
     endif()
-    set(arguments
-        NAME ${test_name}
-        TARGET ${executable}
-        EXPECTED_EXIT ${expected_exit}
-        ARTIFACT_DIR "${qmltui_runner_artifacts}/${test_name}"
-        OPERATION_TIMEOUT_MS ${SCENARIO_OPERATION_TIMEOUT_MS}
-        SCENARIO_TIMEOUT_MS ${SCENARIO_SCENARIO_TIMEOUT_MS}
-        LABELS Runner
+    if(NOT SCENARIO_PROCESS_TIMEOUT)
+        math(EXPR SCENARIO_PROCESS_TIMEOUT "(${SCENARIO_SCENARIO_TIMEOUT_MS} + 999) / 1000 + 5")
+    endif()
+    math(EXPR ctest_timeout "${SCENARIO_PROCESS_TIMEOUT} + 3")
+
+    set(command
+        "${CMAKE_COMMAND}"
+        "-DSCENARIO_NAME=${test_name}"
+        "-DTEST_EXECUTABLE=$<TARGET_FILE:${executable}>"
+        "-DARTIFACT_DIR=${qmltui_runner_artifacts}/${test_name}"
+        "-DEXPECT_EXIT=${expected_exit}"
+        "-DPROCESS_TIMEOUT=${SCENARIO_PROCESS_TIMEOUT}"
+        "-DCOLUMNS=80"
+        "-DROWS=24"
+        "-DOPERATION_TIMEOUT_MS=${SCENARIO_OPERATION_TIMEOUT_MS}"
+        "-DSCENARIO_TIMEOUT_MS=${SCENARIO_SCENARIO_TIMEOUT_MS}"
+        "-DQML_IMPORT_PATH=${QT_QML_OUTPUT_DIRECTORY}"
     )
     if(SCENARIO_EMBEDDED)
-        list(APPEND arguments EMBEDDED)
+        list(APPEND command "-DEMBEDDED_SCENARIO=ON")
     else()
-        list(APPEND arguments SCRIPT "${script}")
+        list(APPEND command "-DSCENARIO_SCRIPT=${script}")
     endif()
     if(SCENARIO_LIVE)
-        list(APPEND arguments LIVE)
+        list(APPEND command "-DLIVE_SCENARIO=ON")
     endif()
     if(SCENARIO_UPDATE_SNAPSHOTS)
-        list(APPEND arguments UPDATE_SNAPSHOTS)
+        list(APPEND command "-DUPDATE_SNAPSHOTS=ON")
+    elseif(SCENARIO_NO_UPDATE_SNAPSHOTS)
+        list(APPEND command "-DNO_UPDATE_SNAPSHOTS=ON")
     endif()
-    if(SCENARIO_NO_UPDATE_SNAPSHOTS)
-        list(APPEND arguments NO_UPDATE_SNAPSHOTS)
+    if(SCENARIO_CLOCK)
+        string(TOLOWER "${SCENARIO_CLOCK}" scenario_clock)
+        list(APPEND command "-DCLOCK=${scenario_clock}")
     endif()
-    if(SCENARIO_ARGUMENTS)
-        list(APPEND arguments ARGUMENTS ${SCENARIO_ARGUMENTS})
+    if(SCENARIO_RECORD)
+        list(APPEND command "-DRECORD=${SCENARIO_RECORD}")
     endif()
-    if(SCENARIO_POST_COMMAND)
-        list(APPEND arguments POST_COMMAND ${SCENARIO_POST_COMMAND})
-    endif()
-    foreach(argument FAILURE_PATTERN ARTIFACT ARTIFACT_CONTENT FORBIDDEN_ARTIFACT
-            PROCESS_TIMEOUT SYMLINK_TRAP SNAPSHOT_SEED_SOURCE SNAPSHOT_SEED_DEST
-            EXPECT_UPDATED_SNAPSHOT EXPECT_UPDATED_SNAPSHOT_CONTENT CLOCK RECORD)
+    foreach(argument FAILURE_PATTERN ARTIFACT ARTIFACT_CONTENT)
         if(NOT "${SCENARIO_${argument}}" STREQUAL "")
-            list(APPEND arguments ${argument} "${SCENARIO_${argument}}")
+            list(APPEND command "-DEXPECT_${argument}=${SCENARIO_${argument}}")
         endif()
     endforeach()
-    qmltui_add_scenario(${arguments})
+    foreach(argument FORBIDDEN_ARTIFACT SYMLINK_TRAP SNAPSHOT_SEED_SOURCE SNAPSHOT_SEED_DEST
+            EXPECT_UPDATED_SNAPSHOT EXPECT_UPDATED_SNAPSHOT_CONTENT)
+        if(NOT "${SCENARIO_${argument}}" STREQUAL "")
+            list(APPEND command "-D${argument}=${SCENARIO_${argument}}")
+        endif()
+    endforeach()
+    if(SCENARIO_ARGUMENTS)
+        string(REPLACE ";" "\\;" scenario_arguments "${SCENARIO_ARGUMENTS}")
+        list(APPEND command "-DTEST_ARGUMENTS=${scenario_arguments}")
+    endif()
+    if(SCENARIO_POST_COMMAND)
+        string(REPLACE ";" "\\;" scenario_post_command "${SCENARIO_POST_COMMAND}")
+        list(APPEND command "-DPOST_COMMAND=${scenario_post_command}")
+    endif()
+    list(APPEND command "-P" "${QMLTUI_RUNNER_SCENARIO_DRIVER}")
+
+    add_test(NAME "${test_name}" COMMAND ${command})
+    set_tests_properties("${test_name}" PROPERTIES
+        SKIP_RETURN_CODE 125
+        TIMEOUT ${ctest_timeout}
+        LABELS Runner
+    )
 endfunction()
 
 # A Runner session requested through the environment (QMLTUI_RUNNER_CAPTURE_AFTER_MS,

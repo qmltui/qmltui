@@ -1,3 +1,19 @@
+set(_qmltui_controls_qml_files
+    AbstractButton.qml
+    Button.qml
+    ButtonGroup.qml
+    CheckBox.qml
+    ComboBox.qml
+    Dialog.qml
+    Panel.qml
+    ProgressBar.qml
+    RadioButton.qml
+    Slider.qml
+    SpinBox.qml
+    BusyIndicator.qml
+    StackView.qml
+)
+
 qt_add_qml_module(QmlTuiControls
     URI QmlTui.Controls
     ${QMLTUI_STATIC_QML_MODULE}
@@ -10,19 +26,7 @@ qt_add_qml_module(QmlTuiControls
         ToolTip.h
         ToolTip.cpp
     QML_FILES
-        AbstractButton.qml
-        Button.qml
-        ButtonGroup.qml
-        CheckBox.qml
-        ComboBox.qml
-        Dialog.qml
-        Panel.qml
-        ProgressBar.qml
-        RadioButton.qml
-        Slider.qml
-        SpinBox.qml
-        BusyIndicator.qml
-        StackView.qml
+        ${_qmltui_controls_qml_files}
     DEPENDENCIES TARGET QmlTuiCore
 )
 
@@ -70,23 +74,16 @@ if(QMLTUI_INSTALL)
         )
     endif()
 
+    set(_qmltui_controls_install_qml_files)
+    foreach(_qml_file IN LISTS _qmltui_controls_qml_files)
+        list(APPEND _qmltui_controls_install_qml_files "${CMAKE_CURRENT_SOURCE_DIR}/${_qml_file}")
+    endforeach()
     install(FILES
         "${QT_QML_OUTPUT_DIRECTORY}/QmlTui/Controls/qmldir"
         "${QT_QML_OUTPUT_DIRECTORY}/QmlTui/Controls/QmlTuiControls.qmltypes"
-        ${CMAKE_CURRENT_SOURCE_DIR}/AbstractButton.qml
-        ${CMAKE_CURRENT_SOURCE_DIR}/Button.qml
-        ${CMAKE_CURRENT_SOURCE_DIR}/ButtonGroup.qml
-        ${CMAKE_CURRENT_SOURCE_DIR}/CheckBox.qml
-        ${CMAKE_CURRENT_SOURCE_DIR}/ComboBox.qml
-        ${CMAKE_CURRENT_SOURCE_DIR}/Dialog.qml
-        ${CMAKE_CURRENT_SOURCE_DIR}/Panel.qml
-        ${CMAKE_CURRENT_SOURCE_DIR}/ProgressBar.qml
-        ${CMAKE_CURRENT_SOURCE_DIR}/RadioButton.qml
-        ${CMAKE_CURRENT_SOURCE_DIR}/Slider.qml
-        ${CMAKE_CURRENT_SOURCE_DIR}/SpinBox.qml
-        ${CMAKE_CURRENT_SOURCE_DIR}/BusyIndicator.qml
-        ${CMAKE_CURRENT_SOURCE_DIR}/StackView.qml
+        ${_qmltui_controls_install_qml_files}
         DESTINATION "${QMLTUI_INSTALL_QMLDIR}/QmlTui/Controls"
     )
+    unset(_qmltui_controls_install_qml_files)
 endif()
 qmltui_install_headers(QmlTui/Controls FILES Sparkline.h TabBar.h ToolTip.h)

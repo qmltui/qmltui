@@ -70,13 +70,6 @@ function(qmltui_register_coverage_targets)
     endif()
 
     set(coverage_dir "${CMAKE_BINARY_DIR}/coverage")
-    set(profdata_file "${coverage_dir}/qmltui.profdata")
-    set(summary_txt "${coverage_dir}/summary.txt")
-    set(summary_json "${coverage_dir}/summary.json")
-    set(summary_md "${coverage_dir}/summary.md")
-    set(badge_svg "${coverage_dir}/coverage.svg")
-    set(lcov_info "${coverage_dir}/lcov.info")
-    set(html_dir "${coverage_dir}/html")
 
     add_custom_target(coverage
         COMMAND "${Python3_EXECUTABLE}" "${PROJECT_SOURCE_DIR}/scripts/coverage_report.py"

@@ -65,10 +65,7 @@ def letter(ch: str, x0: int, ink: str, accent: str) -> tuple[str, int]:
         f'<g transform="translate({x0} 0)" fill="none" stroke="{ink}" stroke-width="{STROKE}" '
         f'stroke-linecap="round" stroke-linejoin="round">'
     )
-    if ch == "a":
-        g += '<circle cx="40" cy="80" r="31"/><line x1="71" y1="49" x2="71" y2="111"/>'
-        adv = 96
-    elif ch == "m":
+    if ch == "m":
         g += '<path d="M9,111 V64.5 A15.5,15.5 0 0 1 40,64.5 V111 M40,64.5 A15.5,15.5 0 0 1 71,64.5 V111"/>'
         adv = 96
     elif ch == "l":
@@ -77,9 +74,6 @@ def letter(ch: str, x0: int, ink: str, accent: str) -> tuple[str, int]:
     elif ch == "T":
         g += '<line x1="9" y1="19" x2="67" y2="19"/><line x1="38" y1="19" x2="38" y2="111"/>'
         adv = 88
-    elif ch == "t":
-        g += '<line x1="25" y1="25" x2="25" y2="111"/><line x1="9" y1="49" x2="45" y2="49"/>'
-        adv = 64
     elif ch == "u":
         g += '<path d="M9,49 V80 A31,31 0 0 0 71,80 V49 M71,80 V111"/>'
         adv = 96

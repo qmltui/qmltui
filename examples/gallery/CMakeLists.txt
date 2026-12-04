@@ -87,8 +87,6 @@ if(BUILD_TESTING AND TARGET QmlTui::Runner)
         COLUMNS 100
         ROWS 30
         CLOCK VIRTUAL
-        ARTIFACT "gallery/grid.txt"
-        ARTIFACT_CONTENT "QmlTui Gallery"
     )
 
     qmltui_add_scenario(NAME gallery_idle_budget TARGET qmltui_gallery

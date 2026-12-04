@@ -352,6 +352,7 @@ void TestQtMessageRouting::terminalRestorationPrecedesReplay() {
     std::atomic<bool> leaveRawModeCalled{false};
     TerminalBackend::setFactory(
         [&](int) { return std::make_unique<OrderTrackingBackend>(&leaveRawModeCalled); });
+    const auto resetFactory = qScopeGuard([] { TerminalBackend::setFactory(nullptr); });
 
     bool rawModeWasDisabledBeforePresentation = false;
     auto routing =
@@ -370,7 +371,6 @@ void TestQtMessageRouting::terminalRestorationPrecedesReplay() {
         terminal.engine()->stop();
     }
 
-    TerminalBackend::setFactory(nullptr);
     QVERIFY(rawModeWasDisabledBeforePresentation);
 }
 

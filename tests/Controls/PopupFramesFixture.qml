@@ -84,8 +84,10 @@ Terminal {
             id: opaqueBg
             anchors.fill: parent
             color: "#223344"
-            border.style: Border.Double
-            border.color: "yellow"
+            border {
+                style: Border.Double
+                color: "yellow"
+            }
         }
 
         Text {
@@ -118,8 +120,10 @@ Terminal {
         Rectangle {
             anchors.fill: parent
             color: "#182430"
-            border.style: Border.Single
-            border.color: "cyan"
+            border {
+                style: Border.Single
+                color: "cyan"
+            }
         }
 
         Text {
@@ -150,8 +154,10 @@ Terminal {
             Rectangle {
                 anchors.fill: parent
                 color: "#301824"
-                border.style: Border.Double
-                border.color: "magenta"
+                border {
+                    style: Border.Double
+                    color: "magenta"
+                }
             }
 
             Text {
@@ -176,9 +182,13 @@ Terminal {
         id: customDialog
         title: "Customized Dialog"
         message: "Customized background surface."
-        background.color: "#1c2b3c"
-        background.border.style: Border.Single
-        background.border.color: "green"
+        background {
+            color: "#1c2b3c"
+            border {
+                style: Border.Single
+                color: "green"
+            }
+        }
         showRejectButton: false
     }
 

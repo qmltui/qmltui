@@ -24,7 +24,7 @@ private slots:
     void defaultInk();
     void explicitColorsSurviveStates();
     void selectionColors();
-    void toastAndTooltipOverrides();
+    void tabBarAndTooltipOverrides();
 
 private:
     QQmlEngine engine;
@@ -162,7 +162,7 @@ void TestTerminalColors::selectionColors() {
     }
 }
 
-void TestTerminalColors::toastAndTooltipOverrides() {
+void TestTerminalColors::tabBarAndTooltipOverrides() {
     TabBar tabs;
     tabs.setTabs(QStringList{"One", "Two"});
     tabs.setWidth(28);

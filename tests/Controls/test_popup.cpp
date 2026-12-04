@@ -1,13 +1,8 @@
 #include <QTest>
 #include <QObject>
-#include <QSocketNotifier>
 #include <QSignalSpy>
 #include <QQmlComponent>
 #include <QQmlEngine>
-#include <sstream>
-#include <chrono>
-#include <vector>
-#include <iostream>
 #include <memory>
 
 #include <QmlTui/Core/Items/Terminal.h>
@@ -21,7 +16,6 @@
 #include <QmlTui/Core/Engine/TerminalEngine.h>
 #include <QmlTui/Core/Primitives/TerminalBackend.h>
 #include <QScopeGuard>
-#undef private
 
 using namespace qmltui;
 

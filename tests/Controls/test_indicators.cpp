@@ -317,7 +317,6 @@ private slots:
         QQmlComponent component(&engine);
         component.setData(QByteArray("import QtQml\n"
                                      "import QmlTui\n"
-                                     ""
                                      "Item {\n"
                                      "    required property int index\n"
                                      "    required property string name\n"
@@ -385,7 +384,6 @@ private slots:
         QQmlComponent treeComp(&engine);
         treeComp.setData(QByteArray("import QtQml\n"
                                     "import QmlTui\n"
-                                    ""
                                     "Item {\n"
                                     "    required property int index\n"
                                     "    required property string name\n"

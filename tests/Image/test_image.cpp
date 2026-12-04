@@ -9,11 +9,10 @@
 #include <QmlTui/Core/Engine/TerminalEngine.h>
 #include <QQmlComponent>
 #include <QQmlEngine>
-#include <QSignalSpy>
 #include <memory>
 #include <QmlTui/Core/Primitives/TextGridBuffer.h>
 #include "../TestPaint.h"
-#include <QTemporaryFile>
+#include <QTemporaryDir>
 #include <QGuiApplication>
 #include <QmlTui/Core/Primitives/Color.h>
 #include <QmlTui/Core/Primitives/Subpixel.h>
@@ -48,11 +47,22 @@ private slots:
     void testSvgWithTextUnderCoreApplication();
 
 private:
+    // Saves `image` as a PNG inside m_tempDir so temporary files are always cleaned up.
+    QString writeTempPng(const QImage& image);
+
     // Writes `pixels` (row-major, `width` per row) to a temporary PNG, which
-    // keeps the alpha channel, and points `img` at it. Returns the file name
-    // so the caller can remove it.
+    // keeps the alpha channel, and points `img` at it.
     QString loadPixels(qmltui::Image& img, int width, const QList<QRgb>& pixels);
+
+    QTemporaryDir m_tempDir;
+    int m_tempCounter = 0;
 };
+
+QString TestImage::writeTempPng(const QImage& image) {
+    if (!m_tempDir.isValid()) return QString();
+    const QString fileName = m_tempDir.filePath(QStringLiteral("test_%1.png").arg(++m_tempCounter));
+    return image.save(fileName, "PNG") ? fileName : QString();
+}
 
 QString TestImage::loadPixels(qmltui::Image& img, int width, const QList<QRgb>& pixels) {
     const int height = pixels.size() / width;
@@ -61,11 +71,8 @@ QString TestImage::loadPixels(qmltui::Image& img, int width, const QList<QRgb>& 
         for (int x = 0; x < width; ++x)
             testImg.setPixel(x, y, pixels[y * width + x]);
 
-    QTemporaryFile tempFile;
-    if (!tempFile.open()) return QString();
-    const QString fileName = tempFile.fileName() + ".png";
-    tempFile.close();
-    if (!testImg.save(fileName, "PNG")) return QString();
+    const QString fileName = writeTempPng(testImg);
+    if (fileName.isEmpty()) return QString();
 
     img.setSmooth(false);
     img.setSource(QUrl::fromLocalFile(fileName));
@@ -97,12 +104,8 @@ void TestImage::testLoadValidImage() {
         testImg.setPixelColor(x, 1, Qt::red);
     }
 
-    QTemporaryFile tempFile;
-    QVERIFY(tempFile.open());
-    QString fileName = tempFile.fileName() + ".png";
-    tempFile.close();
-
-    QVERIFY(testImg.save(fileName, "PNG"));
+    const QString fileName = writeTempPng(testImg);
+    QVERIFY(!fileName.isEmpty());
 
     qmltui::Image img;
     img.setSource(QUrl::fromLocalFile(fileName));
@@ -111,8 +114,6 @@ void TestImage::testLoadValidImage() {
     QCOMPARE(img.sourceSize(), QSize(4, 4));
     QCOMPARE(img.implicitWidth(), 4);
     QCOMPARE(img.implicitHeight(), 2); // 4 subpixels / 2 = 2 rows
-
-    QFile::remove(fileName);
 }
 
 void TestImage::testLoadInvalidImage() {
@@ -130,11 +131,8 @@ void TestImage::testRenderHalfBlock() {
     testImg.setPixelColor(0, 1, QColor(0, 0, 255));
     testImg.setPixelColor(1, 1, QColor(0, 0, 255));
 
-    QTemporaryFile tempFile;
-    QVERIFY(tempFile.open());
-    QString fileName = tempFile.fileName() + ".png";
-    tempFile.close();
-    QVERIFY(testImg.save(fileName, "PNG"));
+    const QString fileName = writeTempPng(testImg);
+    QVERIFY(!fileName.isEmpty());
 
     qmltui::Image img;
     img.setSource(QUrl::fromLocalFile(fileName));
@@ -151,8 +149,6 @@ void TestImage::testRenderHalfBlock() {
     QCOMPARE(cell0.character().toByteArray(), QByteArray("\xE2\x96\x80")); // ▀
     QCOMPARE(QColor::fromRgba(cell0.fgColor).red(), 255);
     QCOMPARE(QColor::fromRgba(cell0.bgColor).blue(), 255);
-
-    QFile::remove(fileName);
 }
 
 void TestImage::testHalfBlockSampling_data() {
@@ -223,11 +219,8 @@ void TestImage::testAutoFitsLikeHalfBlock() {
     testImg.setPixelColor(1, 0, QColor(255, 0, 0));
     testImg.setPixelColor(0, 1, QColor(0, 0, 255));
     testImg.setPixelColor(1, 1, QColor(0, 0, 255));
-    QTemporaryFile tempFile;
-    QVERIFY(tempFile.open());
-    QString fileName = tempFile.fileName() + ".png";
-    tempFile.close();
-    QVERIFY(testImg.save(fileName, "PNG"));
+    const QString fileName = writeTempPng(testImg);
+    QVERIFY(!fileName.isEmpty());
 
     auto paintWith = [&](qmltui::Image::RenderMode mode) {
         qmltui::Image img;
@@ -256,7 +249,6 @@ void TestImage::testAutoFitsLikeHalfBlock() {
     QVERIFY2(halfBlock.count(QStringLiteral("\u2580")) == 32,
              qPrintable(halfBlock)); // every cell painted
     QCOMPARE(automatic, halfBlock);
-    QFile::remove(fileName);
 }
 
 // Shape 1: a QImage assigned from C++ renders like a loaded file, clears the
@@ -508,11 +500,8 @@ void TestImage::testRenderASCII() {
     QImage testImg(2, 2, QImage::Format_ARGB32);
     testImg.fill(Qt::white);
 
-    QTemporaryFile tempFile;
-    QVERIFY(tempFile.open());
-    QString fileName = tempFile.fileName() + ".png";
-    tempFile.close();
-    QVERIFY(testImg.save(fileName, "PNG"));
+    const QString fileName = writeTempPng(testImg);
+    QVERIFY(!fileName.isEmpty());
 
     qmltui::Image img;
     img.setSource(QUrl::fromLocalFile(fileName));
@@ -527,19 +516,14 @@ void TestImage::testRenderASCII() {
 
     const qmltui::Cell& cell0 = buffer.cellAt(0, 0);
     QCOMPARE(cell0.character().toByteArray(), QByteArray("@"));
-
-    QFile::remove(fileName);
 }
 
 void TestImage::testRenderBraille() {
     QImage testImg(2, 4, QImage::Format_ARGB32);
     testImg.fill(Qt::white);
 
-    QTemporaryFile tempFile;
-    QVERIFY(tempFile.open());
-    QString fileName = tempFile.fileName() + ".png";
-    tempFile.close();
-    QVERIFY(testImg.save(fileName, "PNG"));
+    const QString fileName = writeTempPng(testImg);
+    QVERIFY(!fileName.isEmpty());
 
     qmltui::Image img;
     img.setSource(QUrl::fromLocalFile(fileName));
@@ -554,8 +538,6 @@ void TestImage::testRenderBraille() {
 
     const qmltui::Cell& cell0 = buffer.cellAt(0, 0);
     QCOMPARE(cell0.character().toByteArray(), qmltui::braille::utf8(0xFF).toByteArray());
-
-    QFile::remove(fileName);
 }
 
 void TestImage::testBrailleIndividualDots_data() {
@@ -576,11 +558,8 @@ void TestImage::testBrailleIndividualDots() {
     testImg.fill(Qt::black);
     testImg.setPixelColor(dotX, dotY, Qt::white);
 
-    QTemporaryFile tempFile;
-    QVERIFY(tempFile.open());
-    QString fileName = tempFile.fileName() + ".png";
-    tempFile.close();
-    QVERIFY(testImg.save(fileName, "PNG"));
+    const QString fileName = writeTempPng(testImg);
+    QVERIFY(!fileName.isEmpty());
 
     qmltui::Image img;
     img.setSmooth(false);
@@ -596,8 +575,6 @@ void TestImage::testBrailleIndividualDots() {
     const qmltui::Cell& cell0 = buffer.cellAt(0, 0);
     const uint8_t expectedMask = qmltui::braille::dotMask(dotX, dotY);
     QCOMPARE(cell0.character().toByteArray(), qmltui::braille::utf8(expectedMask).toByteArray());
-
-    QFile::remove(fileName);
 }
 
 void TestImage::testZeroMaskPreservesUnderlyingCell() {
@@ -606,11 +583,8 @@ void TestImage::testZeroMaskPreservesUnderlyingCell() {
     QImage testImg(2, 4, QImage::Format_ARGB32);
     testImg.fill(Qt::transparent);
 
-    QTemporaryFile tempFile;
-    QVERIFY(tempFile.open());
-    QString fileName = tempFile.fileName() + ".png";
-    tempFile.close();
-    QVERIFY(testImg.save(fileName, "PNG"));
+    const QString fileName = writeTempPng(testImg);
+    QVERIFY(!fileName.isEmpty());
 
     qmltui::Image img;
     img.setSource(QUrl::fromLocalFile(fileName));
@@ -630,8 +604,6 @@ void TestImage::testZeroMaskPreservesUnderlyingCell() {
     QCOMPARE(cell.character().toByteArray(), QByteArray("Z"));
     QCOMPARE(cell.fgColor, 0xFF112233u);
     QCOMPARE(cell.bgColor, 0xFF445566u);
-
-    QFile::remove(fileName);
 }
 
 void TestImage::testFillModeScaling() {
@@ -847,8 +819,6 @@ void TestImage::testTransparencyOverKnownBackground() {
     QCOMPARE(overAnsi.character().toByteArray(), QByteArray("\xE2\x96\x80"));
     QCOMPARE(overAnsi.fgColor, uint32_t(qRgb(128, 128, 128)));
     QCOMPARE(overAnsi.bgColor, qmltui::Color::fromAnsiIndex(0).argb32());
-
-    QFile::remove(fileName);
 }
 
 // Over the terminal default background nothing is known to blend against, so
@@ -886,8 +856,6 @@ void TestImage::testTransparencyOverUnknownBackground() {
     QCOMPARE(upperOnly.character().toByteArray(), QByteArray("\xE2\x96\x80")); // ▀
     QCOMPARE(upperOnly.fgColor, 0xFF00FF00u);
     QCOMPARE(upperOnly.bgColor, 0x00000000u);
-
-    QFile::remove(fileName);
 }
 
 // ASCII and Braille pick their glyph from the composited colour, so a faint
@@ -915,7 +883,6 @@ void TestImage::testTransparencyAsciiAndBraille() {
         QCOMPARE(buffer.cellAt(0, 0).character().toByteArray(), QByteArray("="));
         QCOMPARE(buffer.cellAt(0, 0).fgColor, uint32_t(qRgb(128, 128, 128)));
         QCOMPARE(buffer.cellAt(1, 0).character().toByteArray(), QByteArray("X"));
-        QFile::remove(fileName);
     }
     {
         // One Braille cell is 2x4 pixels: the left column is faint, the right
@@ -945,7 +912,6 @@ void TestImage::testTransparencyAsciiAndBraille() {
         // Right column dots only: U+28B8 (dots 4, 5, 6, 8).
         QCOMPARE(buffer.cellAt(0, 0).character().toByteArray(), QString(QChar(0x28B8)).toUtf8());
         QCOMPARE(buffer.cellAt(0, 0).fgColor, uint32_t(qRgb(128, 128, 128)));
-        QFile::remove(fileName);
     }
 }
 

@@ -12,10 +12,13 @@
 #include <QmlTui/Core/Engine/KeyEvent.h>
 #include <QmlTui/Core/Engine/MouseEvent.h>
 #include <QmlTui/Core/Primitives/TextGridBuffer.h>
+#include "../TestHelpers.h"
 #include "../TestPaint.h"
 #include <memory>
 
 using namespace qmltui;
+using qmltui::testing::cellSlice;
+using qmltui::testing::createFromQml;
 using qmltui::testing::paintItem;
 
 class TestCountModel final : public QAbstractListModel {
@@ -60,8 +63,8 @@ void TestViewsVirtualization::testListViewPooling() {
     TestCountModel model(1000);
     engine.rootContext()->setContextProperty("testModel", &model);
 
-    QQmlComponent component(&engine);
-    component.setData(R"(
+    QString err;
+    auto listView = createFromQml<ListView>(engine, R"(
         import QmlTui
 
         ListView {
@@ -80,16 +83,12 @@ void TestViewsVirtualization::testListViewPooling() {
             }
         }
     )",
-                      QUrl());
-
-    QVERIFY(component.isReady());
-    std::unique_ptr<QObject> object(component.create());
-    auto* listView = qobject_cast<ListView*>(object.get());
-    QVERIFY(listView != nullptr);
+                                            &err);
+    QVERIFY2(listView, qPrintable(err));
 
     TextGridBuffer buffer;
     buffer.resize(80, 10);
-    paintItem(listView, buffer, 0, 0);
+    paintItem(listView.get(), buffer, 0, 0);
 
     // Initial visible items (10 height / stride 1 + overscan 2 + 2 = max 14 items)
     const int initialChildren = listView->findChildren<Item*>().size();
@@ -98,7 +97,7 @@ void TestViewsVirtualization::testListViewPooling() {
     // Scroll through 500 rows
     for (int y = 0; y < 500; y += 5) {
         listView->setContentY(y);
-        paintItem(listView, buffer, 0, 0);
+        paintItem(listView.get(), buffer, 0, 0);
     }
 
     // Children count should stay bounded (pooled & reused), and attached signals must fire
@@ -113,8 +112,8 @@ void TestViewsVirtualization::testTableView2DVirtualization() {
     TestCountModel model(5000);
     engine.rootContext()->setContextProperty("testModel", &model);
 
-    QQmlComponent component(&engine);
-    component.setData(R"(
+    QString err;
+    auto tableView = createFromQml<TableView>(engine, R"(
         import QmlTui
 
         TableView {
@@ -127,37 +126,29 @@ void TestViewsVirtualization::testTableView2DVirtualization() {
             }
         }
     )",
-                      QUrl());
-
-    QVERIFY(component.isReady());
-    std::unique_ptr<QObject> object(component.create());
-    auto* tableView = qobject_cast<TableView*>(object.get());
-    QVERIFY(tableView != nullptr);
+                                              &err);
+    QVERIFY2(tableView, qPrintable(err));
 
     TextGridBuffer buffer;
     buffer.resize(80, 10);
-    paintItem(tableView, buffer, 0, 0);
+    paintItem(tableView.get(), buffer, 0, 0);
 
-    // For 5000 rows x 5 columns (25,000 total cells), only visible viewport delegates (max 14 rows
-    // x 5 cols = 70) are created!
+    // For 5,000 rows, only visible rows + 2 overscan above/below (max 14 rows) are
+    // instantiated, each with a clip container and delegate Item (max 28 Items).
     const int childCount = tableView->findChildren<Item*>().size();
-    QVERIFY(childCount > 0 && childCount <= 70);
+    QVERIFY2(childCount > 0 && childCount <= 28, qPrintable(QString::number(childCount)));
 
-    auto rowText = [&buffer](int y) {
-        QString line;
-        for (int x = 0; x < buffer.width(); ++x)
-            line += QString::fromUtf8(buffer.cellAt(x, y).character());
-        return line;
-    };
-    QVERIFY2(rowText(0).contains(QStringLiteral("Item 0")), qPrintable(rowText(0)));
+    QVERIFY2(cellSlice(buffer, 0).contains(QStringLiteral("Item 0")),
+             qPrintable(cellSlice(buffer, 0)));
 
     tableView->setSelectedRow(2500);
     buffer.clear();
-    paintItem(tableView, buffer, 0, 0);
-    QVERIFY(tableView->findChildren<Item*>().size() <= 70);
+    paintItem(tableView.get(), buffer, 0, 0);
+    QVERIFY2(tableView->findChildren<Item*>().size() <= 28,
+             qPrintable(QString::number(tableView->findChildren<Item*>().size())));
     bool foundScrolledRow = false;
     for (int y = 0; y < buffer.height(); ++y) {
-        if (rowText(y).contains(QStringLiteral("Item 2500"))) {
+        if (cellSlice(buffer, y).contains(QStringLiteral("Item 2500"))) {
             foundScrolledRow = true;
             break;
         }
@@ -167,8 +158,8 @@ void TestViewsVirtualization::testTableView2DVirtualization() {
 
 void TestViewsVirtualization::testTableViewListModelRoleColumns() {
     QQmlEngine engine;
-    QQmlComponent component(&engine);
-    component.setData(R"(
+    QString err;
+    auto tableView = createFromQml<TableView>(engine, R"(
         import QtQml
         import QtQml.Models
         import QmlTui
@@ -187,29 +178,24 @@ void TestViewsVirtualization::testTableViewListModelRoleColumns() {
             }
         }
     )",
-                      QUrl());
-
-    QVERIFY2(component.isReady(), qPrintable(component.errorString()));
-    std::unique_ptr<QObject> object(component.create());
-    auto* tableView = qobject_cast<TableView*>(object.get());
-    QVERIFY(tableView != nullptr);
+                                              &err);
+    QVERIFY2(tableView, qPrintable(err));
 
     TextGridBuffer buffer;
     buffer.resize(40, 6);
-    paintItem(tableView, buffer, 0, 0);
+    paintItem(tableView.get(), buffer, 0, 0);
 
-    auto rowText = [&buffer](int y) {
-        QString line;
-        for (int x = 0; x < buffer.width(); ++x)
-            line += QString::fromUtf8(buffer.cellAt(x, y).character());
-        return line;
-    };
-    QVERIFY2(rowText(2).contains(QStringLiteral("api-gateway")), qPrintable(rowText(2)));
-    QVERIFY2(rowText(2).contains(QStringLiteral("Running")), qPrintable(rowText(2)));
-    QVERIFY2(rowText(2).contains(QStringLiteral("12%")), qPrintable(rowText(2)));
-    QVERIFY2(rowText(3).contains(QStringLiteral("auth-worker")), qPrintable(rowText(3)));
-    QVERIFY2(rowText(3).contains(QStringLiteral("Idle")), qPrintable(rowText(3)));
-    QVERIFY2(rowText(3).contains(QStringLiteral("0%")), qPrintable(rowText(3)));
+    QVERIFY2(cellSlice(buffer, 2).contains(QStringLiteral("api-gateway")),
+             qPrintable(cellSlice(buffer, 2)));
+    QVERIFY2(cellSlice(buffer, 2).contains(QStringLiteral("Running")),
+             qPrintable(cellSlice(buffer, 2)));
+    QVERIFY2(cellSlice(buffer, 2).contains(QStringLiteral("12%")),
+             qPrintable(cellSlice(buffer, 2)));
+    QVERIFY2(cellSlice(buffer, 3).contains(QStringLiteral("auth-worker")),
+             qPrintable(cellSlice(buffer, 3)));
+    QVERIFY2(cellSlice(buffer, 3).contains(QStringLiteral("Idle")),
+             qPrintable(cellSlice(buffer, 3)));
+    QVERIFY2(cellSlice(buffer, 3).contains(QStringLiteral("0%")), qPrintable(cellSlice(buffer, 3)));
 }
 
 void TestViewsVirtualization::testTableViewDelegateChooser() {
@@ -217,8 +203,8 @@ void TestViewsVirtualization::testTableViewDelegateChooser() {
     TestCountModel model(100);
     engine.rootContext()->setContextProperty("testModel", &model);
 
-    QQmlComponent component(&engine);
-    component.setData(R"(
+    QString err;
+    auto tableView = createFromQml<TableView>(engine, R"(
         import QmlTui
         import QtQml.Models
         import Qt.labs.qmlmodels
@@ -249,25 +235,18 @@ void TestViewsVirtualization::testTableViewDelegateChooser() {
             }
         }
     )",
-                      QUrl());
-
-    QVERIFY2(component.isReady(), qPrintable(component.errorString()));
-    std::unique_ptr<QObject> object(component.create());
-    auto* tableView = qobject_cast<TableView*>(object.get());
-    QVERIFY(tableView != nullptr);
+                                              &err);
+    QVERIFY2(tableView, qPrintable(err));
 
     TextGridBuffer buffer;
     buffer.resize(80, 10);
-    paintItem(tableView, buffer, 0, 0);
+    paintItem(tableView.get(), buffer, 0, 0);
 
     QVERIFY(tableView->childItems().size() > 0);
 
     // Check that column 0 and column 1 rendered using their respective DelegateChoice delegates
     // Header is row 0, divider is row 1, first data row is row 2
-    QString rowText;
-    for (int x = 0; x < 40; ++x) {
-        rowText.append(QString::fromUtf8(buffer.cellAt(x, 2).character()));
-    }
+    const QString rowText = cellSlice(buffer, 2, 0, 40);
     QVERIFY(rowText.contains("Col0:Item 0"));
     QVERIFY(rowText.contains("Col1:Item 0"));
 }
@@ -277,8 +256,8 @@ void TestViewsVirtualization::testGridViewVirtualization() {
     TestCountModel model(100000);
     engine.rootContext()->setContextProperty("testModel", &model);
 
-    QQmlComponent component(&engine);
-    component.setData(R"(
+    QString err;
+    auto gridView = createFromQml<GridView>(engine, R"(
         import QmlTui
 
         GridView {
@@ -293,16 +272,12 @@ void TestViewsVirtualization::testGridViewVirtualization() {
             }
         }
     )",
-                      QUrl());
-
-    QVERIFY2(component.isReady(), qPrintable(component.errorString()));
-    std::unique_ptr<QObject> object(component.create());
-    auto* gridView = qobject_cast<GridView*>(object.get());
-    QVERIFY(gridView != nullptr);
+                                            &err);
+    QVERIFY2(gridView, qPrintable(err));
 
     TextGridBuffer buffer;
     buffer.resize(80, 10);
-    paintItem(gridView, buffer, 0, 0);
+    paintItem(gridView.get(), buffer, 0, 0);
 
     // 4 columns x 5 visible rows, plus one overscan row above and below:
     // at most 7 rows x 4 columns = 28 delegates for 100,000 model rows.
@@ -311,31 +286,25 @@ void TestViewsVirtualization::testGridViewVirtualization() {
              qPrintable(QString::number(initialChildren)));
     QCOMPARE(gridView->contentHeight(), 100000 / 4 * 2);
 
-    auto textAt = [&](int x, int y) {
-        QString line;
-        for (int i = 0; i < 20; ++i)
-            line += QString::fromUtf8(buffer.cellAt(x + i, y).character());
-        return line.trimmed();
-    };
-    QCOMPARE(textAt(0, 0), QStringLiteral("Item 0"));
-    QCOMPARE(textAt(20, 0), QStringLiteral("Item 1"));
-    QCOMPARE(textAt(0, 2), QStringLiteral("Item 4"));
+    QCOMPARE(cellSlice(buffer, 0, 0, 20).trimmed(), QStringLiteral("Item 0"));
+    QCOMPARE(cellSlice(buffer, 0, 20, 20).trimmed(), QStringLiteral("Item 1"));
+    QCOMPARE(cellSlice(buffer, 2, 0, 20).trimmed(), QStringLiteral("Item 4"));
 
     // Scrolling far down materialises that window and releases the old one.
     gridView->setContentY(1000);
     buffer.clear();
-    paintItem(gridView, buffer, 0, 0);
+    paintItem(gridView.get(), buffer, 0, 0);
     const int scrolledChildren = gridView->findChildren<Item*>().size();
     QVERIFY2(scrolledChildren <= 28, qPrintable(QString::number(scrolledChildren)));
-    QCOMPARE(textAt(0, 0), QStringLiteral("Item 2000"));
-    QCOMPARE(textAt(60, 0), QStringLiteral("Item 2003"));
+    QCOMPARE(cellSlice(buffer, 0, 0, 20).trimmed(), QStringLiteral("Item 2000"));
+    QCOMPARE(cellSlice(buffer, 0, 60, 20).trimmed(), QStringLiteral("Item 2003"));
 
     // A narrower view has fewer columns per row.
     gridView->setContentY(0);
     gridView->setWidth(40);
     buffer.clear();
-    paintItem(gridView, buffer, 0, 0);
-    QCOMPARE(textAt(0, 2), QStringLiteral("Item 2"));
+    paintItem(gridView.get(), buffer, 0, 0);
+    QCOMPARE(cellSlice(buffer, 2, 0, 20).trimmed(), QStringLiteral("Item 2"));
     QCOMPARE(gridView->contentHeight(), 100000 / 2 * 2);
 }
 
@@ -344,8 +313,8 @@ void TestViewsVirtualization::testListViewHorizontalVirtualizationAndInput() {
     TestCountModel model(10000);
     engine.rootContext()->setContextProperty("testModel", &model);
 
-    QQmlComponent component(&engine);
-    component.setData(R"(
+    QString err;
+    auto terminal = createFromQml<Terminal>(engine, R"(
         import QmlTui
 
         Terminal {
@@ -368,38 +337,28 @@ void TestViewsVirtualization::testListViewHorizontalVirtualizationAndInput() {
             }
         }
     )",
-                      QUrl());
-
-    QVERIFY2(component.isReady(), qPrintable(component.errorString()));
-    std::unique_ptr<QObject> object(component.create());
-    auto* terminal = qobject_cast<Terminal*>(object.get());
-    QVERIFY(terminal != nullptr);
+                                            &err);
+    QVERIFY2(terminal, qPrintable(err));
     auto* listView = terminal->findChild<ListView*>("hList");
     QVERIFY(listView != nullptr);
 
     TextGridBuffer buffer;
     buffer.resize(40, 2);
-    paintItem(terminal, buffer, 0, 0);
+    paintItem(terminal.get(), buffer, 0, 0);
 
     // 4 visible items + overscan: bounded pool for 10,000 horizontal items.
     const int instantiated = listView->childItems().size();
     QVERIFY2(instantiated > 0 && instantiated <= 8, qPrintable(QString::number(instantiated)));
     QCOMPARE(listView->contentWidth(), 10000 * 10);
 
-    auto sliceAt = [&](int x, int w) {
-        QString out;
-        for (int i = 0; i < w; ++i)
-            out += QString::fromUtf8(buffer.cellAt(x + i, 0).character());
-        return out.trimmed();
-    };
-    QCOMPARE(sliceAt(0, 10), QStringLiteral("Item 0"));
-    QCOMPARE(sliceAt(20, 10), QStringLiteral("Item 2"));
+    QCOMPARE(cellSlice(buffer, 0, 0, 10).trimmed(), QStringLiteral("Item 0"));
+    QCOMPARE(cellSlice(buffer, 0, 20, 10).trimmed(), QStringLiteral("Item 2"));
 
     // Horizontal scrolling materializes the target window.
     listView->setContentX(500);
     buffer.clear();
-    paintItem(terminal, buffer, 0, 0);
-    QCOMPARE(sliceAt(0, 10), QStringLiteral("Item 50"));
+    paintItem(terminal.get(), buffer, 0, 0);
+    QCOMPARE(cellSlice(buffer, 0, 0, 10).trimmed(), QStringLiteral("Item 50"));
 
     // Keyboard navigation (Home -> Right -> End) updates currentIndex and contentX.
     auto* termEngine = terminal->engine();
@@ -427,8 +386,8 @@ void TestViewsVirtualization::testListViewMouseClickEdgeItemReentrancy() {
     TestCountModel model(500);
     engine.rootContext()->setContextProperty("testModel", &model);
 
-    QQmlComponent component(&engine);
-    component.setData(R"(
+    QString err;
+    auto terminal = createFromQml<Terminal>(engine, R"(
         import QmlTui
 
         Terminal {
@@ -454,12 +413,8 @@ void TestViewsVirtualization::testListViewMouseClickEdgeItemReentrancy() {
             }
         }
     )",
-                      QUrl());
-
-    QVERIFY2(component.isReady(), qPrintable(component.errorString()));
-    std::unique_ptr<QObject> object(component.create());
-    auto* terminal = qobject_cast<Terminal*>(object.get());
-    QVERIFY(terminal != nullptr);
+                                            &err);
+    QVERIFY2(terminal, qPrintable(err));
     auto* listView = terminal->findChild<ListView*>("reentrantList");
     QVERIFY(listView != nullptr);
 
@@ -467,7 +422,7 @@ void TestViewsVirtualization::testListViewMouseClickEdgeItemReentrancy() {
     termEngine->setTestViewportSize(QSize(20, 5));
     TextGridBuffer buffer;
     buffer.resize(20, 5);
-    paintItem(terminal, buffer, 0, 0);
+    paintItem(terminal.get(), buffer, 0, 0);
 
     // Clicking row 3 triggers onCurrentIndexChanged -> contentY = 200, pooling row 3's item
     // synchronously before activated(3) is emitted.
@@ -479,8 +434,8 @@ void TestViewsVirtualization::testListViewMouseClickEdgeItemReentrancy() {
 
 void TestViewsVirtualization::testGridViewEmptyListModelAppendBindsRoles() {
     QQmlEngine engine;
-    QQmlComponent component(&engine);
-    component.setData(R"(
+    QString err;
+    auto gridView = createFromQml<GridView>(engine, R"(
         import QtQml.Models
         import QmlTui
 
@@ -500,40 +455,26 @@ void TestViewsVirtualization::testGridViewEmptyListModelAppendBindsRoles() {
             }
         }
     )",
-                      QUrl());
-
-    QVERIFY2(component.isReady(), qPrintable(component.errorString()));
-    std::unique_ptr<QObject> object(component.create());
-    auto* gridView = qobject_cast<GridView*>(object.get());
-    QVERIFY(gridView != nullptr);
+                                            &err);
+    QVERIFY2(gridView, qPrintable(err));
 
     TextGridBuffer buffer;
     buffer.resize(30, 4);
-    paintItem(gridView, buffer, 0, 0);
+    paintItem(gridView.get(), buffer, 0, 0);
 
-    QVERIFY(QMetaObject::invokeMethod(gridView, "addFirst"));
+    QVERIFY(QMetaObject::invokeMethod(gridView.get(), "addFirst"));
     buffer.clear();
-    paintItem(gridView, buffer, 0, 0);
+    paintItem(gridView.get(), buffer, 0, 0);
 
-    QString row0;
-    for (int x = 0; x < 15; ++x)
-        row0 += QString::fromUtf8(buffer.cellAt(x, 0).character());
-    QCOMPARE(row0.trimmed(), QStringLiteral("FirstCell"));
+    QCOMPARE(cellSlice(buffer, 0, 0, 15).trimmed(), QStringLiteral("FirstCell"));
 }
 
 void TestViewsVirtualization::testIntegerModelDataOnRecycle() {
-    auto readRow = [](const TextGridBuffer& buf, int y, int x0, int len) {
-        QString out;
-        for (int x = x0; x < x0 + len; ++x)
-            out += QString::fromUtf8(buf.cellAt(x, y).character());
-        return out.trimmed();
-    };
-
     // 1. Bound GridView with integer count model updates required modelData on recycle.
     {
         QQmlEngine engine;
-        QQmlComponent component(&engine);
-        component.setData(R"(
+        QString err;
+        auto grid = createFromQml<GridView>(engine, R"(
             pragma ComponentBehavior: Bound
             import QmlTui
 
@@ -552,30 +493,27 @@ void TestViewsVirtualization::testIntegerModelDataOnRecycle() {
                 }
             }
         )",
-                          QUrl());
-        QVERIFY2(component.isReady(), qPrintable(component.errorString()));
-        std::unique_ptr<QObject> obj(component.create());
-        auto* grid = qobject_cast<GridView*>(obj.get());
-        QVERIFY(grid != nullptr);
+                                            &err);
+        QVERIFY2(grid, qPrintable(err));
 
         TextGridBuffer buf;
         buf.resize(20, 3);
-        paintItem(grid, buf, 0, 0);
-        QCOMPARE(readRow(buf, 0, 0, 10), QStringLiteral("BG0"));
-        QCOMPARE(readRow(buf, 0, 10, 10), QStringLiteral("BG1"));
+        paintItem(grid.get(), buf, 0, 0);
+        QCOMPARE(cellSlice(buf, 0, 0, 10).trimmed(), QStringLiteral("BG0"));
+        QCOMPARE(cellSlice(buf, 0, 10, 10).trimmed(), QStringLiteral("BG1"));
 
         grid->setContentY(10);
         buf.clear();
-        paintItem(grid, buf, 0, 0);
-        QCOMPARE(readRow(buf, 0, 0, 10), QStringLiteral("BG20"));
-        QCOMPARE(readRow(buf, 0, 10, 10), QStringLiteral("BG21"));
+        paintItem(grid.get(), buf, 0, 0);
+        QCOMPARE(cellSlice(buf, 0, 0, 10).trimmed(), QStringLiteral("BG20"));
+        QCOMPARE(cellSlice(buf, 0, 10, 10).trimmed(), QStringLiteral("BG21"));
     }
 
     // 2. Unbound GridView with integer count model updates modelData on recycle.
     {
         QQmlEngine engine;
-        QQmlComponent component(&engine);
-        component.setData(R"(
+        QString err;
+        auto grid = createFromQml<GridView>(engine, R"(
             import QmlTui
 
             GridView {
@@ -592,29 +530,26 @@ void TestViewsVirtualization::testIntegerModelDataOnRecycle() {
                 }
             }
         )",
-                          QUrl());
-        QVERIFY2(component.isReady(), qPrintable(component.errorString()));
-        std::unique_ptr<QObject> obj(component.create());
-        auto* grid = qobject_cast<GridView*>(obj.get());
-        QVERIFY(grid != nullptr);
+                                            &err);
+        QVERIFY2(grid, qPrintable(err));
 
         TextGridBuffer buf;
         buf.resize(20, 3);
-        paintItem(grid, buf, 0, 0);
-        QCOMPARE(readRow(buf, 0, 0, 10), QStringLiteral("UG0"));
+        paintItem(grid.get(), buf, 0, 0);
+        QCOMPARE(cellSlice(buf, 0, 0, 10).trimmed(), QStringLiteral("UG0"));
 
         grid->setContentY(10);
         buf.clear();
-        paintItem(grid, buf, 0, 0);
-        QCOMPARE(readRow(buf, 0, 0, 10), QStringLiteral("UG20"));
-        QCOMPARE(readRow(buf, 0, 10, 10), QStringLiteral("UG21"));
+        paintItem(grid.get(), buf, 0, 0);
+        QCOMPARE(cellSlice(buf, 0, 0, 10).trimmed(), QStringLiteral("UG20"));
+        QCOMPARE(cellSlice(buf, 0, 10, 10).trimmed(), QStringLiteral("UG21"));
     }
 
     // 3. Unbound ListView with integer count model updates modelData on recycle.
     {
         QQmlEngine engine;
-        QQmlComponent component(&engine);
-        component.setData(R"(
+        QString err;
+        auto list = createFromQml<ListView>(engine, R"(
             import QmlTui
 
             ListView {
@@ -629,39 +564,29 @@ void TestViewsVirtualization::testIntegerModelDataOnRecycle() {
                 }
             }
         )",
-                          QUrl());
-        QVERIFY2(component.isReady(), qPrintable(component.errorString()));
-        std::unique_ptr<QObject> obj(component.create());
-        auto* list = qobject_cast<ListView*>(obj.get());
-        QVERIFY(list != nullptr);
+                                            &err);
+        QVERIFY2(list, qPrintable(err));
 
         TextGridBuffer buf;
         buf.resize(20, 3);
-        paintItem(list, buf, 0, 0);
-        QCOMPARE(readRow(buf, 0, 0, 20), QStringLiteral("UL0"));
+        paintItem(list.get(), buf, 0, 0);
+        QCOMPARE(cellSlice(buf, 0, 0, 20).trimmed(), QStringLiteral("UL0"));
 
         list->setContentY(15);
         buf.clear();
-        paintItem(list, buf, 0, 0);
-        QCOMPARE(readRow(buf, 0, 0, 20), QStringLiteral("UL15"));
-        QCOMPARE(readRow(buf, 1, 0, 20), QStringLiteral("UL16"));
+        paintItem(list.get(), buf, 0, 0);
+        QCOMPARE(cellSlice(buf, 0, 0, 20).trimmed(), QStringLiteral("UL15"));
+        QCOMPARE(cellSlice(buf, 1, 0, 20).trimmed(), QStringLiteral("UL16"));
     }
 }
 
 void TestViewsVirtualization::testListViewAndGridViewPadding() {
-    auto readRow = [](const TextGridBuffer& buf, int y, int x0, int len) {
-        QString out;
-        for (int x = x0; x < x0 + len; ++x)
-            out += QString::fromUtf8(buf.cellAt(x, y).character());
-        return out;
-    };
-
     // 1. Padded ListView paints row 0 inside (leftPadding, topPadding) and aligns click
     // hit-testing.
     {
         QQmlEngine engine;
-        QQmlComponent component(&engine);
-        component.setData(R"(
+        QString err;
+        auto terminal = createFromQml<Terminal>(engine, R"(
             pragma ComponentBehavior: Bound
             import QmlTui
 
@@ -685,26 +610,23 @@ void TestViewsVirtualization::testListViewAndGridViewPadding() {
                 }
             }
         )",
-                          QUrl());
-        QVERIFY2(component.isReady(), qPrintable(component.errorString()));
-        std::unique_ptr<QObject> obj(component.create());
-        auto* terminal = qobject_cast<Terminal*>(obj.get());
-        QVERIFY(terminal != nullptr);
+                                                &err);
+        QVERIFY2(terminal, qPrintable(err));
         auto* list = terminal->findChild<ListView*>(QStringLiteral("paddedList"));
         QVERIFY(list != nullptr);
 
         terminal->engine()->setTestViewportSize(QSize(20, 6));
         TextGridBuffer buf;
         buf.resize(20, 6);
-        paintItem(terminal, buf, 0, 0);
+        paintItem(terminal.get(), buf, 0, 0);
 
         // Top and bottom padding rows and left padding column remain blank.
-        QCOMPARE(readRow(buf, 0, 0, 20).trimmed(), QString());
-        QCOMPARE(readRow(buf, 5, 0, 20).trimmed(), QString());
+        QCOMPARE(cellSlice(buf, 0).trimmed(), QString());
+        QCOMPARE(cellSlice(buf, 5).trimmed(), QString());
         QCOMPARE(QString::fromUtf8(buf.cellAt(0, 1).character()), QStringLiteral(" "));
         // Content starts at (1, 1) with Row0 through Row3.
-        QCOMPARE(readRow(buf, 1, 1, 4), QStringLiteral("Row0"));
-        QCOMPARE(readRow(buf, 4, 1, 4), QStringLiteral("Row3"));
+        QCOMPARE(cellSlice(buf, 1, 1, 4), QStringLiteral("Row0"));
+        QCOMPARE(cellSlice(buf, 4, 1, 4), QStringLiteral("Row3"));
 
         // Clicking top padding margin (1, 0) must not activate row 0.
         terminal->engine()->handleMouseInput(0, 1, 0, false);
@@ -720,9 +642,9 @@ void TestViewsVirtualization::testListViewAndGridViewPadding() {
         // Scroll down 1 row: (1, 1) now displays and activates Row1.
         list->setContentY(1);
         buf.clear();
-        paintItem(terminal, buf, 0, 0);
-        QCOMPARE(readRow(buf, 0, 0, 20).trimmed(), QString());
-        QCOMPARE(readRow(buf, 1, 1, 4), QStringLiteral("Row1"));
+        paintItem(terminal.get(), buf, 0, 0);
+        QCOMPARE(cellSlice(buf, 0).trimmed(), QString());
+        QCOMPARE(cellSlice(buf, 1, 1, 4), QStringLiteral("Row1"));
 
         terminal->engine()->handleMouseInput(0, 1, 1, false);
         terminal->engine()->handleMouseInput(0, 1, 1, true);
@@ -733,8 +655,8 @@ void TestViewsVirtualization::testListViewAndGridViewPadding() {
     // 2. Padded GridView paints cell 0 at (leftPadding, topPadding) without clipping row 0/col 0.
     {
         QQmlEngine engine;
-        QQmlComponent component(&engine);
-        component.setData(R"(
+        QString err;
+        auto grid = createFromQml<GridView>(engine, R"(
             pragma ComponentBehavior: Bound
             import QmlTui
 
@@ -754,23 +676,20 @@ void TestViewsVirtualization::testListViewAndGridViewPadding() {
                 }
             }
         )",
-                          QUrl());
-        QVERIFY2(component.isReady(), qPrintable(component.errorString()));
-        std::unique_ptr<QObject> obj(component.create());
-        auto* grid = qobject_cast<GridView*>(obj.get());
-        QVERIFY(grid != nullptr);
+                                            &err);
+        QVERIFY2(grid, qPrintable(err));
 
         TextGridBuffer buf;
         buf.resize(22, 5);
-        paintItem(grid, buf, 0, 0);
+        paintItem(grid.get(), buf, 0, 0);
 
-        QCOMPARE(readRow(buf, 0, 0, 22).trimmed(), QString());
-        QCOMPARE(readRow(buf, 4, 0, 22).trimmed(), QString());
+        QCOMPARE(cellSlice(buf, 0).trimmed(), QString());
+        QCOMPARE(cellSlice(buf, 4).trimmed(), QString());
         QCOMPARE(QString::fromUtf8(buf.cellAt(0, 1).character()), QStringLiteral(" "));
-        QCOMPARE(readRow(buf, 1, 1, 10).trimmed(), QStringLiteral("C0"));
-        QCOMPARE(readRow(buf, 1, 11, 10).trimmed(), QStringLiteral("C1"));
-        QCOMPARE(readRow(buf, 2, 1, 10).trimmed(), QStringLiteral("C2"));
-        QCOMPARE(readRow(buf, 3, 11, 10).trimmed(), QStringLiteral("C5"));
+        QCOMPARE(cellSlice(buf, 1, 1, 10).trimmed(), QStringLiteral("C0"));
+        QCOMPARE(cellSlice(buf, 1, 11, 10).trimmed(), QStringLiteral("C1"));
+        QCOMPARE(cellSlice(buf, 2, 1, 10).trimmed(), QStringLiteral("C2"));
+        QCOMPARE(cellSlice(buf, 3, 11, 10).trimmed(), QStringLiteral("C5"));
     }
 }
 

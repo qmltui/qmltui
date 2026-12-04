@@ -13,13 +13,34 @@
 #include <QmlTui/Core/Engine/StateGroup.h>
 #include <QmlTui/Core/Engine/Transition.h>
 #include <QmlTui/Core/Engine/Animation.h>
+#include "../TestHelpers.h"
 #include "../TestPaint.h"
 
 using namespace qmltui;
+using qmltui::testing::addQmlTuiImportPath;
+using qmltui::testing::createFromQml;
 
-static void addQmlTuiImportPath(QQmlEngine& engine) {
-    engine.addImportPath(QCoreApplication::applicationDirPath() + QStringLiteral("/../QmlTui"));
+namespace {
+
+std::unique_ptr<Item> loadTestItem(QQmlEngine& engine, const QByteArray& qml, QString* errorOut) {
+    addQmlTuiImportPath(engine);
+    return createFromQml<Item>(engine, qml, errorOut);
 }
+
+QList<PropertyAnimation*> findRunningAnims(QObject* scope) {
+    QList<PropertyAnimation*> running;
+    for (PropertyAnimation* anim : scope->findChildren<PropertyAnimation*>()) {
+        if (anim->running()) running.append(anim);
+    }
+    return running;
+}
+
+PropertyAnimation* findRunningAnim(QObject* scope) {
+    const auto running = findRunningAnims(scope);
+    return running.isEmpty() ? nullptr : running.first();
+}
+
+} // namespace
 
 class TestStates : public QObject {
     Q_OBJECT
@@ -59,10 +80,8 @@ private slots:
 
 void TestStates::testLegacyMapProperties() {
     QQmlEngine engine;
-    addQmlTuiImportPath(engine);
-
-    QQmlComponent component(&engine);
-    component.setData(R"(
+    QString err;
+    auto root = loadTestItem(engine, R"(
         import QtQml
         import QmlTui
         Item {
@@ -81,12 +100,8 @@ void TestStates::testLegacyMapProperties() {
             ]
         }
     )",
-                      QUrl());
-    QVERIFY2(component.isReady(), qPrintable(component.errorString()));
-
-    std::unique_ptr<QObject> object(component.create());
-    auto* root = qobject_cast<Item*>(object.get());
-    QVERIFY(root);
+                             &err);
+    QVERIFY2(root, qPrintable(err));
 
     QCOMPARE(root->property("count").toInt(), 10);
 
@@ -101,10 +116,8 @@ void TestStates::testLegacyMapProperties() {
 
 void TestStates::testLegacyMapActiveKeyRemoval() {
     QQmlEngine engine;
-    addQmlTuiImportPath(engine);
-
-    QQmlComponent component(&engine);
-    component.setData(R"(
+    QString err;
+    auto root = loadTestItem(engine, R"(
         import QtQml
         import QmlTui
         Item {
@@ -124,12 +137,8 @@ void TestStates::testLegacyMapActiveKeyRemoval() {
             ]
         }
     )",
-                      QUrl());
-    QVERIFY2(component.isReady(), qPrintable(component.errorString()));
-
-    std::unique_ptr<QObject> object(component.create());
-    auto* root = qobject_cast<Item*>(object.get());
-    QVERIFY(root);
+                             &err);
+    QVERIFY2(root, qPrintable(err));
 
     root->setState("active");
     QCOMPARE(root->property("a").toInt(), 10);
@@ -151,10 +160,8 @@ void TestStates::testLegacyMapActiveKeyRemoval() {
 
 void TestStates::testLegacyMapTargetChange() {
     QQmlEngine engine;
-    addQmlTuiImportPath(engine);
-
-    QQmlComponent component(&engine);
-    component.setData(R"(
+    QString err;
+    auto root = loadTestItem(engine, R"(
         import QtQml
         import QmlTui
         Item {
@@ -162,10 +169,12 @@ void TestStates::testLegacyMapTargetChange() {
             property Item targetItem: item1
             Item {
                 id: item1
+                objectName: "item1"
                 property int val: 5
             }
             Item {
                 id: item2
+                objectName: "item2"
                 property int val: 10
             }
             states: [
@@ -180,23 +189,11 @@ void TestStates::testLegacyMapTargetChange() {
             ]
         }
     )",
-                      QUrl());
-    QVERIFY2(component.isReady(), qPrintable(component.errorString()));
-
-    std::unique_ptr<QObject> object(component.create());
-    auto* root = qobject_cast<Item*>(object.get());
-    QVERIFY(root);
+                             &err);
+    QVERIFY2(root, qPrintable(err));
 
     auto* item1 = root->findChild<Item*>(QStringLiteral("item1"));
     auto* item2 = root->findChild<Item*>(QStringLiteral("item2"));
-    if (!item1 || !item2) {
-        // Find children by iteration
-        const auto children = root->findChildren<Item*>();
-        if (children.size() >= 2) {
-            item1 = children.at(0);
-            item2 = children.at(1);
-        }
-    }
     QVERIFY(item1);
     QVERIFY(item2);
 
@@ -217,10 +214,8 @@ void TestStates::testLegacyMapTargetChange() {
 
 void TestStates::testObjectDestruction() {
     QQmlEngine engine;
-    addQmlTuiImportPath(engine);
-
-    QQmlComponent component(&engine);
-    component.setData(R"(
+    QString err;
+    auto root = loadTestItem(engine, R"(
         pragma ComponentBehavior: Bound
         import QtQml
         import QmlTui
@@ -244,11 +239,8 @@ void TestStates::testObjectDestruction() {
             }
         }
     )",
-                      QUrl());
-    QVERIFY2(component.isReady(), qPrintable(component.errorString()));
-
-    auto* root = component.create();
-    QVERIFY(root);
+                             &err);
+    QVERIFY2(root, qPrintable(err));
 
     auto* group = root->findChild<StateGroup*>();
     QVERIFY(group);
@@ -263,16 +255,12 @@ void TestStates::testObjectDestruction() {
 
     // StateGroup deactivates / changes state without crash
     group->setState("");
-
-    delete root;
 }
 
 void TestStates::testNonBasicPropertyChangesAndTargetEviction() {
     QQmlEngine engine;
-    addQmlTuiImportPath(engine);
-
-    QQmlComponent component(&engine);
-    component.setData(R"(
+    QString err;
+    auto root = loadTestItem(engine, R"(
         import QtQml
         import QmlTui
         Item {
@@ -312,12 +300,8 @@ void TestStates::testNonBasicPropertyChangesAndTargetEviction() {
             ]
         }
     )",
-                      QUrl());
-    QVERIFY2(component.isReady(), qPrintable(component.errorString()));
-
-    std::unique_ptr<QObject> object(component.create());
-    auto* root = qobject_cast<Item*>(object.get());
-    QVERIFY(root);
+                             &err);
+    QVERIFY2(root, qPrintable(err));
 
     auto* t1 = root->findChild<Item*>(QStringLiteral("t1"));
     auto* t2 = root->findChild<Text*>(QStringLiteral("t2"));
@@ -348,10 +332,8 @@ void TestStates::testNonBasicPropertyChangesAndTargetEviction() {
 
 void TestStates::testDirectSyntaxAndGroupedPaths() {
     QQmlEngine engine;
-    addQmlTuiImportPath(engine);
-
-    QQmlComponent component(&engine);
-    component.setData(R"(
+    QString err;
+    auto root = loadTestItem(engine, R"(
         pragma ComponentBehavior: Bound
         import QtQml
         import QmlTui
@@ -384,12 +366,8 @@ void TestStates::testDirectSyntaxAndGroupedPaths() {
             ]
         }
     )",
-                      QUrl());
-    QVERIFY2(component.isReady(), qPrintable(component.errorString()));
-
-    std::unique_ptr<QObject> object(component.create());
-    auto* root = qobject_cast<Item*>(object.get());
-    QVERIFY(root);
+                             &err);
+    QVERIFY2(root, qPrintable(err));
 
     auto* card = root->findChild<Rectangle*>();
     QVERIFY(card);
@@ -413,10 +391,8 @@ void TestStates::testDirectSyntaxAndGroupedPaths() {
 
 void TestStates::testBindingLifecycleAndRestoration() {
     QQmlEngine engine;
-    addQmlTuiImportPath(engine);
-
-    QQmlComponent component(&engine);
-    component.setData(R"(
+    QString err;
+    auto root = loadTestItem(engine, R"(
         pragma ComponentBehavior: Bound
         import QtQml
         import QmlTui
@@ -440,12 +416,8 @@ void TestStates::testBindingLifecycleAndRestoration() {
             ]
         }
     )",
-                      QUrl());
-    QVERIFY2(component.isReady(), qPrintable(component.errorString()));
-
-    std::unique_ptr<QObject> object(component.create());
-    auto* root = qobject_cast<Item*>(object.get());
-    QVERIFY(root);
+                             &err);
+    QVERIFY2(root, qPrintable(err));
 
     auto* label = root->findChild<Text*>();
     QVERIFY(label);
@@ -473,10 +445,8 @@ void TestStates::testBindingLifecycleAndRestoration() {
 
 void TestStates::testAToBToBaseChainedRestoration() {
     QQmlEngine engine;
-    addQmlTuiImportPath(engine);
-
-    QQmlComponent component(&engine);
-    component.setData(R"(
+    QString err;
+    auto root = loadTestItem(engine, R"(
         pragma ComponentBehavior: Bound
         import QtQml
         import QmlTui
@@ -506,12 +476,8 @@ void TestStates::testAToBToBaseChainedRestoration() {
             ]
         }
     )",
-                      QUrl());
-    QVERIFY2(component.isReady(), qPrintable(component.errorString()));
-
-    std::unique_ptr<QObject> object(component.create());
-    auto* root = qobject_cast<Item*>(object.get());
-    QVERIFY(root);
+                             &err);
+    QVERIFY2(root, qPrintable(err));
 
     auto* target = root->findChild<Item*>();
     QVERIFY(target);
@@ -536,10 +502,8 @@ void TestStates::testAToBToBaseChainedRestoration() {
 
 void TestStates::testExplicitTrueVsFalse() {
     QQmlEngine engine;
-    addQmlTuiImportPath(engine);
-
-    QQmlComponent component(&engine);
-    component.setData(R"(
+    QString err;
+    auto root = loadTestItem(engine, R"(
         pragma ComponentBehavior: Bound
         import QtQml
         import QmlTui
@@ -571,12 +535,8 @@ void TestStates::testExplicitTrueVsFalse() {
             ]
         }
     )",
-                      QUrl());
-    QVERIFY2(component.isReady(), qPrintable(component.errorString()));
-
-    std::unique_ptr<QObject> object(component.create());
-    auto* root = qobject_cast<Item*>(object.get());
-    QVERIFY(root);
+                             &err);
+    QVERIFY2(root, qPrintable(err));
 
     const auto texts = root->findChildren<Text*>();
     QCOMPARE(texts.size(), 2);
@@ -603,10 +563,8 @@ void TestStates::testExplicitTrueVsFalse() {
 
 void TestStates::testRestoreEntryValuesFalse() {
     QQmlEngine engine;
-    addQmlTuiImportPath(engine);
-
-    QQmlComponent component(&engine);
-    component.setData(R"(
+    QString err;
+    auto root = loadTestItem(engine, R"(
         pragma ComponentBehavior: Bound
         import QtQml
         import QmlTui
@@ -628,12 +586,8 @@ void TestStates::testRestoreEntryValuesFalse() {
             ]
         }
     )",
-                      QUrl());
-    QVERIFY2(component.isReady(), qPrintable(component.errorString()));
-
-    std::unique_ptr<QObject> object(component.create());
-    auto* root = qobject_cast<Item*>(object.get());
-    QVERIFY(root);
+                             &err);
+    QVERIFY2(root, qPrintable(err));
 
     auto* label = root->findChild<Text*>();
     QVERIFY(label);
@@ -649,10 +603,8 @@ void TestStates::testRestoreEntryValuesFalse() {
 
 void TestStates::testIndependentStateGroups() {
     QQmlEngine engine;
-    addQmlTuiImportPath(engine);
-
-    QQmlComponent component(&engine);
-    component.setData(R"(
+    QString err;
+    auto root = loadTestItem(engine, R"(
         pragma ComponentBehavior: Bound
         import QtQml
         import QmlTui
@@ -687,12 +639,8 @@ void TestStates::testIndependentStateGroups() {
             }
         }
     )",
-                      QUrl());
-    QVERIFY2(component.isReady(), qPrintable(component.errorString()));
-
-    std::unique_ptr<QObject> object(component.create());
-    auto* root = qobject_cast<Item*>(object.get());
-    QVERIFY(root);
+                             &err);
+    QVERIFY2(root, qPrintable(err));
 
     auto* group = root->findChild<StateGroup*>();
     QVERIFY(group);
@@ -723,10 +671,8 @@ void TestStates::testIndependentStateGroups() {
 
 void TestStates::testAtomicOverlapRejection() {
     QQmlEngine engine;
-    addQmlTuiImportPath(engine);
-
-    QQmlComponent component(&engine);
-    component.setData(R"(
+    QString err;
+    auto root = loadTestItem(engine, R"(
         pragma ComponentBehavior: Bound
         import QtQml
         import QmlTui
@@ -763,12 +709,8 @@ void TestStates::testAtomicOverlapRejection() {
             }
         }
     )",
-                      QUrl());
-    QVERIFY2(component.isReady(), qPrintable(component.errorString()));
-
-    std::unique_ptr<QObject> object(component.create());
-    auto* root = qobject_cast<Item*>(object.get());
-    QVERIFY(root);
+                             &err);
+    QVERIFY2(root, qPrintable(err));
 
     const auto groups = root->findChildren<StateGroup*>();
     QCOMPARE(groups.size(), 2);
@@ -802,10 +744,8 @@ void TestStates::testAtomicOverlapRejection() {
 
 void TestStates::testAliasCollisionRejection() {
     QQmlEngine engine;
-    addQmlTuiImportPath(engine);
-
-    QQmlComponent component(&engine);
-    component.setData(R"(
+    QString err;
+    auto root = loadTestItem(engine, R"(
         pragma ComponentBehavior: Bound
         import QtQml
         import QmlTui
@@ -844,12 +784,8 @@ void TestStates::testAliasCollisionRejection() {
             }
         }
     )",
-                      QUrl());
-    QVERIFY2(component.isReady(), qPrintable(component.errorString()));
-
-    std::unique_ptr<QObject> object(component.create());
-    auto* root = qobject_cast<Item*>(object.get());
-    QVERIFY(root);
+                             &err);
+    QVERIFY2(root, qPrintable(err));
 
     const auto groups = root->findChildren<StateGroup*>();
     QCOMPARE(groups.size(), 2);
@@ -870,10 +806,8 @@ void TestStates::testAliasCollisionRejection() {
 
 void TestStates::testReentrantStateRequests() {
     QQmlEngine engine;
-    addQmlTuiImportPath(engine);
-
-    QQmlComponent component(&engine);
-    component.setData(R"(
+    QString err;
+    auto root = loadTestItem(engine, R"(
         pragma ComponentBehavior: Bound
         import QtQml
         import QmlTui
@@ -904,12 +838,8 @@ void TestStates::testReentrantStateRequests() {
             ]
         }
     )",
-                      QUrl());
-    QVERIFY2(component.isReady(), qPrintable(component.errorString()));
-
-    std::unique_ptr<QObject> object(component.create());
-    auto* root = qobject_cast<Item*>(object.get());
-    QVERIFY(root);
+                             &err);
+    QVERIFY2(root, qPrintable(err));
 
     root->setState("A");
     // Latest pending reentrant request (B) must be honored
@@ -919,10 +849,8 @@ void TestStates::testReentrantStateRequests() {
 
 void TestStates::testZeroDurationTransition() {
     QQmlEngine engine;
-    addQmlTuiImportPath(engine);
-
-    QQmlComponent component(&engine);
-    component.setData(R"(
+    QString err;
+    auto root = loadTestItem(engine, R"(
         pragma ComponentBehavior: Bound
         import QtQml
         import QmlTui
@@ -948,12 +876,8 @@ void TestStates::testZeroDurationTransition() {
             ]
         }
     )",
-                      QUrl());
-    QVERIFY2(component.isReady(), qPrintable(component.errorString()));
-
-    std::unique_ptr<QObject> object(component.create());
-    auto* root = qobject_cast<Item*>(object.get());
-    QVERIFY(root);
+                             &err);
+    QVERIFY2(root, qPrintable(err));
 
     // Apply zero-duration transition: completes synchronously without busy loop
     root->setState("fast");
@@ -963,10 +887,8 @@ void TestStates::testZeroDurationTransition() {
 
 void TestStates::testInterruptedTransitionFromDisplayedValue() {
     QQmlEngine engine;
-    addQmlTuiImportPath(engine);
-
-    QQmlComponent component(&engine);
-    component.setData(R"(
+    QString err;
+    auto root = loadTestItem(engine, R"(
         pragma ComponentBehavior: Bound
         import QtQml
         import QmlTui
@@ -998,12 +920,8 @@ void TestStates::testInterruptedTransitionFromDisplayedValue() {
             ]
         }
     )",
-                      QUrl());
-    QVERIFY2(component.isReady(), qPrintable(component.errorString()));
-
-    std::unique_ptr<QObject> object(component.create());
-    auto* root = qobject_cast<Item*>(object.get());
-    QVERIFY(root);
+                             &err);
+    QVERIFY2(root, qPrintable(err));
 
     QCOMPARE(root->width(), 200);
 
@@ -1031,10 +949,8 @@ void TestStates::testInterruptedTransitionFromDisplayedValue() {
 
 void TestStates::testDuplicateWriteSuppression() {
     QQmlEngine engine;
-    addQmlTuiImportPath(engine);
-
-    QQmlComponent component(&engine);
-    component.setData(R"(
+    QString err;
+    auto root = loadTestItem(engine, R"(
         pragma ComponentBehavior: Bound
         import QtQml
         import QmlTui
@@ -1059,26 +975,19 @@ void TestStates::testDuplicateWriteSuppression() {
             ]
         }
     )",
-                      QUrl());
-    QVERIFY2(component.isReady(), qPrintable(component.errorString()));
-
-    std::unique_ptr<QObject> object(component.create());
-    auto* root = qobject_cast<Item*>(object.get());
-    QVERIFY(root);
+                             &err);
+    QVERIFY2(root, qPrintable(err));
 
     // When endpoint equals current value, no animation is allocated
     root->setState("same");
-    auto* anim = root->findChild<PropertyAnimation*>();
-    QVERIFY(!anim || !anim->running());
+    QVERIFY(!findRunningAnim(root.get()));
     QCOMPARE(root->property("cellX").toInt(), 10);
 }
 
 void TestStates::testBehaviorInteraction() {
     QQmlEngine engine;
-    addQmlTuiImportPath(engine);
-
-    QQmlComponent component(&engine);
-    component.setData(R"(
+    QString err;
+    auto root = loadTestItem(engine, R"(
         pragma ComponentBehavior: Bound
         import QtQml
         import QmlTui
@@ -1116,17 +1025,47 @@ void TestStates::testBehaviorInteraction() {
             ]
         }
     )",
-                      QUrl());
-    QVERIFY2(component.isReady(), qPrintable(component.errorString()));
+                             &err);
+    QVERIFY2(root, qPrintable(err));
 
-    std::unique_ptr<QObject> object(component.create());
-    auto* root = qobject_cast<Item*>(object.get());
-    QVERIFY(root);
+    QVERIFY(findRunningAnims(root.get()).isEmpty());
 
     root->setState("active");
-    // Both animations run: transition for animatedWithTransition, Behavior for animatedWithBehavior
-    const auto anims = root->findChildren<PropertyAnimation*>();
-    QVERIFY(anims.size() >= 2);
+    // Transition runs for animatedWithTransition (100ms, suppressing its 500ms Behavior);
+    // Behavior runs for animatedWithBehavior (200ms).
+    const QList<PropertyAnimation*> running = findRunningAnims(root.get());
+    QCOMPARE(running.size(), 2);
+
+    QPointer<PropertyAnimation> transAnim;
+    QPointer<PropertyAnimation> behaviorAnim;
+    for (PropertyAnimation* anim : running) {
+        if (anim->property() == QLatin1String("animatedWithTransition"))
+            transAnim = anim;
+        else if (anim->property() == QLatin1String("animatedWithBehavior"))
+            behaviorAnim = anim;
+    }
+    QVERIFY(transAnim);
+    QVERIFY(behaviorAnim);
+    QCOMPARE(transAnim->duration(), 100);
+    QCOMPARE(behaviorAnim->duration(), 200);
+
+    // Midpoint ticks interpolate both properties independently.
+    transAnim->tick(0);
+    transAnim->tick(50);
+    QCOMPARE(root->property("animatedWithTransition").toInt(), 50);
+
+    behaviorAnim->tick(0);
+    behaviorAnim->tick(100);
+    QCOMPARE(root->property("animatedWithBehavior").toInt(), 25);
+
+    // Completing both animations commits their final endpoints.
+    transAnim->tick(50);
+    QCOMPARE(root->property("animatedWithTransition").toInt(), 100);
+    QVERIFY(!transAnim || !transAnim->running());
+
+    behaviorAnim->tick(100);
+    QCOMPARE(root->property("animatedWithBehavior").toInt(), 50);
+    QVERIFY(!behaviorAnim || !behaviorAnim->running());
 }
 
 void TestStates::testInvalidDeclarationsRejection() {
@@ -1188,10 +1127,8 @@ void TestStates::testInvalidDeclarationsRejection() {
 
 void TestStates::testTransitionStateBindingDetachedBeforeLiteralState() {
     QQmlEngine engine;
-    addQmlTuiImportPath(engine);
-
-    QQmlComponent component(&engine);
-    component.setData(R"(
+    QString err;
+    auto root = loadTestItem(engine, R"(
         pragma ComponentBehavior: Bound
         import QtQml
         import QmlTui
@@ -1228,12 +1165,8 @@ void TestStates::testTransitionStateBindingDetachedBeforeLiteralState() {
             ]
         }
     )",
-                      QUrl());
-    QVERIFY2(component.isReady(), qPrintable(component.errorString()));
-
-    std::unique_ptr<QObject> object(component.create());
-    auto* root = qobject_cast<Item*>(object.get());
-    QVERIFY(root);
+                             &err);
+    QVERIFY2(root, qPrintable(err));
     QCOMPARE(root->property("value").toInt(), 10);
 
     root->setState("A");
@@ -1243,13 +1176,7 @@ void TestStates::testTransitionStateBindingDetachedBeforeLiteralState() {
 
     // Transition A (binding) -> B (literal 100)
     root->setState("B");
-    PropertyAnimation* runningAnim = nullptr;
-    for (PropertyAnimation* anim : root->findChildren<PropertyAnimation*>()) {
-        if (anim->running()) {
-            runningAnim = anim;
-            break;
-        }
-    }
+    PropertyAnimation* runningAnim = findRunningAnim(root.get());
     QVERIFY(runningAnim);
 
     runningAnim->tick(0);
@@ -1323,8 +1250,8 @@ void TestStates::testCustomBindingsDynamicRetargetAndAttachedOmittedTarget() {
 
     // 1. Dynamic PropertyChanges.target retargeting with custom bindings
     {
-        QQmlComponent component(&engine);
-        component.setData(R"(
+        QString err;
+        auto root = createFromQml<Item>(engine, R"(
             pragma ComponentBehavior: Bound
             import QtQml
             import QmlTui
@@ -1360,12 +1287,8 @@ void TestStates::testCustomBindingsDynamicRetargetAndAttachedOmittedTarget() {
                 ]
             }
         )",
-                          QUrl());
-        QVERIFY2(component.isReady(), qPrintable(component.errorString()));
-
-        std::unique_ptr<QObject> object(component.create());
-        auto* root = qobject_cast<Item*>(object.get());
-        QVERIFY(root);
+                                        &err);
+        QVERIFY2(root, qPrintable(err));
         auto* boxA = root->findChild<Item*>(QStringLiteral("boxA"));
         auto* boxB = root->findChild<Item*>(QStringLiteral("boxB"));
         QVERIFY(boxA && boxB);
@@ -1397,8 +1320,8 @@ void TestStates::testCustomBindingsDynamicRetargetAndAttachedOmittedTarget() {
 
     // 2. Attached property assignment in PropertyChanges with omitted target
     {
-        QQmlComponent component(&engine);
-        component.setData(R"(
+        QString err;
+        auto row = createFromQml<Item>(engine, R"(
             pragma ComponentBehavior: Bound
             import QtQml
             import QmlTui
@@ -1427,17 +1350,13 @@ void TestStates::testCustomBindingsDynamicRetargetAndAttachedOmittedTarget() {
                 }
             }
         )",
-                          QUrl());
-        QVERIFY2(component.isReady(), qPrintable(component.errorString()));
-
-        std::unique_ptr<QObject> object(component.create());
-        auto* row = qobject_cast<Item*>(object.get());
-        QVERIFY(row);
+                                       &err);
+        QVERIFY2(row, qPrintable(err));
         auto* stretchy = row->findChild<Item*>(QStringLiteral("stretchy"));
         QVERIFY(stretchy);
         TextGridBuffer buf;
         buf.resize(40, 2);
-        testing::paintItem(row, buf, 0, 0);
+        testing::paintItem(row.get(), buf, 0, 0);
         QCOMPARE(stretchy->width(), 6);
 
         stretchy->setState("expanded");
@@ -1446,13 +1365,13 @@ void TestStates::testCustomBindingsDynamicRetargetAndAttachedOmittedTarget() {
         QVERIFY(attached);
         QCOMPARE(attached->fillWidth, true);
         QCOMPARE(attached->preferredWidth, 24);
-        testing::paintItem(row, buf, 0, 0);
+        testing::paintItem(row.get(), buf, 0, 0);
         QVERIFY(stretchy->width() >= 29);
 
         stretchy->setState("");
         QCOMPARE(attached->fillWidth, false);
         QCOMPARE(attached->preferredWidth, -1);
-        testing::paintItem(row, buf, 0, 0);
+        testing::paintItem(row.get(), buf, 0, 0);
         QCOMPARE(stretchy->width(), 6);
     }
 }
@@ -1517,17 +1436,10 @@ void TestStates::testTransitionTargetDestroyedMidTransition() {
     QQmlEngine engine;
     addQmlTuiImportPath(engine);
 
-    auto findRunningAnim = [](QObject* scope) -> PropertyAnimation* {
-        for (PropertyAnimation* anim : scope->findChildren<PropertyAnimation*>()) {
-            if (anim->running()) return anim;
-        }
-        return nullptr;
-    };
-
     // 1. Destroying a Transition target mid-flight stops and deletes its running animation.
     {
-        QQmlComponent component(&engine);
-        component.setData(R"(
+        QString err;
+        auto root = createFromQml<Item>(engine, R"(
             import QtQml
             import QmlTui
             Item {
@@ -1551,19 +1463,15 @@ void TestStates::testTransitionTargetDestroyedMidTransition() {
                 ]
             }
         )",
-                          QUrl());
-        QVERIFY2(component.isReady(), qPrintable(component.errorString()));
-
-        std::unique_ptr<QObject> object(component.create());
-        auto* root = qobject_cast<Item*>(object.get());
-        QVERIFY(root);
+                                        &err);
+        QVERIFY2(root, qPrintable(err));
 
         auto victim = std::make_unique<Item>();
         victim->setWidth(10);
         root->setProperty("victim", QVariant::fromValue(victim.get()));
 
         root->setState("go");
-        QPointer<PropertyAnimation> running = findRunningAnim(root);
+        QPointer<PropertyAnimation> running = findRunningAnim(root.get());
         QVERIFY(running);
         running->tick(0);
         running->tick(30);
@@ -1571,7 +1479,7 @@ void TestStates::testTransitionTargetDestroyedMidTransition() {
 
         victim.reset();
         QVERIFY(!running);
-        QVERIFY(!findRunningAnim(root));
+        QVERIFY(!findRunningAnim(root.get()));
         QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
     }
 
@@ -1579,8 +1487,8 @@ void TestStates::testTransitionTargetDestroyedMidTransition() {
     // 2. Destination binding on a destroyed Transition target must never install onto a dead
     // QObject.
     {
-        QQmlComponent component(&engine);
-        component.setData(R"(
+        QString err;
+        auto root = createFromQml<Item>(engine, R"(
             pragma ComponentBehavior: Bound
             import QtQml
             import QmlTui
@@ -1606,12 +1514,8 @@ void TestStates::testTransitionTargetDestroyedMidTransition() {
                 ]
             }
         )",
-                          QUrl());
-        QVERIFY2(component.isReady(), qPrintable(component.errorString()));
-
-        std::unique_ptr<QObject> object(component.create());
-        auto* root = qobject_cast<Item*>(object.get());
-        QVERIFY(root);
+                                        &err);
+        QVERIFY2(root, qPrintable(err));
 
         auto victim = std::make_unique<Item>();
         victim->setWidth(20);
@@ -1620,7 +1524,7 @@ void TestStates::testTransitionTargetDestroyedMidTransition() {
         root->setProperty("victim", QVariant::fromValue(victim.get()));
 
         root->setState("go");
-        QPointer<PropertyAnimation> running = findRunningAnim(root);
+        QPointer<PropertyAnimation> running = findRunningAnim(root.get());
         QVERIFY(running);
 
         victim.reset();
@@ -1634,17 +1538,8 @@ void TestStates::testTransitionTargetDestroyedMidTransition() {
 
 void TestStates::testColorTransitionStringLiteralsAndZeroDelta() {
     QQmlEngine engine;
-    addQmlTuiImportPath(engine);
-
-    auto findRunningAnim = [](QObject* scope) -> PropertyAnimation* {
-        for (PropertyAnimation* anim : scope->findChildren<PropertyAnimation*>()) {
-            if (anim->running()) return anim;
-        }
-        return nullptr;
-    };
-
-    QQmlComponent component(&engine);
-    component.setData(R"(
+    QString err;
+    auto root = loadTestItem(engine, R"(
         import QtQml
         import QmlTui
         Item {
@@ -1682,21 +1577,17 @@ void TestStates::testColorTransitionStringLiteralsAndZeroDelta() {
             ]
         }
     )",
-                      QUrl());
-    QVERIFY2(component.isReady(), qPrintable(component.errorString()));
-
-    std::unique_ptr<QObject> object(component.create());
-    auto* root = qobject_cast<Item*>(object.get());
-    QVERIFY(root);
+                             &err);
+    QVERIFY2(root, qPrintable(err));
 
     // "cyan" -> "#00ffff" represents the exact same RGB color: zero-delta suppresses animation.
     root->setState("sameHex");
-    QVERIFY(!findRunningAnim(root));
+    QVERIFY(!findRunningAnim(root.get()));
     QCOMPARE(root->property("accent").value<Color>(), Color::fromString(QStringLiteral("#00ffff")));
 
     // Non-"color"-named property of type `color` with named string literal matches ColorAnimation.
     root->setState("namedTarget");
-    PropertyAnimation* anim = findRunningAnim(root);
+    PropertyAnimation* anim = findRunningAnim(root.get());
     QVERIFY(anim);
     QVERIFY(qobject_cast<ColorAnimation*>(anim) != nullptr);
     anim->tick(0);
@@ -1709,7 +1600,7 @@ void TestStates::testColorTransitionStringLiteralsAndZeroDelta() {
 
     // ANSI string literal ("ansi:red") also matches ColorAnimation on `property color accent`.
     root->setState("ansiTarget");
-    PropertyAnimation* ansiAnim = findRunningAnim(root);
+    PropertyAnimation* ansiAnim = findRunningAnim(root.get());
     QVERIFY(ansiAnim);
     QVERIFY(qobject_cast<ColorAnimation*>(ansiAnim) != nullptr);
     ansiAnim->tick(0);
@@ -1719,18 +1610,9 @@ void TestStates::testColorTransitionStringLiteralsAndZeroDelta() {
 }
 
 void TestStates::testReverseTransitionToBaseAndInterruption() {
-    auto findRunningAnim = [](QObject* obj) -> PropertyAnimation* {
-        for (PropertyAnimation* anim : obj->findChildren<PropertyAnimation*>()) {
-            if (anim->running()) return anim;
-        }
-        return nullptr;
-    };
-
     QQmlEngine engine;
-    addQmlTuiImportPath(engine);
-
-    QQmlComponent component(&engine);
-    component.setData(R"(
+    QString err;
+    auto root = loadTestItem(engine, R"(
         import QtQml
         import QmlTui
         Item {
@@ -1758,17 +1640,13 @@ void TestStates::testReverseTransitionToBaseAndInterruption() {
             ]
         }
     )",
-                      QUrl());
-    QVERIFY2(component.isReady(), qPrintable(component.errorString()));
-
-    std::unique_ptr<QObject> object(component.create());
-    auto* root = qobject_cast<Item*>(object.get());
-    QVERIFY(root);
+                             &err);
+    QVERIFY2(root, qPrintable(err));
     QCOMPARE(root->property("sizeVal").toInt(), 10);
 
     // Enter expanded state and finish transition.
     root->setState("expanded");
-    PropertyAnimation* enterAnim = findRunningAnim(root);
+    PropertyAnimation* enterAnim = findRunningAnim(root.get());
     QVERIFY(enterAnim);
     enterAnim->tick(0);
     enterAnim->tick(100);
@@ -1776,7 +1654,7 @@ void TestStates::testReverseTransitionToBaseAndInterruption() {
 
     // Exit to base state "": Transition animates smoothly back to 10.
     root->setState("");
-    PropertyAnimation* exitAnim = findRunningAnim(root);
+    PropertyAnimation* exitAnim = findRunningAnim(root.get());
     QVERIFY(exitAnim);
     exitAnim->tick(0);
     exitAnim->tick(50);
@@ -1785,7 +1663,7 @@ void TestStates::testReverseTransitionToBaseAndInterruption() {
 
     // Interrupt mid-revert by re-entering "expanded": original base value (10) must be preserved.
     root->setState("expanded");
-    PropertyAnimation* reenterAnim = findRunningAnim(root);
+    PropertyAnimation* reenterAnim = findRunningAnim(root.get());
     QVERIFY(reenterAnim);
     reenterAnim->tick(0);
     reenterAnim->tick(100);
@@ -1793,7 +1671,7 @@ void TestStates::testReverseTransitionToBaseAndInterruption() {
 
     // Now exit to base state "" to completion.
     root->setState("");
-    PropertyAnimation* finalExitAnim = findRunningAnim(root);
+    PropertyAnimation* finalExitAnim = findRunningAnim(root.get());
     QVERIFY(finalExitAnim);
     finalExitAnim->tick(0);
     finalExitAnim->tick(100);
@@ -1807,18 +1685,9 @@ void TestStates::testReverseTransitionToBaseAndInterruption() {
 }
 
 void TestStates::testReverseColorEndpointsAndMidRevertOwnership() {
-    auto findRunningAnim = [](QObject* obj) -> PropertyAnimation* {
-        for (PropertyAnimation* anim : obj->findChildren<PropertyAnimation*>()) {
-            if (anim->running()) return anim;
-        }
-        return nullptr;
-    };
-
     QQmlEngine engine;
-    addQmlTuiImportPath(engine);
-
-    QQmlComponent component(&engine);
-    component.setData(R"(
+    QString err;
+    auto object = loadTestItem(engine, R"(
         import QtQml
         import QmlTui
         Item {
@@ -1860,10 +1729,8 @@ void TestStates::testReverseColorEndpointsAndMidRevertOwnership() {
             }
         }
     )",
-                      QUrl());
-    QVERIFY2(component.isReady(), qPrintable(component.errorString()));
-
-    std::unique_ptr<QObject> object(component.create());
+                               &err);
+    QVERIFY2(object, qPrintable(err));
     auto* box = object->findChild<Rectangle*>(QStringLiteral("box"));
     auto* rival = object->findChild<StateGroup*>(QStringLiteral("rival"));
     QVERIFY(box);

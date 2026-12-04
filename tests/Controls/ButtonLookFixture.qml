@@ -68,7 +68,9 @@ Terminal {
         text: "Slow"
     }
     Keys.onPressed: event => {
-        if (event.key === Qt.Key_Q)
+        if (event.key === Qt.Key_Q) {
             Qt.quit();
+            event.accepted = true;
+        }
     }
 }

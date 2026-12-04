@@ -298,6 +298,9 @@ void TestLoader::propagatesExplicitSize() {
 }
 
 void TestLoader::reportsErrorOnInvalidSource() {
+    QTemporaryDir tempDir;
+    QVERIFY(tempDir.isValid());
+
     QQmlEngine engine;
     addQmlTuiImportPath(engine);
 
@@ -306,7 +309,7 @@ void TestLoader::reportsErrorOnInvalidSource() {
         import QmlTui
         Loader { source: "missing_component_file.qml" }
     )",
-                      QUrl::fromLocalFile(QStringLiteral("/tmp/Host.qml")));
+                      QUrl::fromLocalFile(tempDir.filePath(QStringLiteral("Host.qml"))));
     QVERIFY2(component.isReady(), qPrintable(component.errorString()));
 
     std::unique_ptr<QObject> object(component.create());

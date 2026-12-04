@@ -311,7 +311,7 @@ void TestTextInput::testTerminalCursorCustomization() {
     QCOMPARE(Color::toArgb(buffer.cellAt(1, 0).fgColor),
              static_cast<uint32_t>(0xFFFFFF00)); // yellow ARGB
 
-    // Test clear(), overwriteMode(), placeholderColor(), autoScroll()
+    // Test clear(), placeholderColor(), and overwriteMode()
     input.setWidth(15);
     input.setHeight(1);
     input.setPlaceholderText("Enter name...");

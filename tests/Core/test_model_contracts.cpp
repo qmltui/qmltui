@@ -1,7 +1,8 @@
-// Plan 07: "any QAbstractItemModel renders correctly". This file grows into the
-// view x model acceptance matrix (WP7). WP2 starts it with the nested-model
-// diagnostic and the rootIndex property on the flat views.
+// Acceptance contracts ensuring any QAbstractItemModel renders cleanly across
+// ListView, GridView, Repeater, TableView, and TreeView: nested-model
+// diagnostics, rootIndex subtrees, lazy fetchMore, and the view x model matrix.
 #include <QTest>
+#include <QScopeGuard>
 #include <QSignalSpy>
 #include <QRegularExpression>
 #include <QQmlEngine>
@@ -50,9 +51,10 @@ public:
         return parent.isValid() ? 0 : m_loaded;
     }
     QVariant data(const QModelIndex& index, int role) const override {
-        return index.isValid() && role == Qt::DisplayRole
-                   ? QVariant(QStringLiteral("row %1").arg(index.row()))
-                   : QVariant();
+        if (!index.isValid() || role != Qt::DisplayRole) return {};
+        if (m_resetOnly) return QStringLiteral("only");
+        if (index.row() == 0 && m_renamedFirst) return QStringLiteral("ROW 0");
+        return QStringLiteral("row %1").arg(index.row());
     }
     QHash<int, QByteArray> roleNames() const override { return {{Qt::DisplayRole, "display"}}; }
     bool canFetchMore(const QModelIndex& parent) const override {
@@ -66,9 +68,22 @@ public:
         m_loaded += count;
         endInsertRows();
     }
+    void renameFirst() {
+        m_renamedFirst = true;
+        if (m_loaded > 0) emit dataChanged(index(0), index(0), {Qt::DisplayRole});
+    }
+    void resetToSingle() {
+        beginResetModel();
+        m_total = 1;
+        m_loaded = 1;
+        m_resetOnly = true;
+        endResetModel();
+    }
 
 private:
     int m_total, m_pageSize, m_loaded = 0;
+    bool m_renamedFirst = false;
+    bool m_resetOnly = false;
 };
 
 // Directories whose children exist only after fetchMore(), like QFileSystemModel.
@@ -100,6 +115,7 @@ public:
 class PlainTableModel final : public QAbstractTableModel {
 public:
     QList<int> rows{0, 1, 2, 3};
+    QSet<int> renamed;
     int next = 4;
     int rowCount(const QModelIndex& parent = {}) const override {
         return parent.isValid() ? 0 : int(rows.size());
@@ -108,12 +124,16 @@ public:
         return parent.isValid() ? 0 : 3;
     }
     QVariant data(const QModelIndex& index, int role) const override {
-        return index.isValid() && role == Qt::DisplayRole
-                   ? QVariant(
-                         QStringLiteral("c%1r%2").arg(index.column()).arg(rows.at(index.row())))
-                   : QVariant();
+        if (!index.isValid() || role != Qt::DisplayRole) return {};
+        const int id = rows.at(index.row());
+        const QString label = QStringLiteral("c%1r%2").arg(index.column()).arg(id);
+        return renamed.contains(id) ? label.toUpper() : label;
     }
-    void rename(int row) { emit dataChanged(index(row, 0), index(row, 2)); }
+    void rename(int row) {
+        if (row < 0 || row >= rows.size()) return;
+        renamed.insert(rows.at(row));
+        emit dataChanged(index(row, 0), index(row, 2), {Qt::DisplayRole});
+    }
     void append() {
         beginInsertRows({}, int(rows.size()), int(rows.size()));
         rows.append(next++);
@@ -127,6 +147,7 @@ public:
     void resetTo(int count) {
         beginResetModel();
         rows.clear();
+        renamed.clear();
         for (int i = 0; i < count; ++i)
             rows.append(i);
         endResetModel();
@@ -223,14 +244,25 @@ private slots:
     }
 
     void flatModelDoesNotWarn() {
+        static QStringList* activeWarnings = nullptr;
+        QStringList warnings;
+        activeWarnings = &warnings;
+        const auto previousHandler = qInstallMessageHandler(
+            [](QtMsgType type, const QMessageLogContext&, const QString& msg) {
+                if (activeWarnings && type == QtWarningMsg) activeWarnings->append(msg);
+            });
+        const auto restoreHandler = qScopeGuard([&] {
+            qInstallMessageHandler(previousHandler);
+            activeWarnings = nullptr;
+        });
+
         QStandardItemModel model;
         for (int i = 0; i < 3; ++i)
             model.appendRow(new QStandardItem(QStringLiteral("row %1").arg(i)));
         ViewFixture f;
-        // Any warning here would fail the test through QTest's default handler
-        // only if it matched an ignoreMessage; assert on output instead.
         QVERIFY2(f.create(&model, listQml), qPrintable(f.component.errorString()));
         QVERIFY(f.text().contains("row 2"));
+        QVERIFY2(warnings.isEmpty(), qPrintable(warnings.join(QLatin1Char('\n'))));
     }
 
     void rootIndexShowsSubtree_data() {
@@ -283,7 +315,7 @@ private slots:
         QVERIFY(!f.text().contains("leaf"));
     }
 
-    // WP3: GridView keeps delegate indexes and positions in sync through
+    // GridView keeps delegate indexes and positions in sync through
     // structural changes while only the viewport window exists.
     void gridViewFollowsInsertsAndRemovals() {
         QStandardItemModel model;
@@ -342,7 +374,7 @@ private slots:
         QVERIFY(f.text().trimmed().isEmpty());
     }
 
-    // WP5: views drive canFetchMore/fetchMore.
+    // Views drive canFetchMore/fetchMore.
     void listViewFetchesPagesOnScroll() {
         BatchModel model(500, 50);
         ViewFixture f;
@@ -440,7 +472,7 @@ private slots:
         QVERIFY(f.text().contains("file 0.1"));
     }
 
-    // WP7: the view x model acceptance matrix. Each view is bound to each
+    // View x model acceptance matrix. Each view is bound to each
     // model kind and must show the first row, follow a data change, an
     // insert, a removal, and a reset, without warnings other than the nested
     // rows one for tree models in flat views.
@@ -463,12 +495,10 @@ private slots:
         QAbstractItemModel* model = nullptr;
         std::function<void()> change, insert, remove, reset;
         QString first, changed, inserted, removed;
-        int initialRows = 0;
         if (modelKind == "stringList") {
             auto* m = new QStringListModel({"alpha", "beta", "gamma"});
             owner.reset(m);
             model = m;
-            initialRows = 3;
             first = "alpha";
             changed = "ALPHA";
             inserted = "delta";
@@ -484,7 +514,6 @@ private slots:
             auto* m = new QStandardItemModel;
             for (const char* label : {"alpha", "beta", "gamma"})
                 m->appendRow(new QStandardItem(label));
-            initialRows = 3;
             first = "alpha";
             changed = "ALPHA";
             inserted = "delta";
@@ -511,7 +540,6 @@ private slots:
             auto* m = tree.release();
             owner.reset(m);
             model = m;
-            initialRows = 2;
             first = "group 0";
             changed = "GROUP 0";
             inserted = "group 2";
@@ -527,24 +555,22 @@ private slots:
             auto* m = new BatchModel(30, 10);
             owner.reset(m);
             model = m;
-            initialRows = 10;
-            // Pages land below the viewport; growth is checked on the model.
+            // Pages land below the viewport; growth is verified via rowCount().
             first = "row 0";
-            changed = "row 0";
-            inserted = "row 0";
-            change = [m] { emit m->dataChanged(m->index(0), m->index(0)); };
+            changed = "ROW 0";
+            inserted = "ROW 0";
+            change = [m] { m->renameFirst(); };
             insert = [m] { m->fetchMore({}); };
             remove = [] {};
-            reset = [m] { m->fetchMore({}); };
+            reset = [m] { m->resetToSingle(); };
         } else {
             auto* m = new PlainTableModel;
             owner.reset(m);
             model = m;
-            initialRows = 4;
             first = "c0r0";
-            changed = "c0r0";
+            changed = "C0R0";
             inserted = "c0r4";
-            removed = "c0r0";
+            removed = "C0R0";
             change = [m] { m->rename(0); };
             insert = [m] { m->append(); };
             remove = [m] { m->removeFirst(); };
@@ -580,7 +606,6 @@ private slots:
         if (flatViewOnTree) QTest::ignoreMessage(QtWarningMsg, nestedWarning);
         QVERIFY2(f.create(model, qml), qPrintable(f.component.errorString()));
         QVERIFY2(f.text().contains(first), qPrintable(view + "/" + modelKind + "\n" + f.text()));
-        Q_UNUSED(initialRows);
 
         change();
         f.paint();
@@ -603,7 +628,8 @@ private slots:
         reset();
         f.paint();
         if (modelKind == "batch")
-            QVERIFY2(f.text().contains("row 0"), qPrintable(f.text()));
+            QVERIFY2(f.text().contains("only") && !f.text().contains("row 1"),
+                     qPrintable(f.text()));
         else if (modelKind == "plainTable")
             QVERIFY2(f.text().contains("c0r0") && !f.text().contains("c0r1"), qPrintable(f.text()));
         else

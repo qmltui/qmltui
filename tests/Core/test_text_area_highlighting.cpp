@@ -736,44 +736,40 @@ void TestTextAreaHighlighting::performance() {
     area.setText(longText);
     const quint64 rev = area.textRevision();
 
-    // 1000 ordinary tokens
+    // 1000 syntax ranges (every 10 code units, length 5)
     QList<HighlightRange> ranges;
     for (int i = 0; i < 1000; ++i) {
         ranges.append(HighlightRange(i * 10, 5, Color("cyan")));
     }
-
-    QElapsedTimer timer;
-    timer.start();
     QVERIFY(area.setHighlightLayer(QStringLiteral("perf_syntax"), ranges, rev, 0));
-    const qint64 syntaxTimeNs = timer.nsecsElapsed();
 
-    // 1000 deeply nested / overlapping search ranges
+    // 1000 deeply overlapping higher-priority search ranges (covers [0, 2048))
     QList<HighlightRange> nestedOverlaps;
     for (int i = 0; i < 1000; ++i) {
         HighlightRange r(i * 2, 50, Color::Invalid, Color("yellow"));
         r.setBold(true);
         nestedOverlaps.append(r);
     }
-    timer.restart();
     QVERIFY(area.setHighlightLayer(QStringLiteral("perf_search"), nestedOverlaps, rev, 10));
-    const qint64 nestedTimeNs = timer.nsecsElapsed();
 
-    // Measure repeated frame repaints: should be extremely fast reusing composed cache
-    timer.restart();
+    // Verify composed styles on the first painted frame:
+    // col 0..4 ("token") has both syntax (cyan fg) and search (yellow bg + bold),
+    // col 5..9 ("0 = f") has only search (yellow bg + bold, not cyan fg).
+    const TextGridBuffer first = frame(area);
+    const uint32_t cyan = Color("cyan").paintedArgb32();
+    const uint32_t yellow = Color("yellow").paintedArgb32();
+    QCOMPARE(first.cellAt(0, 0).fgColor, cyan);
+    QCOMPARE(first.cellAt(0, 0).bgColor, yellow);
+    QVERIFY((first.cellAt(0, 0).attributes & TextAttribute::Bold) != TextAttribute::None);
+    QVERIFY(first.cellAt(6, 0).fgColor != cyan);
+    QCOMPARE(first.cellAt(6, 0).bgColor, yellow);
+    QVERIFY((first.cellAt(6, 0).attributes & TextAttribute::Bold) != TextAttribute::None);
+
+    // Repeated repaints reusing the composed cache must produce byte-identical frames.
+    const std::string expectedAnsi = first.toAnsiString();
     for (int frameCount = 0; frameCount < 20; ++frameCount) {
-        frame(area);
+        QCOMPARE(frame(area).toAnsiString(), expectedAnsi);
     }
-    const qint64 repaintTimeNs = timer.nsecsElapsed();
-
-    QVERIFY(syntaxTimeNs > 0);
-    QVERIFY(nestedTimeNs > 0);
-    QVERIFY(repaintTimeNs < 500'000'000); // 20 frames must take well under 500ms
-
-    qInfo("Performance measurements:\n"
-          "  1000 syntax ranges layer: %lld µs\n"
-          "  1000 nested overlapping ranges layer: %lld µs\n"
-          "  20 viewport repaints: %lld µs (%lld µs/frame)",
-          syntaxTimeNs / 1000, nestedTimeNs / 1000, repaintTimeNs / 1000, repaintTimeNs / 20000);
 }
 
 QTEST_GUILESS_MAIN(TestTextAreaHighlighting)

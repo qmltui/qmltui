@@ -1,6 +1,7 @@
 #include "Formatters.h"
 
 #include <QCoreApplication>
+#include <QDeadlineTimer>
 #include <QDir>
 #include <QElapsedTimer>
 #include <QFile>
@@ -281,6 +282,53 @@ class RunnerSessionTest : public QObject {
         }
         return {proc.exitStatus() == QProcess::NormalExit ? proc.exitCode() : -102,
                 proc.readAllStandardOutput(), proc.readAllStandardError()};
+    }
+
+    bool waitForSessionCount(const QString& sessionDir, int expected, int timeoutMs = 5000) {
+        QDeadlineTimer deadline(timeoutMs);
+        while (!deadline.hasExpired()) {
+            const auto listed = runLauncher(
+                {QStringLiteral("session"), QStringLiteral("list"), QStringLiteral("--json")},
+                sessionDir);
+            if (listed.code == 0 &&
+                parseLastJsonLine(listed.out).value(QStringLiteral("sessions")).toArray().size() ==
+                    expected) {
+                return true;
+            }
+            QThread::msleep(25);
+        }
+        return false;
+    }
+
+    bool waitForWatcherCount(const QString& sessionDir, const QString& session, int expected,
+                             int timeoutMs = 5000) {
+        QDeadlineTimer deadline(timeoutMs);
+        while (!deadline.hasExpired()) {
+            const auto st =
+                runLauncher({QStringLiteral("s"), QStringLiteral("status"),
+                             QStringLiteral("--session"), session, QStringLiteral("--json")},
+                            sessionDir);
+            if (st.code == 0 &&
+                parseLastJsonLine(st.out).value(QStringLiteral("watchers")).toInt(-1) == expected) {
+                return true;
+            }
+            QThread::msleep(25);
+        }
+        return false;
+    }
+
+    bool waitForProcessOutput(QProcess& proc, QByteArray& buffer, QByteArrayView needle,
+                              bool readStderr = false, int timeoutMs = 5000) {
+        QDeadlineTimer deadline(timeoutMs);
+        auto drain = [&] {
+            buffer.append(readStderr ? proc.readAllStandardError() : proc.readAllStandardOutput());
+        };
+        drain();
+        while (!deadline.hasExpired() && !buffer.contains(needle)) {
+            proc.waitForReadyRead(100);
+            drain();
+        }
+        return buffer.contains(needle);
     }
 
 private slots:
@@ -575,13 +623,7 @@ private slots:
         QCOMPARE(obj.value(QStringLiteral("exitStatus")).toString(), QStringLiteral("normal"));
 
         // Daemon cleans up automatically after child exits.
-        QThread::msleep(100);
-        const auto listRes = runLauncher(
-            {QStringLiteral("session"), QStringLiteral("list"), QStringLiteral("--json")},
-            sessionDir);
-        QCOMPARE(listRes.code, 0);
-        QCOMPARE(parseLastJsonLine(listRes.out).value(QStringLiteral("sessions")).toArray().size(),
-                 0);
+        QVERIFY(waitForSessionCount(sessionDir, 0));
     }
 
     void sessionInlineScrollback() {
@@ -743,13 +785,7 @@ private slots:
                              sessionDir)
                      .code,
                  0);
-        QThread::msleep(750);
-        const auto afterIdle = runLauncher(
-            {QStringLiteral("session"), QStringLiteral("list"), QStringLiteral("--json")},
-            sessionDir);
-        QCOMPARE(afterIdle.code, 0);
-        QCOMPARE(
-            parseLastJsonLine(afterIdle.out).value(QStringLiteral("sessions")).toArray().size(), 0);
+        QVERIFY(waitForSessionCount(sessionDir, 0));
     }
 
     void sessionLiveForegroundAndWatch() {
@@ -778,22 +814,8 @@ private slots:
         QVERIFY2(liveTerm.waitForStarted(5000), qPrintable(liveTerm.errorString()));
 
         // Wait until the live daemon registers itself
-        QElapsedTimer waitReady;
-        waitReady.start();
-        bool found = false;
-        while (waitReady.elapsed() < 5000) {
-            const auto listed = runLauncher(
-                {QStringLiteral("session"), QStringLiteral("list"), QStringLiteral("--json")},
-                sessionDir);
-            if (listed.code == 0 &&
-                parseLastJsonLine(listed.out).value(QStringLiteral("sessions")).toArray().size() ==
-                    1) {
-                found = true;
-                break;
-            }
-            QThread::msleep(50);
-        }
-        QVERIFY2(found, qPrintable(QString::fromUtf8(liveTerm.readAllStandardError())));
+        QVERIFY2(waitForSessionCount(sessionDir, 1),
+                 qPrintable(QString::fromUtf8(liveTerm.readAllStandardError())));
 
         // Drive the live session from Terminal 2
         const auto pressed = runLauncher({QStringLiteral("session"), QStringLiteral("press"),
@@ -833,12 +855,7 @@ private slots:
         QVERIFY2(watcher.waitForStarted(5000), qPrintable(watcher.errorString()));
 
         QByteArray watchOut;
-        QElapsedTimer waitInitial;
-        waitInitial.start();
-        while (waitInitial.elapsed() < 5000 && !watchOut.contains("TESTRUNNER FIXTURE")) {
-            if (watcher.waitForReadyRead(100)) watchOut.append(watcher.readAllStandardOutput());
-        }
-        QVERIFY2(watchOut.contains("TESTRUNNER FIXTURE"),
+        QVERIFY2(waitForProcessOutput(watcher, watchOut, "TESTRUNNER FIXTURE"),
                  qPrintable(QString::fromUtf8(watcher.readAllStandardError())));
 
         QCOMPARE(runLauncher({QStringLiteral("session"), QStringLiteral("press"),
@@ -985,7 +1002,7 @@ private slots:
         QVERIFY(finalText.contains(QStringLiteral("INPUT: hi there")));
     }
 
-    void sessionConcurrencyAndRobustness() {
+    void sessionConcurrentRequestsAndErrorRecovery() {
         QTemporaryDir temp;
         QVERIFY(temp.isValid());
         const QString sessionDir = temp.filePath(QStringLiteral("sessions"));
@@ -1009,14 +1026,19 @@ private slots:
         QVERIFY(started.out.contains("TESTRUNNER FIXTURE"));
         QVERIFY(!started.out.contains("0123456789"));
 
-        // 2. Concurrent requests serialize cleanly and `list` does not stall
+        // 2. Concurrent requests serialize cleanly and `list` does not stall.
+        // Issue `stats` before `sleep 600` over one batch connection so we observe
+        // the socket handshake deterministically before running concurrent requests.
         QProcess sleepProc;
         sleepProc.setProcessEnvironment(baseEnv(sessionDir));
-        sleepProc.start(launcherBinary(),
-                        {QStringLiteral("s"), QStringLiteral("sleep"), QStringLiteral("600"),
-                         QStringLiteral("--no-frame"), QStringLiteral("--json")});
+        sleepProc.start(launcherBinary(), {QStringLiteral("s"), QStringLiteral("batch"),
+                                           QStringLiteral("conc"), QStringLiteral("--no-frame")});
         QVERIFY(sleepProc.waitForStarted(5000));
-        QThread::msleep(150);
+        sleepProc.write("stats\nsleep 600\n");
+        sleepProc.closeWriteChannel();
+        QByteArray sleepOut;
+        QVERIFY2(waitForProcessOutput(sleepProc, sleepOut, "FrameStats:"),
+                 qPrintable(QString::fromUtf8(sleepProc.readAllStandardError())));
 
         const auto listDuringSleep = runLauncher(
             {QStringLiteral("s"), QStringLiteral("list"), QStringLiteral("--json")}, sessionDir);
@@ -1026,6 +1048,7 @@ private slots:
                      .toArray()
                      .size(),
                  1);
+        QVERIFY(sleepProc.state() == QProcess::Running);
 
         const auto pressDuringSleep =
             runLauncher({QStringLiteral("s"), QStringLiteral("press"), QStringLiteral("k"),
@@ -1094,7 +1117,35 @@ private slots:
         QVERIFY2(frameDiff.out.contains("INPUT: abc"),
                  qPrintable(QString::fromUtf8(frameDiff.out)));
 
-        // 6. `tree --json` does not duplicate tree in `result`, and text tree shows focusPolicy
+        stoppedAll = true;
+        QCOMPARE(runLauncher({QStringLiteral("s"), QStringLiteral("stop"), QStringLiteral("--all")},
+                             sessionDir)
+                     .code,
+                 0);
+    }
+
+    void sessionInspectionCliValidationAndExport() {
+        QTemporaryDir temp;
+        QVERIFY(temp.isValid());
+        const QString sessionDir = temp.filePath(QStringLiteral("sessions"));
+        bool stoppedAll = false;
+        const auto cleanup = qScopeGuard([&] {
+            if (!stoppedAll) {
+                (void)runLauncher(
+                    {QStringLiteral("s"), QStringLiteral("stop"), QStringLiteral("--all")},
+                    sessionDir);
+            }
+        });
+
+        QCOMPARE(
+            runLauncher({QStringLiteral("s"), QStringLiteral("start"), QStringLiteral("--name"),
+                         QStringLiteral("insp"), QStringLiteral("--clock"), QStringLiteral("real"),
+                         QStringLiteral("--"), fixtureBinary()},
+                        sessionDir)
+                .code,
+            0);
+
+        // 1. `tree --json` does not duplicate tree in `result`, and text tree shows focusPolicy
         const auto treeJson = runLauncher(
             {QStringLiteral("s"), QStringLiteral("tree"), QStringLiteral("--json")}, sessionDir);
         QCOMPARE(treeJson.code, 0);
@@ -1106,7 +1157,7 @@ private slots:
         QCOMPARE(treeText.code, 0);
         QVERIFY(treeText.out.contains("focusPolicy="));
 
-        // 7. `--json` is honored on CLI usage / invalid-option errors
+        // 2. `--json` is honored on CLI usage / invalid-option errors
         const auto badArityJson = runLauncher({QStringLiteral("s"), QStringLiteral("click"),
                                                QStringLiteral("1"), QStringLiteral("--json")},
                                               sessionDir);
@@ -1126,7 +1177,7 @@ private slots:
                     .toString()
                     .contains(QStringLiteral("--button")));
 
-        // 8. Multi-token eval + --no-record + export header & semicolons
+        // 3. Multi-token eval + --no-record + export header
         const auto multiEval = runLauncher(
             {QStringLiteral("s"), QStringLiteral("eval"), QStringLiteral("app.size().columns"),
              QStringLiteral("+"), QStringLiteral("1"), QStringLiteral("--no-record"),
@@ -1142,18 +1193,18 @@ private slots:
             exported.out.contains("// Recorded from qmltui-runner session (80x24, clock=real)"));
         QVERIFY(!exported.out.contains("app.size().columns"));
 
-        // 9. `batch` rejects invalid `mode` with exit code 2
+        // 4. `batch` rejects invalid `mode` with exit code 2
         QProcess badModeBatch;
         badModeBatch.setProcessEnvironment(baseEnv(sessionDir));
         badModeBatch.start(launcherBinary(),
-                           {QStringLiteral("s"), QStringLiteral("batch"), QStringLiteral("conc")});
+                           {QStringLiteral("s"), QStringLiteral("batch"), QStringLiteral("insp")});
         QVERIFY(badModeBatch.waitForStarted(5000));
         badModeBatch.write("mode bogus\nstats\n");
         badModeBatch.closeWriteChannel();
         QVERIFY(badModeBatch.waitForFinished(10000));
         QCOMPARE(badModeBatch.exitCode(), 2);
 
-        // 10. `connect` `stop --export` failure reports error without claiming stop, then stops
+        // 5. `connect` `stop --export` failure reports error without claiming stop, then stops
         // cleanly
         const QString blockerFile = temp.filePath(QStringLiteral("blocker"));
         QFile blocker(blockerFile);
@@ -1165,7 +1216,7 @@ private slots:
         QProcess connectStop;
         connectStop.setProcessEnvironment(baseEnv(sessionDir));
         connectStop.start(launcherBinary(), {QStringLiteral("s"), QStringLiteral("connect"),
-                                             QStringLiteral("conc"), QStringLiteral("--no-frame")});
+                                             QStringLiteral("insp"), QStringLiteral("--no-frame")});
         QVERIFY(connectStop.waitForStarted(5000));
         connectStop.write(
             QStringLiteral("stop --export \"%1\"\nstop\n").arg(badExportPath).toUtf8());
@@ -1175,9 +1226,24 @@ private slots:
         const QByteArray connOut = connectStop.readAllStandardOutput();
         const QByteArray connErr = connectStop.readAllStandardError();
         QVERIFY2(connErr.contains("Error:"), qPrintable(QString::fromUtf8(connErr)));
-        QCOMPARE(connOut.count("Stopped session conc"), 1);
+        QCOMPARE(connOut.count("Stopped session insp"), 1);
+        stoppedAll = true;
+    }
 
-        // 11. Inline `scrollback` prints once (no duplicate `Result:`) and supports
+    void sessionInlineScrollbackAssertionsAndSelfQuitArtifacts() {
+        QTemporaryDir temp;
+        QVERIFY(temp.isValid());
+        const QString sessionDir = temp.filePath(QStringLiteral("sessions"));
+        bool stoppedAll = false;
+        const auto cleanup = qScopeGuard([&] {
+            if (!stoppedAll) {
+                (void)runLauncher(
+                    {QStringLiteral("s"), QStringLiteral("stop"), QStringLiteral("--all")},
+                    sessionDir);
+            }
+        });
+
+        // 1. Inline `scrollback` prints once (no duplicate `Result:`) and supports
         // expect-scrollback
         QCOMPARE(
             runLauncher({QStringLiteral("s"), QStringLiteral("start"), QStringLiteral("--name"),
@@ -1226,7 +1292,7 @@ private slots:
                      .code,
                  0);
 
-        // 12. Self-quit with --record writes result.json & final.txt so --clean-artifacts works
+        // 2. Self-quit with --record writes result.json & final.txt so --clean-artifacts works
         const QString selfQuitArt = temp.filePath(QStringLiteral("selfquit-art"));
         QCOMPARE(
             runLauncher({QStringLiteral("s"), QStringLiteral("start"), QStringLiteral("--name"),
@@ -1336,7 +1402,7 @@ private slots:
                  0);
     }
 
-    void sessionRecordPauseResumeAndMaxIdle() {
+    void sessionRecordPauseResumeLifecycle() {
         QTemporaryDir temp;
         QVERIFY(temp.isValid());
         const QString sessionDir = temp.filePath(QStringLiteral("sessions"));
@@ -1349,15 +1415,6 @@ private slots:
                     sessionDir);
             }
         });
-
-        // --max-idle-ms without --record is rejected at startup.
-        QCOMPARE(
-            runLauncher({QStringLiteral("s"), QStringLiteral("start"), QStringLiteral("--name"),
-                         QStringLiteral("badrec"), QStringLiteral("--max-idle-ms"),
-                         QStringLiteral("500"), QStringLiteral("--"), fixtureBinary()},
-                        sessionDir)
-                .code,
-            2);
 
         QCOMPARE(runLauncher(
                      {QStringLiteral("s"), QStringLiteral("start"), QStringLiteral("--name"),
@@ -1457,14 +1514,6 @@ private slots:
         QVERIFY2(statusPaused.out.contains("Recording: paused (paused_flow.cast)"),
                  qPrintable(QString::fromUtf8(statusPaused.out)));
 
-        // --max-idle-ms is rejected on pause/resume/stop.
-        QCOMPARE(
-            runLauncher({QStringLiteral("s"), QStringLiteral("record"), QStringLiteral("resume"),
-                         QStringLiteral("--max-idle-ms"), QStringLiteral("200")},
-                        sessionDir)
-                .code,
-            2);
-
         // While paused, advance 2000ms of live timer churn, resize, and type into input.
         QCOMPARE(runLauncher({QStringLiteral("s"), QStringLiteral("advance"),
                               QStringLiteral("2000"), QStringLiteral("--quiet")},
@@ -1519,51 +1568,6 @@ private slots:
                      .code,
                  0);
 
-        // Second recording with --max-idle-ms 200 collapses a 1500ms idle gap.
-        QCOMPARE(
-            runLauncher({QStringLiteral("s"), QStringLiteral("record"), QStringLiteral("start"),
-                         QStringLiteral("capped.cast"), QStringLiteral("--max-idle-ms"),
-                         QStringLiteral("200"), QStringLiteral("--quiet")},
-                        sessionDir)
-                .code,
-            0);
-        const auto statusCapped =
-            runLauncher({QStringLiteral("s"), QStringLiteral("status")}, sessionDir);
-        QCOMPARE(statusCapped.code, 0);
-        QVERIFY(statusCapped.out.contains("Recording: active (capped.cast) [maxIdleMs=200]"));
-        // Pause timer first so the 1500ms advance is a true idle gap.
-        QCOMPARE(runLauncher({QStringLiteral("s"), QStringLiteral("press"), QStringLiteral("Tab"),
-                              QStringLiteral("--quiet")},
-                             sessionDir)
-                     .code,
-                 0);
-        QCOMPARE(runLauncher({QStringLiteral("s"), QStringLiteral("eval"),
-                              QStringLiteral("app.rootObject().ticking = false"),
-                              QStringLiteral("--no-record"), QStringLiteral("--quiet")},
-                             sessionDir)
-                     .code,
-                 0);
-        QCOMPARE(runLauncher({QStringLiteral("s"), QStringLiteral("marker"), QStringLiteral("m1"),
-                              QStringLiteral("--quiet")},
-                             sessionDir)
-                     .code,
-                 0);
-        QCOMPARE(runLauncher({QStringLiteral("s"), QStringLiteral("advance"),
-                              QStringLiteral("1500"), QStringLiteral("--quiet")},
-                             sessionDir)
-                     .code,
-                 0);
-        QCOMPARE(runLauncher({QStringLiteral("s"), QStringLiteral("marker"), QStringLiteral("m2"),
-                              QStringLiteral("--quiet")},
-                             sessionDir)
-                     .code,
-                 0);
-        QCOMPARE(runLauncher({QStringLiteral("s"), QStringLiteral("record"), QStringLiteral("stop"),
-                              QStringLiteral("--quiet")},
-                             sessionDir)
-                     .code,
-                 0);
-
         // Verify exported script includes only valid pause/resume/start calls (no failed no-ops).
         const auto exported =
             runLauncher({QStringLiteral("s"), QStringLiteral("export")}, sessionDir);
@@ -1572,7 +1576,6 @@ private slots:
         QCOMPARE(exported.out.count("app.pauseRecording();"), 1);
         QCOMPARE(exported.out.count("app.resumeRecording();"), 1);
         QVERIFY(!exported.out.contains("orphan"));
-        QVERIFY(exported.out.contains("app.startRecording(\"capped.cast\", { maxIdleMs: 200 });"));
 
         stopped = true;
         QCOMPARE(
@@ -1618,6 +1621,100 @@ private slots:
         // Post-resume full repaint writes "INPUT: hidden"; subsequent diff writes "after".
         QVERIFY(allOutput.contains("INPUT: hidden"));
         QVERIFY(allOutput.contains("after"));
+    }
+
+    void sessionRecordMaxIdleClamping() {
+        QTemporaryDir temp;
+        QVERIFY(temp.isValid());
+        const QString sessionDir = temp.filePath(QStringLiteral("sessions"));
+        const QString artifacts = temp.filePath(QStringLiteral("maxidle-artifacts"));
+        bool stopped = false;
+        const auto cleanup = qScopeGuard([&] {
+            if (!stopped) {
+                (void)runLauncher(
+                    {QStringLiteral("s"), QStringLiteral("stop"), QStringLiteral("--all")},
+                    sessionDir);
+            }
+        });
+
+        // --max-idle-ms without --record is rejected at startup.
+        QCOMPARE(
+            runLauncher({QStringLiteral("s"), QStringLiteral("start"), QStringLiteral("--name"),
+                         QStringLiteral("badrec"), QStringLiteral("--max-idle-ms"),
+                         QStringLiteral("500"), QStringLiteral("--"), fixtureBinary()},
+                        sessionDir)
+                .code,
+            2);
+
+        QCOMPARE(runLauncher(
+                     {QStringLiteral("s"), QStringLiteral("start"), QStringLiteral("--name"),
+                      QStringLiteral("cprec"), QStringLiteral("--clock"), QStringLiteral("virtual"),
+                      QStringLiteral("--columns"), QStringLiteral("80"), QStringLiteral("--rows"),
+                      QStringLiteral("24"), QStringLiteral("--artifacts"), artifacts,
+                      QStringLiteral("--"), fixtureBinary()},
+                     sessionDir)
+                     .code,
+                 0);
+
+        // --max-idle-ms is rejected on pause/resume/stop.
+        QCOMPARE(
+            runLauncher({QStringLiteral("s"), QStringLiteral("record"), QStringLiteral("resume"),
+                         QStringLiteral("--max-idle-ms"), QStringLiteral("200")},
+                        sessionDir)
+                .code,
+            2);
+
+        // Recording with --max-idle-ms 200 collapses a 1500ms idle gap.
+        QCOMPARE(
+            runLauncher({QStringLiteral("s"), QStringLiteral("record"), QStringLiteral("start"),
+                         QStringLiteral("capped.cast"), QStringLiteral("--max-idle-ms"),
+                         QStringLiteral("200"), QStringLiteral("--quiet")},
+                        sessionDir)
+                .code,
+            0);
+        const auto statusCapped =
+            runLauncher({QStringLiteral("s"), QStringLiteral("status")}, sessionDir);
+        QCOMPARE(statusCapped.code, 0);
+        QVERIFY(statusCapped.out.contains("Recording: active (capped.cast) [maxIdleMs=200]"));
+
+        // Advance past the initial 75ms startup timer so the 1500ms advance is a true idle gap.
+        QCOMPARE(runLauncher({QStringLiteral("s"), QStringLiteral("advance"), QStringLiteral("100"),
+                              QStringLiteral("--quiet")},
+                             sessionDir)
+                     .code,
+                 0);
+        QCOMPARE(runLauncher({QStringLiteral("s"), QStringLiteral("marker"), QStringLiteral("m1"),
+                              QStringLiteral("--quiet")},
+                             sessionDir)
+                     .code,
+                 0);
+        QCOMPARE(runLauncher({QStringLiteral("s"), QStringLiteral("advance"),
+                              QStringLiteral("1500"), QStringLiteral("--quiet")},
+                             sessionDir)
+                     .code,
+                 0);
+        QCOMPARE(runLauncher({QStringLiteral("s"), QStringLiteral("marker"), QStringLiteral("m2"),
+                              QStringLiteral("--quiet")},
+                             sessionDir)
+                     .code,
+                 0);
+        QCOMPARE(runLauncher({QStringLiteral("s"), QStringLiteral("record"), QStringLiteral("stop"),
+                              QStringLiteral("--quiet")},
+                             sessionDir)
+                     .code,
+                 0);
+
+        const auto exported =
+            runLauncher({QStringLiteral("s"), QStringLiteral("export")}, sessionDir);
+        QCOMPARE(exported.code, 0);
+        QVERIFY(exported.out.contains("app.startRecording(\"capped.cast\", { maxIdleMs: 200 });"));
+
+        stopped = true;
+        QCOMPARE(
+            runLauncher({QStringLiteral("s"), QStringLiteral("stop"), QStringLiteral("--quiet")},
+                        sessionDir)
+                .code,
+            0);
 
         // Audit capped.cast: 1500ms gap between m1 and m2 clamped to <= 200ms.
         QFile cappedCast(QDir(artifacts).filePath(QStringLiteral("capped.cast")));
@@ -1785,7 +1882,7 @@ private slots:
         QVERIFY(stopAllQuiet.out.isEmpty());
     }
 
-    void sessionWatchIdleReattachAndTtySizing() {
+    void sessionWatchIdleReattach() {
         QTemporaryDir temp;
         QVERIFY(temp.isValid());
         const QString sessionDir = temp.filePath(QStringLiteral("sessions"));
@@ -1815,26 +1912,19 @@ private slots:
                                     QStringLiteral("--session"), QStringLiteral("idlew")});
         QVERIFY(w1.waitForStarted(5000));
         QByteArray w1Out;
-        QElapsedTimer wait1;
-        wait1.start();
-        while (wait1.elapsed() < 5000 && !w1Out.contains("SIZE: 100x30")) {
-            if (w1.waitForReadyRead(100)) w1Out.append(w1.readAllStandardOutput());
-        }
-        QVERIFY2(w1Out.contains("SIZE: 100x30"), qPrintable(QString::fromUtf8(w1Out)));
+        QVERIFY2(waitForProcessOutput(w1, w1Out, "SIZE: 100x30"),
+                 qPrintable(QString::fromUtf8(w1Out)));
 
         // Status reports 1 attached watcher.
-        const auto st1 = runLauncher(
-            {QStringLiteral("s"), QStringLiteral("status"), QStringLiteral("--json")}, sessionDir);
-        QCOMPARE(st1.code, 0);
-        QCOMPARE(parseLastJsonLine(st1.out).value(QStringLiteral("watchers")).toInt(), 1);
+        QVERIFY(waitForWatcherCount(sessionDir, QStringLiteral("idlew"), 1));
 
-        // Detach w1 and wait for daemon to observe disconnect and disable liveStream.
+        // Detach w1 and wait until daemon observes disconnect and disables liveStream.
         w1.terminate();
         if (!w1.waitForFinished(3000)) {
             w1.kill();
             w1.waitForFinished(1000);
         }
-        QThread::msleep(150);
+        QVERIFY(waitForWatcherCount(sessionDir, QStringLiteral("idlew"), 0));
 
         // Mutate while unwatched.
         QCOMPARE(runLauncher({QStringLiteral("s"), QStringLiteral("press"), QStringLiteral("k"),
@@ -1851,17 +1941,34 @@ private slots:
                                     QStringLiteral("--session"), QStringLiteral("idlew")});
         QVERIFY(w2.waitForStarted(5000));
         QByteArray w2Out;
-        QElapsedTimer wait2;
-        wait2.start();
-        while (wait2.elapsed() < 5000 && !w2Out.contains("STATUS: KEY K")) {
-            if (w2.waitForReadyRead(100)) w2Out.append(w2.readAllStandardOutput());
-        }
-        QVERIFY2(w2Out.contains("STATUS: KEY K"), qPrintable(QString::fromUtf8(w2Out)));
+        QVERIFY2(waitForProcessOutput(w2, w2Out, "STATUS: KEY K"),
+                 qPrintable(QString::fromUtf8(w2Out)));
         QVERIFY2(!w2Out.contains("STATUS: READY"),
                  "Watcher 2 received stale pre-mutation frame from Watcher 1");
 
-        // 3. Re-attach race while a command is in flight: disconnect w2 during a real sleep
-        // and immediately attach w3; w3 must stay subscribed and see subsequent frames.
+        w2.kill();
+        w2.waitForFinished(2000);
+        stopped = true;
+        QCOMPARE(runLauncher({QStringLiteral("s"), QStringLiteral("stop"), QStringLiteral("--all"),
+                              QStringLiteral("--quiet")},
+                             sessionDir)
+                     .code,
+                 0);
+    }
+
+    void sessionWatchReattachDuringInFlightCommand() {
+        QTemporaryDir temp;
+        QVERIFY(temp.isValid());
+        const QString sessionDir = temp.filePath(QStringLiteral("sessions"));
+        bool stopped = false;
+        const auto cleanup = qScopeGuard([&] {
+            if (!stopped) {
+                (void)runLauncher(
+                    {QStringLiteral("s"), QStringLiteral("stop"), QStringLiteral("--all")},
+                    sessionDir);
+            }
+        });
+
         QCOMPARE(
             runLauncher({QStringLiteral("s"), QStringLiteral("start"), QStringLiteral("--name"),
                          QStringLiteral("racew"), QStringLiteral("--clock"), QStringLiteral("real"),
@@ -1875,20 +1982,21 @@ private slots:
                                      QStringLiteral("--session"), QStringLiteral("racew")});
         QVERIFY(rw1.waitForStarted(5000));
         QByteArray rw1Out;
-        QElapsedTimer waitRw1;
-        waitRw1.start();
-        while (waitRw1.elapsed() < 5000 && !rw1Out.contains("TESTRUNNER FIXTURE")) {
-            if (rw1.waitForReadyRead(100)) rw1Out.append(rw1.readAllStandardOutput());
-        }
-        QVERIFY(rw1Out.contains("TESTRUNNER FIXTURE"));
+        QVERIFY(waitForProcessOutput(rw1, rw1Out, "TESTRUNNER FIXTURE"));
 
+        // Issue `stats` before `sleep 450` over one batch connection so the sleep is
+        // queued on the daemon before disconnecting rw1 and attaching rw2.
         QProcess sleepCmd;
         sleepCmd.setProcessEnvironment(baseEnv(sessionDir));
-        sleepCmd.start(launcherBinary(), {QStringLiteral("s"), QStringLiteral("sleep"),
-                                          QStringLiteral("450"), QStringLiteral("--session"),
-                                          QStringLiteral("racew"), QStringLiteral("--quiet")});
+        sleepCmd.start(launcherBinary(), {QStringLiteral("s"), QStringLiteral("batch"),
+                                          QStringLiteral("racew"), QStringLiteral("--no-frame")});
         QVERIFY(sleepCmd.waitForStarted(5000));
-        QThread::msleep(100);
+        sleepCmd.write("stats\nsleep 450\n");
+        sleepCmd.closeWriteChannel();
+        QByteArray sleepOut;
+        QVERIFY2(waitForProcessOutput(sleepCmd, sleepOut, "FrameStats:"),
+                 qPrintable(QString::fromUtf8(sleepCmd.readAllStandardError())));
+
         rw1.kill();
         rw1.waitForFinished(2000);
 
@@ -1907,45 +2015,56 @@ private slots:
                      .code,
                  0);
         QByteArray rw2Out;
-        QElapsedTimer waitRw2;
-        waitRw2.start();
-        while (waitRw2.elapsed() < 5000 && !rw2Out.contains("STATUS: KEY K")) {
-            if (rw2.waitForReadyRead(100)) rw2Out.append(rw2.readAllStandardOutput());
-        }
-        QVERIFY2(rw2Out.contains("STATUS: KEY K"),
+        QVERIFY2(waitForProcessOutput(rw2, rw2Out, "STATUS: KEY K"),
                  "Watcher attached during in-flight command lost liveStream subscription");
         rw2.kill();
         rw2.waitForFinished(2000);
-        w2.kill();
-        w2.waitForFinished(2000);
+
+        stopped = true;
         QCOMPARE(
             runLauncher({QStringLiteral("s"), QStringLiteral("stop"), QStringLiteral("--session"),
                          QStringLiteral("racew"), QStringLiteral("--quiet")},
                         sessionDir)
                 .code,
             0);
+    }
 
-        // 4. Non-TTY `watch --fit` emits a non-fatal warning and still streams frames.
+    void sessionWatchFitAndPtySizing() {
+        QTemporaryDir temp;
+        QVERIFY(temp.isValid());
+        const QString sessionDir = temp.filePath(QStringLiteral("sessions"));
+        bool stopped = false;
+        const auto cleanup = qScopeGuard([&] {
+            if (!stopped) {
+                (void)runLauncher(
+                    {QStringLiteral("s"), QStringLiteral("stop"), QStringLiteral("--all")},
+                    sessionDir);
+            }
+        });
+
+        QCOMPARE(runLauncher(
+                     {QStringLiteral("s"), QStringLiteral("start"), QStringLiteral("--name"),
+                      QStringLiteral("ptyw"), QStringLiteral("--clock"), QStringLiteral("virtual"),
+                      QStringLiteral("--columns"), QStringLiteral("100"), QStringLiteral("--rows"),
+                      QStringLiteral("30"), QStringLiteral("--"), fixtureBinary()},
+                     sessionDir)
+                     .code,
+                 0);
+
+        // 1. Non-TTY `watch --fit` emits a non-fatal warning and still streams frames.
         QProcess fitNonTty;
         fitNonTty.setProcessEnvironment(baseEnv(sessionDir));
         fitNonTty.start(launcherBinary(),
                         {QStringLiteral("s"), QStringLiteral("watch"), QStringLiteral("--fit"),
-                         QStringLiteral("--session"), QStringLiteral("idlew")});
+                         QStringLiteral("--session"), QStringLiteral("ptyw")});
         QVERIFY(fitNonTty.waitForStarted(5000));
         QByteArray fitErr;
-        QElapsedTimer waitFitWarn;
-        waitFitWarn.start();
-        while (waitFitWarn.elapsed() < 3000 && !fitErr.contains("--fit ignored")) {
-            if (fitNonTty.waitForReadyRead(100))
-                fitErr.append(fitNonTty.readAllStandardError());
-            else
-                fitErr.append(fitNonTty.readAllStandardError());
-        }
-        QVERIFY2(fitErr.contains("--fit ignored"), qPrintable(QString::fromUtf8(fitErr)));
+        QVERIFY2(waitForProcessOutput(fitNonTty, fitErr, "--fit ignored", true, 3000),
+                 qPrintable(QString::fromUtf8(fitErr)));
         fitNonTty.kill();
         fitNonTty.waitForFinished(2000);
 
-        // 5. Real PTY test (Unix): verify smaller-TTY warning, non-wrapping notice bar,
+        // 2. Real PTY test (Unix): verify smaller-TTY warning, non-wrapping notice bar,
         // live clearance on PTY grow, and `--fit` auto-resizing on attach + resize.
         const QString python = QStandardPaths::findExecutable(QStringLiteral("python3"));
         if (!python.isEmpty()) {
@@ -1956,10 +2075,10 @@ private slots:
             if (checkPty.waitForFinished(3000) && checkPty.exitCode() == 0) {
                 QProcess warnPty;
                 warnPty.setProcessEnvironment(baseEnv(sessionDir));
-                warnPty.start(python, {QStringLiteral("-c"), ptyScript, launcherBinary(),
-                                       sessionDir, QStringLiteral("idlew"), QStringLiteral("warn"),
-                                       QStringLiteral("60"), QStringLiteral("16"),
-                                       QStringLiteral("110"), QStringLiteral("34")});
+                warnPty.start(python,
+                              {QStringLiteral("-c"), ptyScript, launcherBinary(), sessionDir,
+                               QStringLiteral("ptyw"), QStringLiteral("warn"), QStringLiteral("60"),
+                               QStringLiteral("16"), QStringLiteral("110"), QStringLiteral("34")});
                 QVERIFY(warnPty.waitForFinished(12000));
                 QVERIFY2(warnPty.exitCode() == 0,
                          qPrintable(QString::fromUtf8(warnPty.readAllStandardError())));
@@ -1968,7 +2087,7 @@ private slots:
                 stalledPty.setProcessEnvironment(baseEnv(sessionDir));
                 stalledPty.start(python,
                                  {QStringLiteral("-c"), ptyScript, launcherBinary(), sessionDir,
-                                  QStringLiteral("idlew"), QStringLiteral("stalled_sigint"),
+                                  QStringLiteral("ptyw"), QStringLiteral("stalled_sigint"),
                                   QStringLiteral("100"), QStringLiteral("30"),
                                   QStringLiteral("100"), QStringLiteral("30")});
                 QVERIFY(stalledPty.waitForFinished(12000));
@@ -1979,15 +2098,15 @@ private slots:
                 fitPty.setProcessEnvironment(baseEnv(sessionDir));
                 fitPty.start(python,
                              {QStringLiteral("-c"), ptyScript, launcherBinary(), sessionDir,
-                              QStringLiteral("idlew"), QStringLiteral("fit"), QStringLiteral("72"),
+                              QStringLiteral("ptyw"), QStringLiteral("fit"), QStringLiteral("72"),
                               QStringLiteral("20"), QStringLiteral("84"), QStringLiteral("22")});
                 QVERIFY(fitPty.waitForFinished(12000));
                 QVERIFY2(fitPty.exitCode() == 0,
                          qPrintable(QString::fromUtf8(fitPty.readAllStandardError())));
 
                 const auto stFit = runLauncher({QStringLiteral("s"), QStringLiteral("status"),
-                                                QStringLiteral("--session"),
-                                                QStringLiteral("idlew"), QStringLiteral("--json")},
+                                                QStringLiteral("--session"), QStringLiteral("ptyw"),
+                                                QStringLiteral("--json")},
                                                sessionDir);
                 QCOMPARE(stFit.code, 0);
                 const QJsonObject vp =

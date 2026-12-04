@@ -192,9 +192,6 @@ void TestColorDepth::testQuantisedColoursDeduplicate() {
     QCOMPARE(occurrenceCount(trueColor, "38;2;"), 2);
 }
 
-QTEST_MAIN(TestColorDepth)
-#include "test_color_depth.moc"
-
 void TestColorDepth::testAnsiNamesParseToIndices() {
     // Bare CSS/SVG color names resolve to literal 24-bit RGB, matching hex strings.
     const Color red("red");
@@ -355,3 +352,6 @@ void TestColorDepth::testAnsiNamesKeepIndexAtEveryDepth() {
     const std::string mono = encode(ColorDepth::Mono, namedYellowOnNavy);
     QVERIFY(mono.find("93") == std::string::npos);
 }
+
+QTEST_MAIN(TestColorDepth)
+#include "test_color_depth.moc"

@@ -23,6 +23,7 @@
 #include <memory>
 #include <vector>
 #include "../TestPaint.h"
+#include "BenchmarkModels.h"
 
 namespace {
 
@@ -62,13 +63,7 @@ public:
     }
 };
 
-double percentileUs(std::vector<qint64> samples, double fraction) {
-    if (samples.empty()) return 0.0;
-    std::sort(samples.begin(), samples.end());
-    const auto idx = static_cast<size_t>(
-        std::clamp<double>(std::ceil(samples.size() * fraction) - 1.0, 0.0, samples.size() - 1.0));
-    return samples[idx] / 1000.0;
-}
+using qmltui::bench::percentileUs;
 
 struct OperationResult {
     QString operation;

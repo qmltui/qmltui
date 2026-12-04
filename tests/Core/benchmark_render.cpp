@@ -41,27 +41,13 @@
 #include <QmlTui/Core/Primitives/Cell.h>
 #include <QmlTui/Core/Primitives/Color.h>
 #include "../TestPaint.h"
+#include "BenchmarkModels.h"
 
 namespace {
 
-class CountModel final : public QAbstractListModel {
-public:
-    explicit CountModel(int count, QObject* parent = nullptr)
-        : QAbstractListModel(parent), m_count(count) {}
-
-    int rowCount(const QModelIndex& parent = {}) const override {
-        return parent.isValid() ? 0 : m_count;
-    }
-
-    QVariant data(const QModelIndex& index, int role) const override {
-        return index.isValid() && role == Qt::DisplayRole ? QVariant(index.row()) : QVariant();
-    }
-
-    QHash<int, QByteArray> roleNames() const override { return {{Qt::DisplayRole, "display"}}; }
-
-private:
-    int m_count;
-};
+using CountModel = qmltui::bench::IntCountModel;
+using qmltui::bench::percentileInt;
+using qmltui::bench::percentileUs;
 
 struct Sample {
     qint64 paintNs = 0;
@@ -100,22 +86,6 @@ using Mutation = std::function<void(qmltui::Item*, int frame)>;
 
 int warmUpFrames = 10;
 int measuredFrames = 200;
-
-double percentileUs(std::vector<qint64> values, double fraction) {
-    if (values.empty()) return 0.0;
-    std::sort(values.begin(), values.end());
-    const auto index = static_cast<size_t>(
-        std::clamp<double>(std::ceil(values.size() * fraction) - 1.0, 0.0, values.size() - 1.0));
-    return values[index] / 1000.0;
-}
-
-qint64 percentileInt(std::vector<qint64> values, double fraction) {
-    if (values.empty()) return 0;
-    std::sort(values.begin(), values.end());
-    const auto index = static_cast<size_t>(
-        std::clamp<double>(std::ceil(values.size() * fraction) - 1.0, 0.0, values.size() - 1.0));
-    return values[index];
-}
 
 Result summarize(const QString& scenario, int width, int height, bool idle,
                  const std::vector<Sample>& samples) {

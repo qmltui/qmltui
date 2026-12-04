@@ -1,8 +1,8 @@
-// Behaviour of the QML-written controls that the reference pages state:
-// StackView depth and page ownership, StackLayout following its children,
-// TabBar's index surviving declaration order, disabled controls ignoring
-// input, Slider snapping clicks to stepSize, ProgressBar style glyphs, and
-// the internals of RadioButton and BusyIndicator staying off the public API.
+// Behaviour of the controls that the reference pages state: StackView depth
+// and page ownership, TabBar's index surviving declaration order, disabled
+// controls ignoring input, Slider snapping clicks to stepSize, ProgressBar
+// style glyphs, and the internals of RadioButton and BusyIndicator staying off
+// the public API.
 // Note: moc treats a # inside a raw string as a directive, so QML in this file
 // uses named colours, never "#rrggbb".
 #include <QTest>
@@ -20,8 +20,10 @@
 #include <QmlTui/Core/Primitives/Cell.h>
 #include <QmlTui/Core/Items/Terminal.h>
 #include <QmlTui/Core/Engine/TerminalEngine.h>
+#include "../TestHelpers.h"
 
 using namespace qmltui;
+using qmltui::testing::frameText;
 
 namespace {
 class CustomRoleListModel : public QAbstractListModel {
@@ -79,26 +81,12 @@ private:
     QList<Entry> m_entries;
 };
 
-QString frameText(TerminalEngine* engine) {
-    const auto frame = engine->currentFrame();
-    if (!frame) return {};
-    QString text;
-    for (int y = 0; y < frame->height(); ++y) {
-        for (int x = 0; x < frame->width(); ++x)
-            if (!frame->cellAt(x, y).continuation)
-                text += QString::fromUtf8(frame->cellAt(x, y).character().toByteArray());
-        text += '\n';
-    }
-    return text;
-}
-
 std::unique_ptr<QObject> load(QQmlEngine& qml, const char* source, Terminal** terminal) {
-    QQmlComponent component(&qml);
-    component.setData(QByteArray("import QtQml\nimport QmlTui\nimport QmlTui.Controls\n") + source,
-                      QUrl());
-    std::unique_ptr<QObject> object(component.create());
-    if (!object) qWarning() << component.errorString();
-    *terminal = qobject_cast<Terminal*>(object.get());
+    QString err;
+    auto object = qmltui::testing::createFromQml<Terminal>(
+        qml, QByteArray("import QtQml\nimport QmlTui\nimport QmlTui.Controls\n") + source, &err);
+    if (!object) qWarning() << err;
+    *terminal = object.get();
     return object;
 }
 } // namespace
@@ -362,7 +350,8 @@ Terminal {
         QCOMPARE(QPoint(label->x(), label->y()), QPoint(2, 1));
         auto* wide = terminal->findChild<Item*>("wide");
         QCOMPARE(wide->property("availableWidth").toInt(), 16);
-        QVERIFY2(text.contains("│         Go       │") || text.contains(" Go "), qPrintable(text));
+        QVERIFY2(rows.size() > 5 && rows[5].left(20) == QStringLiteral("│        Go        │"),
+                 qPrintable(text));
         auto* shortButton = terminal->findChild<Item*>("short");
         QCOMPARE(shortButton->property("availableHeight").toInt(), 0);
         QVERIFY2(text.contains("Row"), qPrintable(text)); // centred despite no padded room
@@ -1041,14 +1030,29 @@ Terminal {
         QVERIFY(host);
         QVERIFY(host->property("tipVisible").toBool());
         QTRY_VERIFY(frameText(engine).contains(QStringLiteral("alpha")));
-        QVERIFY(frameText(engine).contains(QStringLiteral("gamma")));
+        const QString wrappedFrame = frameText(engine);
+        const QStringList tipRows = wrappedFrame.split('\n');
+        int alphaRow = -1;
+        int gammaRow = -1;
+        for (int r = 0; r < tipRows.size(); ++r) {
+            if (tipRows[r].contains(QStringLiteral("alpha"))) alphaRow = r;
+            if (tipRows[r].contains(QStringLiteral("gamma"))) gammaRow = r;
+        }
+        QVERIFY2(alphaRow >= 0 && gammaRow >= 0, qPrintable(wrappedFrame));
+        QVERIFY2(gammaRow > alphaRow,
+                 qPrintable(QStringLiteral("Expected ToolTip to wrap across rows (alpha=%1, "
+                                           "gamma=%2):\n%3")
+                                .arg(alphaRow)
+                                .arg(gammaRow)
+                                .arg(wrappedFrame)));
 
         // Wait for timeout to hide the tip
         QTRY_VERIFY(!host->property("tipVisible").toBool());
+        QTRY_VERIFY(!frameText(engine).contains(QStringLiteral("alpha")));
 
         // Moving the mouse over the parent must NOT re-open an explicit non-hover ToolTip
         engine->handleMouseInput(3, 1, 0, false, true);
-        QTest::qWait(20);
+        QCoreApplication::processEvents();
         QVERIFY(!host->property("tipVisible").toBool());
     }
 

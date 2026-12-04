@@ -351,13 +351,11 @@ void TestTextGridBuffer::testTextFormatModes() {
     text.setTextFormat(Text::PlainText);
     QCOMPARE(text.width(), 11); // "<b>Bold</b>" is 11 chars
 
-    // RichText mode: parses HTML but ignores ANSI (represented as \033[1m)
+    // RichText mode: parses HTML but leaves ANSI escapes verbatim (ESC is zero-width).
     text.setText("<b>Bold</b>\033[1mAnsi");
     text.setTextFormat(Text::RichText);
-    // Visible text should be: "Bold\033[1mAnsi" -> 4 (Bold) + 4 (\033[1) + 4 (mAns) + 1 (i) = 13
-    // (Wait, \033[1m is 4 chars) Actually: "Bold" is 4 chars. "\033[1mAnsi" is 8 chars (\033, [, 1,
-    // m, A, n, s, i). So 4 + 8 = 12 characters.
-    QCOMPARE(text.width(), 11); // ESC is a zero-width control character.
+    // "Bold" (4) + "[1mAnsi" (7) = 11 columns.
+    QCOMPARE(text.width(), 11);
 
     // AnsiText mode: parses ANSI but ignores HTML tags
     text.setTextFormat(Text::AnsiText);

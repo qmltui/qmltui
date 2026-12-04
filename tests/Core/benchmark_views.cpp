@@ -11,27 +11,9 @@
 #include <QmlTui/Core/Items/ListView.h>
 #include <QmlTui/Core/Items/GridView.h>
 #include "../TestPaint.h"
+#include "BenchmarkModels.h"
 
-class CountModel final : public QAbstractListModel {
-public:
-    explicit CountModel(int count, QObject* parent = nullptr)
-        : QAbstractListModel(parent), m_count(count) {}
-
-    int rowCount(const QModelIndex& parent = {}) const override {
-        return parent.isValid() ? 0 : m_count;
-    }
-
-    QVariant data(const QModelIndex& index, int role) const override {
-        return index.isValid() && role == Qt::DisplayRole ? QVariant(index.row()) : QVariant();
-    }
-
-    QHash<int, QByteArray> roleNames() const override { return {{Qt::DisplayRole, "display"}}; }
-
-    void touch(int row) { emit dataChanged(index(row, 0), index(row, 0), {Qt::DisplayRole}); }
-
-private:
-    int m_count;
-};
+using CountModel = qmltui::bench::IntCountModel;
 
 static qint64 measureCreation(QQmlEngine& engine, int rowCount) {
     CountModel model(rowCount);
@@ -160,8 +142,8 @@ static qint64 measureListViewSelection(QQmlEngine& engine, int rowCount, int ste
     return timer.elapsed();
 }
 
-// Plan 07 WP6: dataChanged on a visible node must not re-flatten a 10k node
-// tree or re-create delegates.
+// dataChanged on a visible node must not re-flatten a 10k node tree or
+// re-create delegates.
 static qint64 measureTreeViewDataChanged(QQmlEngine& engine, int rowCount, int steps) {
     CountModel model(rowCount);
     engine.rootContext()->setContextProperty("benchmarkModel", &model);

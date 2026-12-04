@@ -33,7 +33,6 @@
 
 #include <QmlTui/Core/Engine/TerminalEngine.h>
 #include <QmlTui/Core/Engine/QtMessageRouting.h>
-#undef private
 
 using namespace qmltui;
 using qmltui::testing::paintItem;
@@ -953,8 +952,23 @@ void TestTerminalFramework::scrollbackSpacingAndSeparator() {
     QCOMPARE(rowText(4), QStringLiteral("X"));
     QCOMPARE(rowText(5), QStringLiteral("Y"));
 
+    QVERIFY(!scrollback.findChildren<Item*>().isEmpty());
     scrollback.clear();
-    QCOMPARE(scrollback.model().isValid(), true);
+    QVERIFY(scrollback.findChildren<Item*>().isEmpty());
+
+    // After clear(), the next item is treated as the first item (no preceding separator/spacing).
+    scrollback.append(QStringLiteral("C"));
+    terminalEngine->renderFrame();
+    const TextGridBuffer afterClear = terminalEngine->committedScrollback();
+    QCOMPARE(afterClear.height(), 7);
+    QString row6;
+    for (int x = 0; x < afterClear.width(); ++x) {
+        const Cell& cell = afterClear.cellAt(x, 6);
+        if (!cell.continuation)
+            row6 += cell.character().isEmpty() ? QStringLiteral(" ")
+                                               : QString::fromUtf8(cell.character());
+    }
+    QCOMPARE(row6.trimmed(), QStringLiteral("C"));
 }
 
 void TestTerminalFramework::scrollbackImperativeMethods() {
@@ -1457,13 +1471,13 @@ void TestTerminalFramework::terminalTitle() {
     )",
                       QUrl());
 
-    auto* root = qobject_cast<Terminal*>(component.create());
+    std::unique_ptr<QObject> created(component.create());
+    auto* root = qobject_cast<Terminal*>(created.get());
     QVERIFY(root);
     QCOMPARE(root->title(), QStringLiteral("QmlTui - Dashboard"));
 
     root->setProperty("appName", QStringLiteral("SuperApp"));
     QCOMPARE(root->title(), QStringLiteral("SuperApp - Dashboard"));
-    delete root;
 }
 
 void TestTerminalFramework::terminalBackgroundColor() {
@@ -1570,13 +1584,13 @@ void TestTerminalFramework::terminalBackgroundColor() {
     )",
                       QUrl());
 
-    auto* root = qobject_cast<Terminal*>(component.create());
+    std::unique_ptr<QObject> created(component.create());
+    auto* root = qobject_cast<Terminal*>(created.get());
     QVERIFY(root);
     QCOMPARE(root->color(), Color("#282a36"));
 
     root->setProperty("themeColor", QStringLiteral("#ff5555"));
     QCOMPARE(root->color(), Color("#ff5555"));
-    delete root;
 }
 
 void TestTerminalFramework::concurrentMultiThreadTerminals() {

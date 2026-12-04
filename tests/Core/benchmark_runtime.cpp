@@ -33,24 +33,12 @@
 #include <QmlTui/Core/Primitives/Span.h>
 #include <QmlTui/Core/Primitives/TerminalBackend.h>
 #include <QmlTui/Core/Primitives/TerminalCapabilities.h>
+#include "BenchmarkModels.h"
 
 namespace {
 
-double percentileUs(std::vector<qint64> values, double fraction) {
-    if (values.empty()) return 0.0;
-    std::sort(values.begin(), values.end());
-    const auto idx = static_cast<size_t>(
-        std::clamp<double>(std::ceil(values.size() * fraction) - 1.0, 0.0, values.size() - 1.0));
-    return values[idx] / 1000.0;
-}
-
-qint64 percentileInt(std::vector<qint64> values, double fraction) {
-    if (values.empty()) return 0;
-    std::sort(values.begin(), values.end());
-    const auto idx = static_cast<size_t>(
-        std::clamp<double>(std::ceil(values.size() * fraction) - 1.0, 0.0, values.size() - 1.0));
-    return values[idx];
-}
+using qmltui::bench::percentileInt;
+using qmltui::bench::percentileUs;
 
 // Synchronous null backend that counts written ANSI bytes without touching a TTY.
 class CountingTerminalBackend final : public qmltui::TerminalBackend {

@@ -1,7 +1,6 @@
-// Plan 07 WP4: Qt's standard item roles (foreground, background, alignment,
-// check state, decoration glyph) and item flags reach the terminal, both
-// through the built-in painters of TableView and TreeView and through the
-// StandardItemDelegate control.
+// Qt's standard item roles (foreground, background, alignment, check state,
+// decoration glyph) and item flags reach the terminal through the built-in
+// painters of TableView and TreeView as well as custom QML delegates.
 #include <QTest>
 #include <QCoreApplication>
 #include <QQmlEngine>

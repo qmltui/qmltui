@@ -1,6 +1,6 @@
-// Plan 07 WP6: TreeView over QAbstractItemModel keeps expansion and selection
-// stable across renames, inserts, sorting, and proxies, and applies
-// dataChanged in place without re-creating delegates.
+// TreeView over QAbstractItemModel keeps expansion and selection stable across
+// renames, inserts, sorting, and proxies, and applies dataChanged in place
+// without re-creating delegates.
 #include <QTest>
 #include <QSignalSpy>
 #include <QQmlEngine>

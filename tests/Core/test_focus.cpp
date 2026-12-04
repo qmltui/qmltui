@@ -23,36 +23,50 @@ private slots:
 };
 
 void TestFocus::testForceActiveFocus() {
-    Item parent;
-    Item* child1 = new Item(&parent);
-    Item* child2 = new Item(&parent);
+    Terminal term;
+    auto* child1 = new Item(&term);
+    auto* child2 = new Item(&term);
+    child1->setFocusPolicy(Qt::StrongFocus);
+    child2->setFocusPolicy(Qt::StrongFocus);
 
-    QCOMPARE(parent.activeFocus(), false);
+    QCOMPARE(term.activeFocus(), false);
     QCOMPARE(child1->activeFocus(), false);
     QCOMPARE(child2->activeFocus(), false);
 
-    child1->setActiveFocus(true);
-    QCOMPARE(parent.activeFocus(), false); // doesn't bubble up automatically
+    child1->forceActiveFocus();
     QCOMPARE(child1->activeFocus(), true);
     QCOMPARE(child2->activeFocus(), false);
+    QCOMPARE(term.focusedItem(), child1);
 
-    child2->setActiveFocus(true);
-    child1->setActiveFocus(false); // must be manually cleared for now
-    QCOMPARE(parent.activeFocus(), false);
-    QCOMPARE(child1->activeFocus(), false); // child1 loses focus
+    // Forcing focus onto a sibling transfers activeFocus automatically.
+    child2->forceActiveFocus();
+    QCOMPARE(child1->activeFocus(), false);
     QCOMPARE(child2->activeFocus(), true);
+    QCOMPARE(term.focusedItem(), child2);
 }
 
 void TestFocus::testFocusChain() {
-    Item root;
-    Item* level1 = new Item(&root);
-    Item* level2 = new Item(level1);
+    Terminal term;
+    auto* level1 = new Item(&term);
+    auto* level2 = new Item(level1);
+    auto* sibling = new Item(&term);
+    level2->setFocusPolicy(Qt::StrongFocus);
+    sibling->setFocusPolicy(Qt::StrongFocus);
 
-    level2->setActiveFocus(true);
-
-    QCOMPARE(root.activeFocus(), false);
+    level2->forceActiveFocus();
+    QCOMPARE(term.focusedItem(), level2);
     QCOMPARE(level1->activeFocus(), false);
     QCOMPARE(level2->activeFocus(), true);
+
+    FocusManager::cycleFocus(&term, true);
+    QCOMPARE(term.focusedItem(), sibling);
+    QCOMPARE(level2->activeFocus(), false);
+    QCOMPARE(sibling->activeFocus(), true);
+
+    FocusManager::cycleFocus(&term, false);
+    QCOMPARE(term.focusedItem(), level2);
+    QCOMPARE(level2->activeFocus(), true);
+    QCOMPARE(sibling->activeFocus(), false);
 }
 
 void TestFocus::testTerminalGeometry() {

@@ -34,6 +34,7 @@
 #include <QmlTui/Core/Items/TreeView.h>
 #include <QmlTui/Core/Primitives/Cell.h>
 #include "../TestPaint.h"
+#include "BenchmarkModels.h"
 
 #ifdef QMLTUI_BENCHMARK_HAS_QUICK
 #include <QGuiApplication>
@@ -65,57 +66,13 @@ constexpr int kPixelWidth = 640;
 constexpr int kRowHeightPx = 20;
 constexpr int kPixelHeight = kTerminalRows * kRowHeightPx; // 480 px = 24 rows
 
-double percentileUs(std::vector<qint64> values, double fraction) {
-    if (values.empty()) return 0.0;
-    std::sort(values.begin(), values.end());
-    const auto idx = static_cast<size_t>(
-        std::clamp<double>(std::ceil(values.size() * fraction) - 1.0, 0.0, values.size() - 1.0));
-    return values[idx] / 1000.0;
-}
-
-qint64 percentileInt(std::vector<qint64> values, double fraction) {
-    if (values.empty()) return 0;
-    std::sort(values.begin(), values.end());
-    const auto idx = static_cast<size_t>(
-        std::clamp<double>(std::ceil(values.size() * fraction) - 1.0, 0.0, values.size() - 1.0));
-    return values[idx];
-}
+using CountModel = qmltui::bench::LabelCountModel;
+using qmltui::bench::percentileInt;
+using qmltui::bench::percentileUs;
 
 int warmUpCount(int steps) {
     return std::min(20, std::max(1, steps / 5));
 }
-
-// Flat 1-column model shared across QmlTui, Qt Quick, and Qt Widgets views.
-// Counts data() calls to verify that scrolling and mutations fetch visible rows.
-class CountModel final : public QAbstractListModel {
-public:
-    explicit CountModel(int count) : m_count(count) {}
-
-    int rowCount(const QModelIndex& parent = {}) const override {
-        return parent.isValid() ? 0 : m_count;
-    }
-
-    QVariant data(const QModelIndex& index, int role) const override {
-        if (!index.isValid()) return {};
-        ++reads;
-        if (role != Qt::DisplayRole) return {};
-        return QVariant(QStringLiteral("Row %1").arg(index.row() + m_generation));
-    }
-
-    QHash<int, QByteArray> roleNames() const override { return {{Qt::DisplayRole, "display"}}; }
-
-    void touch(int row) {
-        ++m_generation;
-        const QModelIndex idx = index(row, 0);
-        emit dataChanged(idx, idx, {Qt::DisplayRole});
-    }
-
-    mutable qint64 reads = 0;
-
-private:
-    int m_count = 0;
-    int m_generation = 0;
-};
 
 // Zero-allocation 3-level hierarchical model (groups -> subgroups -> leaves)
 // shared across QmlTui TreeView, Qt Quick TreeView, and Qt Widgets QTreeView.

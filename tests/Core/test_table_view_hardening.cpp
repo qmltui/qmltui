@@ -1136,8 +1136,8 @@ private slots:
         QVERIFY(f.line(0).startsWith("bad"));
     }
 
-    // Plan 07 WP1: header data and column count come from the model when no
-    // columns descriptors are set.
+    // Header data and column count come from the model when no columns
+    // descriptors are set.
     void modelHeaderDataDrivesColumns() {
         QStandardItemModel model(2, 3);
         for (int row = 0; row < 2; ++row)

@@ -1,4 +1,5 @@
 #include <QmlTui/Core/Items/TextInput.h>
+#include <QmlTui/Core/Items/TextEditorClipboard_p.h>
 #include <QmlTui/Core/Items/TextEditorState.h>
 #include <QmlTui/Core/Engine/Clock_p.h>
 
@@ -85,32 +86,20 @@ bool TextInput::canRedo() const {
 }
 
 void TextInput::updateTerminalConnection() {
-    Terminal* term = terminal();
-    if (m_observedTerminal == term) return;
-    if (m_observedTerminal) {
-        disconnect(m_appActiveConnection);
-    }
-    m_observedTerminal = term;
-    if (m_observedTerminal) {
-        m_appActiveConnection =
-            connect(m_observedTerminal, &Terminal::applicationActiveChanged, this, [this]() {
-                if (!m_observedTerminal || !m_observedTerminal->applicationActive())
-                    m_mouseSelecting = false;
-                resetBlinkTimer();
-                markDirty();
-            });
-    }
+    detail::syncEditorTerminalConnection(
+        this, terminal(), m_observedTerminal, m_appActiveConnection, [this]() {
+            if (!m_observedTerminal || !m_observedTerminal->applicationActive()) {
+                m_mouseSelecting = false;
+            }
+            resetBlinkTimer();
+            markDirty();
+        });
 }
 
 void TextInput::resetBlinkTimer() {
     updateTerminalConnection();
-    m_blinkState = true;
-    const bool appActive = !m_observedTerminal || m_observedTerminal->applicationActive();
-    if (activeFocus() && appActive && m_cursorBlinking && m_cursorBlinkRate > 0) {
-        m_blinkTimer->start(m_cursorBlinkRate);
-    } else {
-        m_blinkTimer->stop();
-    }
+    detail::resetEditorBlinkTimer(m_observedTerminal, activeFocus(), m_cursorBlinking,
+                                  m_cursorBlinkRate, m_blinkState, m_blinkTimer);
 }
 
 TextInput::EditorStatus TextInput::editorStatus() const {
@@ -472,19 +461,8 @@ void TextInput::keyPressEvent(KeyEvent* event) {
         }
     } else if (control && key == Qt::Key_V) {
         if (!m_readOnly) {
-            if (Terminal* term = terminal()) {
-                if (term->clipboardMode() != Terminal::ClipboardMode::Disabled) {
-                    if (TerminalEngine* eng = term->engine()) {
-                        auto conn = std::make_shared<QMetaObject::Connection>();
-                        *conn = connect(eng, &TerminalEngine::clipboardReadFinished, this,
-                                        [this, conn](const QString& text, const QString& code) {
-                                            disconnect(*conn);
-                                            if (code.isEmpty() && !text.isEmpty()) paste(text);
-                                        });
-                        if (!eng->requestClipboardText(2000).isEmpty()) disconnect(*conn);
-                    }
-                }
-            }
+            detail::requestAsyncClipboardPaste(this, terminal(),
+                                               [this](const QString& text) { paste(text); });
         }
         event->setAccepted(true);
         return;
@@ -562,35 +540,22 @@ void TextInput::mousePressEvent(MouseEvent* event) {
     const EditorStatus before = editorStatus();
     const int pos = positionAtMouse(event->x());
     const qint64 now = Clock::instance()->elapsed();
-    TextEditorState::Change change = m_editor->moveCursor(pos);
-    if (event->button() == Qt::LeftButton) {
-        if (m_lastClickMs >= 0 && now - m_lastClickMs <= 400 && pos == m_lastClickPos) {
-            int start = 0;
-            int end = 0;
-            if (pos < m_editor->text().size() && !m_editor->text()[pos].isSpace()) {
-                end = m_editor->nextWordEndPosition();
-                m_editor->moveCursor(end);
-                start = m_editor->previousWordPosition();
-            } else {
-                start = m_editor->previousWordPosition();
-                m_editor->moveCursor(start);
-                end = m_editor->nextWordEndPosition();
-            }
-            m_editor->moveCursor(pos);
-            const TextEditorState::Change selChange = m_editor->select(start, end);
-            change.text = change.text || selChange.text;
-            change.cursor = change.cursor || selChange.cursor;
-            change.selection = change.selection || selChange.selection;
-            m_lastClickMs = -1;
-            m_lastClickPos = -1;
-        } else {
+    TextEditorState::Change change;
+    if (event->button() == Qt::LeftButton && m_lastClickMs >= 0 && now - m_lastClickMs <= 400 &&
+        pos == m_lastClickPos) {
+        change = m_editor->selectWordAt(pos);
+        m_lastClickMs = -1;
+        m_lastClickPos = -1;
+    } else {
+        change = m_editor->moveCursor(pos);
+        if (event->button() == Qt::LeftButton) {
             m_lastClickMs = now;
             m_lastClickPos = pos;
             m_mouseSelecting = true;
+        } else {
+            m_lastClickMs = -1;
+            m_lastClickPos = -1;
         }
-    } else {
-        m_lastClickMs = -1;
-        m_lastClickPos = -1;
     }
     applyEditorChange(change, before);
     event->setAccepted(true);

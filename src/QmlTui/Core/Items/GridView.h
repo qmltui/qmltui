@@ -80,7 +80,7 @@ private:
     void maybeFetchMore();
     void refreshFromModel();
     Item* createDelegateItem(int index);
-    void bindDelegateItem(Item* item, int index, bool created);
+    void bindDelegateItem(Item* item, int index);
     void releaseDelegateItem(Item* item);
     void reindexItem(Item* item, int index);
     void updateContentExtent();

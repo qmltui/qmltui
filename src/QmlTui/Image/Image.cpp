@@ -5,7 +5,6 @@
 #include <QmlTui/Image/TerminalGraphics.h>
 #include <QmlTui/Core/Primitives/Color.h>
 #include <QmlTui/Core/Primitives/Subpixel.h>
-#include <QDebug>
 #include <algorithm>
 #include <QBuffer>
 #include <QCache>
@@ -25,6 +24,56 @@ namespace qmltui {
 
 static const char* ASCII_RAMP = " .:-=+*#%@";
 static const int ASCII_RAMP_LEN = 10;
+
+static QPoint alignmentOffset(Qt::Alignment alignment, int containerW, int containerH, int contentW,
+                              int contentH) {
+    int offsetX = 0;
+    int offsetY = 0;
+    if (alignment & Qt::AlignHCenter)
+        offsetX = (containerW - contentW) / 2;
+    else if (alignment & Qt::AlignRight)
+        offsetX = containerW - contentW;
+    if (alignment & Qt::AlignVCenter)
+        offsetY = (containerH - contentH) / 2;
+    else if (alignment & Qt::AlignBottom)
+        offsetY = containerH - contentH;
+    return QPoint(offsetX, offsetY);
+}
+
+static QRect computeCellPlacement(int itemW, int itemH, int srcW, int srcH, double cellW,
+                                  double cellH, Image::FillMode fillMode, Qt::Alignment alignment,
+                                  int absX, int absY) {
+    int cols = itemW;
+    int rows = itemH;
+    int originX = absX;
+    int originY = absY;
+    if (fillMode == Image::FillMode::PreserveAspectFit) {
+        int fitCols = itemW;
+        int fitRows =
+            static_cast<int>(std::lround(double(fitCols) * cellW * srcH / (double(srcW) * cellH)));
+        if (fitRows > itemH) {
+            fitRows = itemH;
+            fitCols = static_cast<int>(
+                std::lround(double(fitRows) * cellH * srcW / (double(srcH) * cellW)));
+        }
+        cols = std::clamp(fitCols, 1, itemW);
+        rows = std::clamp(fitRows, 1, itemH);
+        const QPoint offset = alignmentOffset(alignment, itemW, itemH, cols, rows);
+        originX += offset.x();
+        originY += offset.y();
+    }
+    return QRect(originX, originY, cols, rows);
+}
+
+static void appendSixelBlankRect(QByteArray& out, const QRect& rect) {
+    const QByteArray blank(rect.width(), ' ');
+    const int colCoord = (std::max)(1, rect.left() + 1);
+    for (int y = rect.top(); y <= rect.bottom(); ++y) {
+        const int rowCoord = (std::max)(1, y + 1);
+        out += "\033[" + QByteArray::number(rowCoord) + ';' + QByteArray::number(colCoord) + 'H' +
+               blank;
+    }
+}
 
 // Qt's QSvgPlugin queries QFontDatabase when rendering SVGs with <text>, font
 // attributes, or em/ex units, calling qFatal() when no QGuiApplication exists.
@@ -233,7 +282,7 @@ void Image::cancelPendingReply() {
 }
 
 void Image::setProgress(qreal progress) {
-    progress = (std::clamp)(progress, 0.0, 1.0);
+    progress = std::clamp(progress, 0.0, 1.0);
     if (qFuzzyCompare(m_progress + 1.0, progress + 1.0)) return;
     m_progress = progress;
     emit progressChanged();
@@ -352,13 +401,7 @@ void Image::releaseSixelImage() {
         // Sixels persist outside the cell buffer. Erase before the next cell
         // diff so underlying content can be painted back over these blanks.
         QByteArray clear = "\033[0m\0337";
-        const QByteArray blank(m_lastSixelRect.width(), ' ');
-        for (int y = m_lastSixelRect.top(); y <= m_lastSixelRect.bottom(); ++y) {
-            const int rowCoord = (std::max)(1, y + 1);
-            const int colCoord = (std::max)(1, m_lastSixelRect.left() + 1);
-            clear += "\033[" + QByteArray::number(rowCoord) + ';' + QByteArray::number(colCoord) +
-                     'H' + blank;
-        }
+        appendSixelBlankRect(clear, m_lastSixelRect);
         clear += "\0338";
         if (root->enqueueControlSequence(clear)) {
             if (TerminalEngine* engine = root->engine())
@@ -547,22 +590,7 @@ void Image::loadImage() {
     if (m_source.isEmpty()) {
         cancelPendingResponse();
         cancelPendingReply();
-        releaseKittyImage();
-        releaseSixelImage();
-        setProgress(0.0);
-        m_sourceImage = QImage();
-        m_scaledImage = QImage();
-        m_clippedImage = QImage();
-        m_clippedSourceKey = 0;
-        m_clippedForRect = QRect();
-        m_clippedFrameCache.clear();
-        m_kittyPayloadCache.clear();
-        m_status = Status::Null;
-        emit statusChanged();
-        emit imageChanged();
-        emit sourceSizeChanged();
-        notifyImplicitSizeIfChanged();
-        markDirty();
+        adoptImage(QImage(), Status::Null);
         return;
     }
 
@@ -661,8 +689,8 @@ void Image::updateScaledCache(RenderMode mode) const {
                 fitH = targetSubH;
                 fitW = std::round(targetSubH * srcAspect * 2.0);
             }
-            fitW = (std::clamp)(fitW, 1, targetSubW);
-            fitH = (std::clamp)(fitH, 1, targetSubH);
+            fitW = std::clamp(fitW, 1, targetSubW);
+            fitH = std::clamp(fitH, 1, targetSubH);
             m_scaledImage = source.scaled(QSize(fitW, fitH), Qt::IgnoreAspectRatio, transMode);
         } else if (m_fillMode == FillMode::PreserveAspectCrop) {
             int cropW = targetSubW;
@@ -743,24 +771,10 @@ void Image::paint(TextGridBuffer& buffer, int absX, int absY, const ClipRect& cl
     int subH = m_scaledImage.height();
 
     if (mode == RenderMode::HalfBlock) {
-        // Compute alignment offsets in subpixel space
-        int subTargetW = itemW * half_block::SubpixelsX;
-        int subTargetH = itemH * half_block::SubpixelsY;
-
-        int offsetX = 0;
-        int offsetY = 0;
-
-        if (m_alignment & Qt::AlignHCenter) {
-            offsetX = (subTargetW - subW) / 2;
-        } else if (m_alignment & Qt::AlignRight) {
-            offsetX = subTargetW - subW;
-        }
-
-        if (m_alignment & Qt::AlignVCenter) {
-            offsetY = (subTargetH - subH) / 2;
-        } else if (m_alignment & Qt::AlignBottom) {
-            offsetY = subTargetH - subH;
-        }
+        const QPoint offset = alignmentOffset(m_alignment, itemW * half_block::SubpixelsX,
+                                              itemH * half_block::SubpixelsY, subW, subH);
+        const int offsetX = offset.x();
+        const int offsetY = offset.y();
 
         for (int cy = 0; cy < itemH; ++cy) {
             for (int cx = 0; cx < itemW; ++cx) {
@@ -804,23 +818,9 @@ void Image::paint(TextGridBuffer& buffer, int absX, int absY, const ClipRect& cl
             }
         }
     } else if (mode == RenderMode::ASCII) {
-        int subTargetW = itemW;
-        int subTargetH = itemH;
-
-        int offsetX = 0;
-        int offsetY = 0;
-
-        if (m_alignment & Qt::AlignHCenter) {
-            offsetX = (subTargetW - subW) / 2;
-        } else if (m_alignment & Qt::AlignRight) {
-            offsetX = subTargetW - subW;
-        }
-
-        if (m_alignment & Qt::AlignVCenter) {
-            offsetY = (subTargetH - subH) / 2;
-        } else if (m_alignment & Qt::AlignBottom) {
-            offsetY = subTargetH - subH;
-        }
+        const QPoint offset = alignmentOffset(m_alignment, itemW, itemH, subW, subH);
+        const int offsetX = offset.x();
+        const int offsetY = offset.y();
 
         for (int cy = 0; cy < itemH; ++cy) {
             for (int cx = 0; cx < itemW; ++cx) {
@@ -853,24 +853,10 @@ void Image::paint(TextGridBuffer& buffer, int absX, int absY, const ClipRect& cl
             }
         }
     } else if (mode == RenderMode::Braille) {
-        // 2x4 subpixels per cell
-        int subTargetW = itemW * braille::DotsX;
-        int subTargetH = itemH * braille::DotsY;
-
-        int offsetX = 0;
-        int offsetY = 0;
-
-        if (m_alignment & Qt::AlignHCenter) {
-            offsetX = (subTargetW - subW) / 2;
-        } else if (m_alignment & Qt::AlignRight) {
-            offsetX = subTargetW - subW;
-        }
-
-        if (m_alignment & Qt::AlignVCenter) {
-            offsetY = (subTargetH - subH) / 2;
-        } else if (m_alignment & Qt::AlignBottom) {
-            offsetY = subTargetH - subH;
-        }
+        const QPoint offset = alignmentOffset(m_alignment, itemW * braille::DotsX,
+                                              itemH * braille::DotsY, subW, subH);
+        const int offsetX = offset.x();
+        const int offsetY = offset.y();
 
         for (int cy = 0; cy < itemH; ++cy) {
             for (int cx = 0; cx < itemW; ++cx) {
@@ -927,32 +913,14 @@ void Image::paintKitty(TextGridBuffer& buffer, int absX, int absY, const ClipRec
 
     // Placement rectangle in cells. Stretch fills the item; PreserveAspectFit
     // shrinks to the source aspect and centres. Other modes behave as Stretch.
-    int cols = itemW;
-    int rows = itemH;
-    int originX = absX;
-    int originY = absY;
-    if (m_fillMode == FillMode::PreserveAspectFit) {
-        const QSize cell = root->capabilities().cellPixelSize;
-        const double cw = cell.isValid() ? cell.width() : 1.0;
-        const double ch = cell.isValid() ? cell.height() : 2.0;
-        // Match pixel aspect: (cols*cw)/(rows*ch) == sw/sh, largest within item.
-        int fitCols = itemW;
-        int fitRows = static_cast<int>(std::lround(double(fitCols) * cw * sh / (double(sw) * ch)));
-        if (fitRows > itemH) {
-            fitRows = itemH;
-            fitCols = static_cast<int>(std::lround(double(fitRows) * ch * sw / (double(sh) * cw)));
-        }
-        cols = (std::clamp)(fitCols, 1, itemW);
-        rows = (std::clamp)(fitRows, 1, itemH);
-        if (m_alignment & Qt::AlignHCenter)
-            originX += (itemW - cols) / 2;
-        else if (m_alignment & Qt::AlignRight)
-            originX += itemW - cols;
-        if (m_alignment & Qt::AlignVCenter)
-            originY += (itemH - rows) / 2;
-        else if (m_alignment & Qt::AlignBottom)
-            originY += itemH - rows;
-    }
+    const QSize cell = root->capabilities().cellPixelSize;
+    const QRect placement = computeCellPlacement(
+        itemW, itemH, sw, sh, cell.isValid() ? cell.width() : 1.0,
+        cell.isValid() ? cell.height() : 2.0, m_fillMode, m_alignment, absX, absY);
+    const int cols = placement.width();
+    const int rows = placement.height();
+    const int originX = placement.x();
+    const int originY = placement.y();
 
     // Re-upload only when the source, the upload size or session changed.
     // The placement is updated separately when placement geometry changes.
@@ -1023,28 +991,12 @@ void Image::paintSixel(TextGridBuffer& buffer, int absX, int absY, const ClipRec
     const int ch = cell.isValid() ? cell.height() : 20;
 
     // Placement rectangle in cells; PreserveAspectFit shrinks and centres.
-    int cols = itemW;
-    int rows = itemH;
-    int originX = absX;
-    int originY = absY;
-    if (m_fillMode == FillMode::PreserveAspectFit) {
-        int fitCols = itemW;
-        int fitRows = static_cast<int>(std::lround(double(fitCols) * cw * sh / (double(sw) * ch)));
-        if (fitRows > itemH) {
-            fitRows = itemH;
-            fitCols = static_cast<int>(std::lround(double(fitRows) * ch * sw / (double(sh) * cw)));
-        }
-        cols = (std::clamp)(fitCols, 1, itemW);
-        rows = (std::clamp)(fitRows, 1, itemH);
-        if (m_alignment & Qt::AlignHCenter)
-            originX += (itemW - cols) / 2;
-        else if (m_alignment & Qt::AlignRight)
-            originX += itemW - cols;
-        if (m_alignment & Qt::AlignVCenter)
-            originY += (itemH - rows) / 2;
-        else if (m_alignment & Qt::AlignBottom)
-            originY += itemH - rows;
-    }
+    const QRect placementRect =
+        computeCellPlacement(itemW, itemH, sw, sh, cw, ch, m_fillMode, m_alignment, absX, absY);
+    const int cols = placementRect.width();
+    const int rows = placementRect.height();
+    const int originX = placementRect.x();
+    const int originY = placementRect.y();
 
     // Reserve the cells so the diff clears whatever was there and nothing else
     // paints into the image area. The sixel is drawn on top, after the diff.
@@ -1074,7 +1026,6 @@ void Image::paintSixel(TextGridBuffer& buffer, int absX, int absY, const ClipRec
     // frame continuity, or output session changed. Skipping a frame (mode
     // switch, hidden ancestor) or starting a new session means the sixel on
     // screen was overwritten or cleared and must be re-sent.
-    const QRect placementRect(originX, originY, cols, rows);
     const QSize pixelSize(pixelW, pixelH);
     const QSize viewportSize(buffer.width(), buffer.height());
     const quint64 session = root->engine() ? root->engine()->outputSessionGeneration() : 0;
@@ -1114,13 +1065,7 @@ void Image::paintSixel(TextGridBuffer& buffer, int absX, int absY, const ClipRec
     // pixels accumulate under the new one. An earlier placement at a different
     // geometry was already erased above before the cell diff.
     QByteArray positioned = "\033[0m\0337"; // default SGR, save cursor
-    const QByteArray blank(cols, ' ');
-    for (int r = 0; r < rows; ++r) {
-        const int rowCoord = (std::max)(1, originY + 1 + r);
-        const int colCoord = (std::max)(1, originX + 1);
-        positioned += "\033[" + QByteArray::number(rowCoord) + ';' + QByteArray::number(colCoord) +
-                      'H' + blank;
-    }
+    appendSixelBlankRect(positioned, placementRect);
     const int origRowCoord = (std::max)(1, originY + 1);
     const int origColCoord = (std::max)(1, originX + 1);
     positioned += "\033[" + QByteArray::number(origRowCoord) + ';' +

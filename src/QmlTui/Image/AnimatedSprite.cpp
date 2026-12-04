@@ -48,7 +48,7 @@ QRect AnimatedSprite::frameRect(int index) const {
 }
 
 void AnimatedSprite::applyFrame() {
-    const QRect rect = frameRect((std::clamp)(m_currentFrame, 0, (std::max)(0, m_frameCount - 1)));
+    const QRect rect = frameRect(std::clamp(m_currentFrame, 0, (std::max)(0, m_frameCount - 1)));
     if (!rect.isNull()) setSourceClipRect(rect);
 }
 

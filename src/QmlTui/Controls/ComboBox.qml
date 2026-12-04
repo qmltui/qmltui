@@ -168,6 +168,10 @@ Rectangle {
         property Item prevIndicator: null
         readonly property int defaultIndex: control.count <= 0 ? -1 : (d.selectedIndex >= 0 && d.selectedIndex < control.count ? d.selectedIndex : 0)
         readonly property bool showBrackets: control.border.style === Border.None && control.background === null && control.contentItem === defaultContentItem && control.indicator === defaultIndicator
+        property int popupX: 0
+        property int popupY: control.height
+        property int popupWidth: Math.max(control.width, 16)
+        property int popupHeight: Math.min(Math.max(1, control.maxVisibleItems), Math.max(1, control.count)) + 2
 
         function positionPopup() {
             const desiredW = Math.max(control.width, 16);
@@ -176,10 +180,10 @@ Rectangle {
             while (rootItem.parent !== null)
                 rootItem = rootItem.parent;
             if (rootItem === control || rootItem.width <= 0 || rootItem.height <= 0) {
-                dropdownPopup.x = 0;
-                dropdownPopup.y = control.height;
-                dropdownPopup.width = desiredW;
-                dropdownPopup.height = desiredH;
+                d.popupX = 0;
+                d.popupY = control.height;
+                d.popupWidth = desiredW;
+                d.popupHeight = desiredH;
                 return;
             }
             const absPos = control.absolutePosition();
@@ -200,16 +204,16 @@ Rectangle {
             let relX = 0;
             if (absPos.x + popupW > termW)
                 relX = Math.max(-absPos.x, termW - popupW - absPos.x);
-            dropdownPopup.x = relX;
-            dropdownPopup.y = relY;
-            dropdownPopup.width = popupW;
-            dropdownPopup.height = popupH;
+            d.popupX = relX;
+            d.popupY = relY;
+            d.popupWidth = popupW;
+            d.popupHeight = popupH;
         }
 
-        function syncSlot(item: Item, prevItem: Item, BuiltIn: Item): Item {
+        function syncSlot(item: Item, prevItem: Item, builtIn: Item): Item {
             if (prevItem && prevItem !== item) {
                 prevItem.visible = false;
-                if (prevItem !== BuiltIn)
+                if (prevItem !== builtIn)
                     prevItem.parent = null;
             }
             if (item) {
@@ -390,10 +394,10 @@ Rectangle {
 
     Popup {
         id: dropdownPopup
-        x: 0
-        y: control.height
-        width: Math.max(control.width, 16)
-        height: Math.min(Math.max(1, control.maxVisibleItems), Math.max(1, control.count)) + 2
+        x: d.popupX
+        y: d.popupY
+        width: d.popupWidth
+        height: d.popupHeight
         modal: true
         dimBackground: false
         closePolicy: Popup.CloseOnEscape | Popup.CloseOnOutsideClick

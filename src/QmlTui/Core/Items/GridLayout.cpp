@@ -7,6 +7,7 @@
 namespace qmltui {
 
 GridLayout::GridLayout(QObject* parent) : Item(parent) {
+    setItemFlag(ItemFlag::NonPaintingContainer);
     setClip(true);
     markDirty(DirtyFlag::LayoutDirty | DirtyFlag::SelfDirty);
 }
@@ -55,6 +56,8 @@ void GridLayout::setFlow(Flow flow) {
     notifyImplicitSizeIfChanged();
 }
 
+namespace {
+
 struct GridItemInfo {
     Item* item = nullptr;
     int row = 0;
@@ -63,6 +66,8 @@ struct GridItemInfo {
     int colSpan = 1;
     LayoutAttached* layout = nullptr;
 };
+
+} // namespace
 
 void GridLayout::layoutChildren() {
     std::vector<Item*> visibleChildren;

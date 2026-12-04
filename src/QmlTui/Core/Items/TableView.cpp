@@ -1,5 +1,6 @@
 #include <QmlTui/Core/Items/TableView.h>
 #include <QmlTui/Core/Items/DelegateUtils.h>
+#include <QmlTui/Core/Items/JsCellFormat_p.h>
 #include <QmlTui/Core/Items/ModelSignalConnections_p.h>
 #include <QmlTui/Core/Items/NumericItemRoles_p.h>
 #include <QmlTui/Core/Engine/KeyEvent.h>
@@ -290,8 +291,6 @@ void TableView::refreshModelRoles() {
     for (auto it = m_roleNames.cbegin(); it != m_roleNames.cend(); ++it)
         m_roleNameStrings.insert(it.key(), QString::fromUtf8(it.value()));
     m_claimedNames = NumericItemRoles::claimedNames(m_cppModel.data());
-    // Roles beyond the ones QAbstractItemModel supplies by default, which is
-    // what a model actually meant to publish to QML.
 }
 void TableView::refreshModelHeader() {
     // QAbstractItemModel::headerData() falls back to the section number, so a
@@ -1229,97 +1228,22 @@ const TableView::BuiltInCell& TableView::resolveBuiltInCell(int row, int column)
                             m_formatErrors);
         } else {
             m_formatErrors.clear();
-            if (result.isArray()) {
-                QList<Span> formattedSpans;
-                if (Span::tryExtractList(result.toVariant(), /*allowVariantMap=*/true,
-                                         formattedSpans)) {
-                    entry.spans = std::move(formattedSpans);
-                    entry.spansOverrideSelection = true;
+            if (detail::applyJsFormatResult(result, entry.text, entry.spans, entry.formatFg,
+                                            entry.formatBg, entry.formatStyle,
+                                            entry.spansOverrideSelection, m_columnColorCache)) {
+                const QJSValue alignProp = result.property(QStringLiteral("align"));
+                if (!alignProp.isUndefined()) entry.formatAlignment = alignProp.toString();
+                const QJSValue padProp = result.property(QStringLiteral("padding"));
+                if (!padProp.isUndefined()) {
+                    entry.leftPadding = entry.rightPadding = (std::max)(0, padProp.toInt());
                 }
-            } else if (result.isObject()) {
-                const QVariant retained = result.toVariant(QJSValue::RetainJSObjects);
-                if (retained.metaType() == QMetaType::fromType<Span>()) {
-                    const Span s = retained.value<Span>();
-                    entry.text = s.text();
-                    if (s.color().isValid() && !s.color().isTransparent())
-                        entry.formatFg = s.color();
-                    if (s.backgroundColor().isValid() && !s.backgroundColor().isTransparent())
-                        entry.formatBg = s.backgroundColor();
-                    entry.formatStyle = s.style();
-                    entry.spans.clear();
-                } else {
-                    const QJSValue textProp = result.property(QStringLiteral("text"));
-                    if (!textProp.isUndefined()) {
-                        entry.text = textProp.toString();
-                        entry.spans.clear();
-                    }
-                    const QJSValue spansProp = result.property(QStringLiteral("spans"));
-                    if (!spansProp.isUndefined()) {
-                        QList<Span> formattedSpans;
-                        if (Span::tryExtractList(spansProp.toVariant(), /*allowVariantMap=*/true,
-                                                 formattedSpans)) {
-                            entry.spans = std::move(formattedSpans);
-                            entry.spansOverrideSelection = true;
-                        }
-                    }
-                    const auto parseColorProp = [&](const QJSValue& prop) -> Color {
-                        if (prop.isUndefined()) return Color::Invalid;
-                        if (prop.isString()) {
-                            const QString str = prop.toString();
-                            if (str.isEmpty()) return Color::Invalid;
-                            const auto cached = m_columnColorCache.constFind(str);
-                            if (cached != m_columnColorCache.cend())
-                                return Color::fromArgb32(cached.value());
-                            const Color parsed = Color::fromString(str);
-                            if (!parsed.isValid()) return Color::Invalid;
-                            if (m_columnColorCache.size() >= 256) m_columnColorCache.clear();
-                            m_columnColorCache.insert(str, parsed.argb32());
-                            return parsed;
-                        }
-                        const QVariant cv = prop.toVariant(QJSValue::RetainJSObjects);
-                        if (cv.metaType() == QMetaType::fromType<Color>()) return cv.value<Color>();
-                        return Color::fromString(prop.toString());
-                    };
-                    entry.formatFg = parseColorProp(result.property(QStringLiteral("color")));
-                    entry.formatBg =
-                        parseColorProp(result.property(QStringLiteral("backgroundColor")));
-                    const bool formatGaveFg = entry.formatFg.isValid();
-                    const bool formatGaveBg = entry.formatBg.isValid();
-                    const auto applyFlag = [&](const QString& flagKey,
-                                               void (TextStyle::*setter)(bool)) {
-                        const QJSValue p = result.property(flagKey);
-                        if (!p.isUndefined()) (entry.formatStyle.*setter)(p.toBool());
-                    };
-                    applyFlag(QStringLiteral("bold"), &TextStyle::setBold);
-                    applyFlag(QStringLiteral("dim"), &TextStyle::setDim);
-                    applyFlag(QStringLiteral("italic"), &TextStyle::setItalic);
-                    applyFlag(QStringLiteral("underline"), &TextStyle::setUnderline);
-                    applyFlag(QStringLiteral("reversed"), &TextStyle::setReversed);
-                    if (!entry.spansOverrideSelection && !entry.spans.isEmpty()) {
-                        for (Span& s : entry.spans) {
-                            if (formatGaveFg) s.resetColor();
-                            if (formatGaveBg) s.resetBackgroundColor();
-                            if (!entry.formatStyle.isEmpty()) {
-                                TextStyle st = s.style();
-                                st.applyOverlay(entry.formatStyle);
-                                s.setStyle(st);
-                            }
-                        }
-                    }
-                    const QJSValue alignProp = result.property(QStringLiteral("align"));
-                    if (!alignProp.isUndefined()) entry.formatAlignment = alignProp.toString();
-                    const QJSValue padProp = result.property(QStringLiteral("padding"));
-                    if (!padProp.isUndefined()) {
-                        entry.leftPadding = entry.rightPadding = (std::max)(0, padProp.toInt());
-                    }
-                    const QJSValue lPadProp = result.property(QStringLiteral("leftPadding"));
-                    if (!lPadProp.isUndefined()) {
-                        entry.leftPadding = (std::max)(0, lPadProp.toInt());
-                    }
-                    const QJSValue rPadProp = result.property(QStringLiteral("rightPadding"));
-                    if (!rPadProp.isUndefined()) {
-                        entry.rightPadding = (std::max)(0, rPadProp.toInt());
-                    }
+                const QJSValue lPadProp = result.property(QStringLiteral("leftPadding"));
+                if (!lPadProp.isUndefined()) {
+                    entry.leftPadding = (std::max)(0, lPadProp.toInt());
+                }
+                const QJSValue rPadProp = result.property(QStringLiteral("rightPadding"));
+                if (!rPadProp.isUndefined()) {
+                    entry.rightPadding = (std::max)(0, rPadProp.toInt());
                 }
             }
         }

@@ -150,9 +150,9 @@ void applySgrParameters(QStringView paramsStr, TextStyle& currentStyle) {
         } else if (code == 49) {
             currentStyle.resetBackgroundColor();
         } else if ((code == 38 || code == 48) && pIdx + 4 < codes.size() && codes[pIdx + 1] == 2) {
-            const int r = std::clamp((std::max)(0, codes[pIdx + 2]), 0, 255);
-            const int g = std::clamp((std::max)(0, codes[pIdx + 3]), 0, 255);
-            const int b = std::clamp((std::max)(0, codes[pIdx + 4]), 0, 255);
+            const int r = std::clamp(codes[pIdx + 2], 0, 255);
+            const int g = std::clamp(codes[pIdx + 3], 0, 255);
+            const int b = std::clamp(codes[pIdx + 4], 0, 255);
             const Color rgb =
                 Color::fromArgb32(0xFF000000u | (static_cast<uint32_t>(r) << 16) |
                                   (static_cast<uint32_t>(g) << 8) | static_cast<uint32_t>(b));

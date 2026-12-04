@@ -82,57 +82,10 @@ inline bool hasStandardNumericRole(const QHash<int, QByteArray>& roleNames, int 
     return it == roleNames.cend() || it.value() == standardName;
 }
 
-// Built-in painters need only these values, not a delegate's property map or
-// modelIndex. Read live on each paint so time-dependent model colors stay fresh.
-struct PaintData {
-    uint32_t foreground;
-    uint32_t background;
-    QString alignment;
-    QString prefix;
-    bool enabled = true;
-};
-
-inline PaintData readForPaint(const QAbstractItemModel* model, const QModelIndex& index,
-                              uint32_t foreground, uint32_t background, bool readForeground,
-                              bool readBackground) {
-    PaintData values{foreground, background, {}, {}};
-    if (!model || !index.isValid()) return values;
-    const QHash<int, QByteArray> roles = model->roleNames();
-    const auto color = [&](int role, QByteArrayView roleName, uint32_t fallback) {
-        if (!hasStandardNumericRole(roles, role, roleName)) return fallback;
-        const QString text = colorString(model->data(index, role));
-        return text.isEmpty() ? fallback : Color::resolve(text, fallback);
-    };
-    if (readForeground) values.foreground = color(Qt::ForegroundRole, "foreground", foreground);
-    if (readBackground) values.background = color(Qt::BackgroundRole, "background", background);
-    if (hasStandardNumericRole(roles, Qt::TextAlignmentRole, "textAlignment"))
-        values.alignment = alignmentName(model->data(index, Qt::TextAlignmentRole));
-    const QVariant check = hasStandardNumericRole(roles, Qt::CheckStateRole, "checkState")
-                               ? model->data(index, Qt::CheckStateRole)
-                               : QVariant();
-    const QString glyph = hasStandardNumericRole(roles, Qt::DecorationRole, "decoration")
-                              ? decorationGlyph(model->data(index, Qt::DecorationRole))
-                              : QString();
-    if (!glyph.isEmpty()) values.prefix = glyph + QLatin1Char(' ');
-    if (check.isValid() && check.canConvert<int>() && check.toInt() >= 0) {
-        const int state = check.toInt();
-        values.prefix += state == Qt::Checked            ? QStringLiteral("[x] ")
-                         : state == Qt::PartiallyChecked ? QStringLiteral("[-] ")
-                                                         : QStringLiteral("[ ] ");
-    }
-    values.enabled = model->flags(index).testFlag(Qt::ItemIsEnabled);
-    return values;
-}
-
 // Which of the standard names a model already publishes through roleNames().
-//
-// apply() resolved this for every index: a virtual roleNames() call, a hash
-// copy, and a string comparison of each standard key against every published
-// name, on a path that runs for every visible cell of every frame. A view that
-// holds a model for a while resolves it once instead and passes it in.
-//
-// A plain bit mask rather than a struct, so a public header can cache one
-// without including this private header.
+// Views resolve this once per model instead of calling roleNames() on every
+// cell lookup. Stored as a plain bitmask so public headers can cache it without
+// including this private header.
 enum ClaimedName : quint16 {
     ClaimsNothing = 0,
     ClaimsForeground = 1u << 0,
@@ -225,12 +178,6 @@ inline void apply(const QAbstractItemModel* model, const QModelIndex& index, QVa
     }
 }
 
-// For callers with nowhere to cache the mask; resolves it per call, as before.
-inline void apply(const QAbstractItemModel* model, const QModelIndex& index, QVariantMap& values,
-                  bool includeUnset = false) {
-    apply(model, index, values, includeUnset, claimedNames(model));
-}
-
 // "[x] " / "[ ] " / "[-] " and the decoration glyph, for built-in painters.
 inline QString prefix(const QVariantMap& values) {
     QString result;
@@ -244,11 +191,6 @@ inline QString prefix(const QVariantMap& values) {
                                                   : QStringLiteral("[ ] ");
     }
     return result;
-}
-
-inline uint32_t color(const QVariantMap& values, const char* name, uint32_t fallback) {
-    const QString text = values.value(QLatin1String(name)).toString();
-    return text.isEmpty() ? fallback : Color::resolve(text, fallback);
 }
 
 inline bool enabled(const QVariantMap& values) {

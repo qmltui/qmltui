@@ -29,10 +29,12 @@ Item {
             containerItem.currentItem.visible = false;
         }
 
-        d.savedFocuses.push(savedFocus);
-        d.pages.push(newItem);
-        d.owned.push(entry.created);
-        d.depth = d.pages.length;
+        d.entries.push({
+            item: newItem,
+            created: entry.created,
+            savedFocus: savedFocus
+        });
+        d.depth = d.entries.length;
         containerItem.currentItem = newItem;
         newItem.visible = true;
 
@@ -52,21 +54,22 @@ Item {
 
         let hadFocus = stackViewRoot.activeFocus;
         let preservedSavedFocus = null;
-        if (d.pages.length > 0) {
-            const oldTop = d.pages.pop();
-            const oldCreated = d.owned.pop();
-            preservedSavedFocus = d.savedFocuses.pop();
-            if (d.findFocusedWithin(oldTop) !== null)
+        if (d.entries.length > 0) {
+            const oldEntry = d.entries.pop();
+            preservedSavedFocus = oldEntry.savedFocus;
+            if (d.findFocusedWithin(oldEntry.item) !== null)
                 hadFocus = true;
-            oldTop.visible = false;
-            if (oldCreated)
-                oldTop.destroy();
+            oldEntry.item.visible = false;
+            if (oldEntry.created)
+                oldEntry.item.destroy();
         }
 
-        d.savedFocuses.push(preservedSavedFocus);
-        d.pages.push(newItem);
-        d.owned.push(entry.created);
-        d.depth = d.pages.length;
+        d.entries.push({
+            item: newItem,
+            created: entry.created,
+            savedFocus: preservedSavedFocus
+        });
+        d.depth = d.entries.length;
         containerItem.currentItem = newItem;
         newItem.visible = true;
 
@@ -77,39 +80,35 @@ Item {
     }
 
     function pop() {
-        if (d.pages.length <= 1)
+        if (d.entries.length <= 1)
             return null;
 
-        const popped = d.pages.pop();
-        const created = d.owned.pop();
-        const savedFocus = d.savedFocuses.pop();
-        const hadFocus = d.findFocusedWithin(popped) !== null || stackViewRoot.activeFocus;
+        const poppedEntry = d.entries.pop();
+        const hadFocus = d.findFocusedWithin(poppedEntry.item) !== null || stackViewRoot.activeFocus;
 
-        d.depth = d.pages.length;
-        popped.visible = false;
-        if (created)
-            popped.destroy();
+        d.depth = d.entries.length;
+        poppedEntry.item.visible = false;
+        if (poppedEntry.created)
+            poppedEntry.item.destroy();
 
-        const prevItem = d.pages[d.pages.length - 1];
+        const prevItem = d.entries[d.entries.length - 1].item;
         containerItem.currentItem = prevItem;
         if (prevItem) {
             d.sizePage(prevItem);
             prevItem.visible = true;
             if (hadFocus)
-                d.focusPage(prevItem, savedFocus);
+                d.focusPage(prevItem, poppedEntry.savedFocus);
         }
 
         return prevItem;
     }
 
     function clear() {
-        while (d.pages.length > 0) {
-            const item = d.pages.pop();
-            const created = d.owned.pop();
-            d.savedFocuses.pop();
-            item.visible = false;
-            if (created)
-                item.destroy();
+        while (d.entries.length > 0) {
+            const poppedEntry = d.entries.pop();
+            poppedEntry.item.visible = false;
+            if (poppedEntry.created)
+                poppedEntry.item.destroy();
         }
         d.depth = 0;
         containerItem.currentItem = null;
@@ -126,7 +125,7 @@ Item {
     }
 
     Component.onCompleted: {
-        if (stackViewRoot.initialItem !== null && stackViewRoot.initialItem !== undefined && d.pages.length === 0)
+        if (stackViewRoot.initialItem !== null && stackViewRoot.initialItem !== undefined && d.entries.length === 0)
             stackViewRoot.push(stackViewRoot.initialItem);
     }
 
@@ -134,9 +133,7 @@ Item {
         id: d
 
         property int depth: 0
-        property var pages: []
-        property var owned: []
-        property var savedFocuses: []
+        property var entries: []
 
         function instantiate(itemOrUrl, properties) {
             if (itemOrUrl === null || itemOrUrl === undefined)

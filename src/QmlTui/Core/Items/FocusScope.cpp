@@ -8,8 +8,9 @@ struct FocusScopePrivate {
     QPointer<Item> subFocusItem;
 };
 
-FocusScope::FocusScope(QObject* parent)
-    : Item(parent), m_d(std::make_unique<FocusScopePrivate>()) {}
+FocusScope::FocusScope(QObject* parent) : Item(parent), m_d(std::make_unique<FocusScopePrivate>()) {
+    setItemFlag(ItemFlag::NonPaintingContainer);
+}
 
 FocusScope::~FocusScope() = default;
 

@@ -5,11 +5,10 @@
 #include <QmlTui/Image/Image.h>
 #include <QRect>
 #include <QQmlParserStatus>
-namespace qmltui {
-class ClockTimer;
-}
 
 namespace qmltui {
+
+class ClockTimer;
 
 // Plays a frame-grid animation out of a single sprite sheet, mirroring Qt
 // Quick's AnimatedSprite. The sheet is decoded once; each tick moves the

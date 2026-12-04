@@ -155,6 +155,31 @@ inline bool isReady(QQmlComponent* component, QObject* owner) {
     return false;
 }
 
+inline Item* finalizeCreatedItem(QQmlComponent* component, QObject* object, QQmlContext* context,
+                                 bool ownsContext, Item* parentItem, QObject* owner) {
+    if (object && !component->errors().isEmpty()) {
+        qmlWarning(owner) << component->errorString();
+        delete object;
+        if (ownsContext) delete context;
+        return nullptr;
+    }
+    Item* item = qobject_cast<Item*>(object);
+    if (!item) {
+        if (!component->errors().isEmpty())
+            qmlWarning(owner) << component->errorString();
+        else if (object)
+            qmlWarning(owner) << "Delegate root must derive from QmlTui.Item";
+        delete object;
+        if (ownsContext) delete context;
+        return nullptr;
+    }
+
+    item->setParentItem(parentItem);
+    item->setParent(parentItem);
+    if (ownsContext) context->setParent(item);
+    return item;
+}
+
 inline Item* createItem(QQmlComponent* component, const QVariantMap& initialProperties,
                         QQmlContext* context, Item* parentItem, QObject* owner) {
     if (!component || !context || !parentItem || !owner) return nullptr;
@@ -177,27 +202,7 @@ inline Item* createItem(QQmlComponent* component, const QVariantMap& initialProp
         component->setInitialProperties(object, filteredProperties);
         component->completeCreate();
     }
-    if (object && !component->errors().isEmpty()) {
-        qmlWarning(owner) << component->errorString();
-        delete object;
-        if (ownsContext) delete context;
-        return nullptr;
-    }
-    Item* item = qobject_cast<Item*>(object);
-    if (!item) {
-        if (!component->errors().isEmpty())
-            qmlWarning(owner) << component->errorString();
-        else if (object)
-            qmlWarning(owner) << "Delegate root must derive from QmlTui.Item";
-        delete object;
-        if (ownsContext) delete context;
-        return nullptr;
-    }
-
-    item->setParentItem(parentItem);
-    item->setParent(parentItem);
-    if (ownsContext) context->setParent(item);
-    return item;
+    return finalizeCreatedItem(component, object, context, ownsContext, parentItem, owner);
 }
 
 template <typename PopulateFn>
@@ -225,27 +230,221 @@ inline Item* createItemWithSchema(QQmlComponent* component, QQmlContext* context
         component->setInitialProperties(object, filteredProperties);
         component->completeCreate();
     }
-    if (object && !component->errors().isEmpty()) {
-        qmlWarning(owner) << component->errorString();
-        delete object;
-        if (ownsContext) delete context;
-        return nullptr;
+    return finalizeCreatedItem(component, object, context, ownsContext, parentItem, owner);
+}
+
+// Non-owning view over a flat model source (list, QAbstractItemModel, or count).
+struct FlatRowSource {
+    const QVariantList* listValues = nullptr;
+    QAbstractItemModel* model = nullptr;
+    QModelIndex rootIndex;
+    const QHash<int, QString>* roleMap = nullptr;
+    quint16 claimedNames = NumericItemRoles::ClaimsNothing;
+
+    bool hasListRow(int index) const {
+        return listValues && !listValues->isEmpty() && index >= 0 && index < listValues->size();
     }
-    Item* item = qobject_cast<Item*>(object);
-    if (!item) {
-        if (!component->errors().isEmpty())
-            qmlWarning(owner) << component->errorString();
-        else if (object)
-            qmlWarning(owner) << "Delegate root must derive from QmlTui.Item";
-        delete object;
-        if (ownsContext) delete context;
-        return nullptr;
+    bool isCountModel() const { return (!listValues || listValues->isEmpty()) && !model; }
+};
+
+inline QVariantMap extractVariantMap(const QVariant& value) {
+    QVariant normalized = value;
+    if (normalized.userType() == QMetaType::fromType<QJSValue>().id())
+        normalized = normalized.value<QJSValue>().toVariant();
+    return normalized.canConvert<QVariantMap>() ? normalized.toMap() : QVariantMap{};
+}
+
+inline void extractFlatRow(const FlatRowSource& source, int index, QVariant& outRowValue,
+                           QVariantMap& outRowValues) {
+    if (source.hasListRow(index)) {
+        outRowValue = source.listValues->at(index);
+        outRowValues = extractVariantMap(outRowValue);
+    } else if (source.model) {
+        const QModelIndex modelIndex = source.model->index(index, 0, source.rootIndex);
+        if (source.roleMap) {
+            for (auto it = source.roleMap->cbegin(); it != source.roleMap->cend(); ++it)
+                outRowValues.insert(it.value(), source.model->data(modelIndex, it.key()));
+        }
+        NumericItemRoles::apply(source.model, modelIndex, outRowValues, true, source.claimedNames);
+        outRowValue = outRowValues;
+    }
+}
+
+inline void populateBoundFlatRowInitialProps(const FlatRowSource& source, int index,
+                                             const QHash<QString, int>& declaredProperties,
+                                             quint16 standardMask, bool needsModelMap,
+                                             QVariantMap& initialProps) {
+    if (declaredProperties.contains(QStringLiteral("index")))
+        initialProps.insert(QStringLiteral("index"), index);
+    if (source.hasListRow(index)) {
+        const QVariant& rowValue = source.listValues->at(index);
+        if (needsModelMap) {
+            initialProps.insert(QStringLiteral("model"), rowValue);
+            initialProps.insert(QStringLiteral("modelData"), rowValue);
+        }
+        const QVariantMap map = extractVariantMap(rowValue);
+        for (auto it = map.cbegin(); it != map.cend(); ++it) {
+            if (declaredProperties.contains(it.key())) initialProps.insert(it.key(), it.value());
+        }
+    } else if (source.model) {
+        const QModelIndex modelIndex = source.model->index(index, 0, source.rootIndex);
+        if (needsModelMap) {
+            QVariantMap rowValues;
+            if (source.roleMap) {
+                for (auto it = source.roleMap->cbegin(); it != source.roleMap->cend(); ++it)
+                    rowValues.insert(it.value(), source.model->data(modelIndex, it.key()));
+            }
+            NumericItemRoles::apply(source.model, modelIndex, rowValues, true, source.claimedNames);
+            initialProps.insert(QStringLiteral("model"), rowValues);
+            initialProps.insert(QStringLiteral("modelData"), rowValues);
+            for (auto it = rowValues.cbegin(); it != rowValues.cend(); ++it) {
+                if (declaredProperties.contains(it.key()))
+                    initialProps.insert(it.key(), it.value());
+            }
+        } else {
+            if (source.roleMap) {
+                for (auto it = source.roleMap->cbegin(); it != source.roleMap->cend(); ++it) {
+                    if (declaredProperties.contains(it.value())) {
+                        initialProps.insert(it.value(), source.model->data(modelIndex, it.key()));
+                    }
+                }
+            }
+            if (standardMask != 0) {
+                NumericItemRoles::apply(source.model, modelIndex, initialProps, true,
+                                        source.claimedNames, standardMask);
+            }
+        }
+    } else if (needsModelMap) {
+        initialProps.insert(QStringLiteral("model"), index);
+        initialProps.insert(QStringLiteral("modelData"), index);
+    }
+}
+
+inline Item* createFlatRowItem(QQmlComponent* delegate, const FlatRowSource& source, int index,
+                               Item* parentItem, QObject* owner, bool& schemaResolved,
+                               QHash<QString, int>& declaredProperties, quint16& standardMask,
+                               bool& needsModelMap, QQmlContext** outUnboundContext = nullptr) {
+    if (outUnboundContext) *outUnboundContext = nullptr;
+    if (!delegate || !parentItem || !owner) return nullptr;
+
+    const bool isChooser = QQmlListReference(delegate, "choices").isValid();
+    if (delegate->isBound() && !isChooser) {
+        if (!isReady(delegate, owner)) return nullptr;
+        QQmlContext* context = createContext(delegate, owner);
+        if (!context) return nullptr;
+        return createItemWithSchema(
+            delegate, context, parentItem, owner, schemaResolved, declaredProperties, standardMask,
+            needsModelMap, [&](QVariantMap& initialProps) {
+                populateBoundFlatRowInitialProps(source, index, declaredProperties, standardMask,
+                                                 needsModelMap, initialProps);
+            });
     }
 
-    item->setParentItem(parentItem);
-    item->setParent(parentItem);
-    if (ownsContext) context->setParent(item);
+    QVariant rowValue;
+    QVariantMap rowValues;
+    extractFlatRow(source, index, rowValue, rowValues);
+
+    QQmlComponent* component = resolveDelegate(delegate, index, 0, rowValues);
+    if (!isReady(component, owner)) return nullptr;
+    QQmlContext* context = createContext(component, owner);
+    if (!context) return nullptr;
+
+    QVariantMap initialProps;
+    initialProps.insert(QStringLiteral("index"), index);
+    setContextProperty(component, context, QStringLiteral("index"), index);
+    const QVariant modelVal = source.isCountModel() ? QVariant(index) : rowValue;
+    initialProps.insert(QStringLiteral("model"), modelVal);
+    initialProps.insert(QStringLiteral("modelData"), modelVal);
+    setContextProperty(component, context, QStringLiteral("model"), modelVal);
+    setContextProperty(component, context, QStringLiteral("modelData"), modelVal);
+    for (auto it = rowValues.cbegin(); it != rowValues.cend(); ++it) {
+        initialProps.insert(it.key(), it.value());
+        setContextProperty(component, context, it.key(), it.value());
+    }
+
+    Item* item = createItem(component, initialProps, context, parentItem, owner);
+    if (outUnboundContext && item && !component->isBound()) *outUnboundContext = context;
     return item;
+}
+
+inline void rebindFlatRowItem(Item* item, QQmlComponent* delegate, const FlatRowSource& source,
+                              int index, bool schemaResolved,
+                              const QHash<QString, int>& declaredProperties, quint16 standardMask,
+                              bool needsModelMap, bool writeIndex) {
+    if (!item || !delegate) return;
+
+    if (delegate->isBound() && schemaResolved) {
+        if (writeIndex)
+            writeDeclaredProperty(item, declaredProperties, QStringLiteral("index"), index);
+        if (source.hasListRow(index)) {
+            const QVariant& rowValue = source.listValues->at(index);
+            if (needsModelMap) {
+                writeDeclaredProperty(item, declaredProperties, QStringLiteral("model"), rowValue);
+                writeDeclaredProperty(item, declaredProperties, QStringLiteral("modelData"),
+                                      rowValue);
+            }
+            const QVariantMap rowValues = extractVariantMap(rowValue);
+            for (auto it = rowValues.cbegin(); it != rowValues.cend(); ++it)
+                writeDeclaredProperty(item, declaredProperties, it.key(), it.value());
+        } else if (source.model) {
+            const QModelIndex modelIndex = source.model->index(index, 0, source.rootIndex);
+            if (needsModelMap) {
+                QVariantMap rowValues;
+                if (source.roleMap) {
+                    for (auto it = source.roleMap->cbegin(); it != source.roleMap->cend(); ++it)
+                        rowValues.insert(it.value(), source.model->data(modelIndex, it.key()));
+                }
+                NumericItemRoles::apply(source.model, modelIndex, rowValues, true,
+                                        source.claimedNames);
+                writeDeclaredProperty(item, declaredProperties, QStringLiteral("model"), rowValues);
+                writeDeclaredProperty(item, declaredProperties, QStringLiteral("modelData"),
+                                      rowValues);
+                for (auto it = rowValues.cbegin(); it != rowValues.cend(); ++it)
+                    writeDeclaredProperty(item, declaredProperties, it.key(), it.value());
+            } else {
+                if (source.roleMap) {
+                    for (auto it = source.roleMap->cbegin(); it != source.roleMap->cend(); ++it) {
+                        const auto propIt = declaredProperties.constFind(it.value());
+                        if (propIt != declaredProperties.cend()) {
+                            item->metaObject()
+                                ->property(propIt.value())
+                                .write(item, source.model->data(modelIndex, it.key()));
+                        }
+                    }
+                }
+                if (standardMask != 0) {
+                    QVariantMap standard;
+                    NumericItemRoles::apply(source.model, modelIndex, standard, true,
+                                            source.claimedNames, standardMask);
+                    for (auto it = standard.cbegin(); it != standard.cend(); ++it)
+                        writeDeclaredProperty(item, declaredProperties, it.key(), it.value());
+                }
+            }
+        } else if (needsModelMap) {
+            writeDeclaredProperty(item, declaredProperties, QStringLiteral("model"), index);
+            writeDeclaredProperty(item, declaredProperties, QStringLiteral("modelData"), index);
+        }
+        return;
+    }
+
+    QVariant rowValue;
+    QVariantMap rowValues;
+    extractFlatRow(source, index, rowValue, rowValues);
+    QQmlComponent* component = resolveDelegate(delegate, index, 0, rowValues);
+    QQmlContext* context = delegateContext(item);
+    if (writeIndex) {
+        setContextProperty(component, context, QStringLiteral("index"), index);
+        setPropertyIfExists(item, "index", index);
+    }
+    const QVariant modelVal = source.isCountModel() ? QVariant(index) : rowValue;
+    setContextProperty(component, context, QStringLiteral("model"), modelVal);
+    setContextProperty(component, context, QStringLiteral("modelData"), modelVal);
+    setPropertyIfExists(item, "model", modelVal);
+    setPropertyIfExists(item, "modelData", modelVal);
+    for (auto it = rowValues.cbegin(); it != rowValues.cend(); ++it) {
+        setContextProperty(component, context, it.key(), it.value());
+        setPropertyIfExists(item, it.key().toUtf8().constData(), it.value());
+    }
 }
 
 // Flat views show one level of a model. Warn once when the level shown has

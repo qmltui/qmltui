@@ -144,17 +144,7 @@ void StateController::childEvent(QChildEvent* event) {
     for (qsizetype i = m_statesList.size() - 1; i >= 0; --i) {
         const QPointer<State>& entry = m_statesList.at(i);
         if (entry.isNull() || static_cast<QObject*>(entry.data()) == child) {
-            if (State* liveState = entry.data()) {
-                for (PropertyChanges* pc : liveState->propertyChangesList()) {
-                    if (pc) {
-                        disconnect(pc, nullptr, this, nullptr);
-                        m_appliedMaps.remove(pc);
-                        m_appliedTargets.remove(pc);
-                        m_appliedCustomProperties.remove(pc);
-                    }
-                }
-                disconnect(liveState, nullptr, this, nullptr);
-            }
+            if (State* liveState = entry.data()) disconnectStateChanges(liveState);
             m_statesList.removeAt(i);
             removedState = true;
         }
@@ -219,15 +209,7 @@ void StateController::clearStates(QQmlListProperty<State>* list) {
         self->m_statesList.clear();
         for (const QPointer<State>& state : states) {
             if (state) {
-                for (PropertyChanges* pc : state->propertyChangesList()) {
-                    if (pc) {
-                        disconnect(pc, nullptr, self, nullptr);
-                        self->m_appliedMaps.remove(pc);
-                        self->m_appliedTargets.remove(pc);
-                        self->m_appliedCustomProperties.remove(pc);
-                    }
-                }
-                disconnect(state, nullptr, self, nullptr);
+                self->disconnectStateChanges(state.data());
                 if (state->parent() == self) state->setParent(nullptr);
             }
         }
@@ -272,7 +254,7 @@ void StateController::clearTransitions(QQmlListProperty<Transition>* list) {
     }
 }
 
-void StateController::stateRemoved(State* state) {
+void StateController::disconnectStateChanges(State* state) {
     if (!state) return;
     for (PropertyChanges* pc : state->propertyChangesList()) {
         if (pc) {
@@ -283,6 +265,36 @@ void StateController::stateRemoved(State* state) {
         }
     }
     disconnect(state, nullptr, this, nullptr);
+}
+
+void StateController::captureBaseRecord(const CanonicalProperty& key, QObject* target,
+                                        bool restore) {
+    watchTarget(target);
+    if (!m_baseRecords.contains(key)) {
+        BasePropertyRecord rec;
+        rec.target = target;
+        rec.name = key.name;
+        rec.restore = restore;
+        rec.baseBinding = SavedBinding::takeFrom(target, key.name);
+        rec.hadBinding = static_cast<bool>(rec.baseBinding);
+        rec.baseValue = target->property(key.name.toUtf8().constData());
+        m_baseRecords.insert(key, rec);
+    } else if (!restore) {
+        m_baseRecords[key].restore = false;
+    }
+    propertyOwners().insert(key, this);
+    m_ownedProperties.insert(key);
+}
+
+void StateController::releasePropertyOwnership(const CanonicalProperty& key) {
+    if (propertyOwnerStorage().hasLocalData() && propertyOwners().value(key) == this)
+        propertyOwners().remove(key);
+    m_ownedProperties.remove(key);
+}
+
+void StateController::stateRemoved(State* state) {
+    if (!state) return;
+    disconnectStateChanges(state);
     m_statesList.removeIf(
         [state](const QPointer<State>& s) { return s.isNull() || s.data() == state; });
     evaluateStateConditions();
@@ -494,40 +506,23 @@ void StateController::handlePropertiesChanged(PropertyChanges* pc) {
     const QVariantMap newMap = pc->properties();
     m_appliedMaps[pc] = newMap;
 
-    // 1. Removed keys: revert
     for (auto it = oldMap.begin(); it != oldMap.end(); ++it) {
         if (!newMap.contains(it.key())) {
             const ResolvedProperty resolved = resolveCanonicalProperty(target, it.key());
             revertProperty(resolved.key);
             m_baseRecords.remove(resolved.key);
-            if (propertyOwners().value(resolved.key) == this) propertyOwners().remove(resolved.key);
-            m_ownedProperties.remove(resolved.key);
+            releasePropertyOwnership(resolved.key);
         }
     }
 
-    // 2. Newly added or updated keys
     for (auto it = newMap.begin(); it != newMap.end(); ++it) {
         const ResolvedProperty resolved = resolveCanonicalProperty(target, it.key());
         if (!resolved.target) continue;
         if (!oldMap.contains(it.key())) {
-            // Newly added key
-            watchTarget(resolved.target);
-            if (!m_baseRecords.contains(resolved.key)) {
-                BasePropertyRecord rec;
-                rec.target = resolved.target;
-                rec.name = resolved.key.name;
-                rec.restore = pc->restoreEntryValues();
-                rec.baseBinding = SavedBinding::takeFrom(resolved.target, resolved.key.name);
-                rec.hadBinding = static_cast<bool>(rec.baseBinding);
-                rec.baseValue = resolved.target->property(resolved.key.name.toUtf8().constData());
-                m_baseRecords.insert(resolved.key, rec);
-            }
-            propertyOwners().insert(resolved.key, this);
-            m_ownedProperties.insert(resolved.key);
+            captureBaseRecord(resolved.key, resolved.target, pc->restoreEntryValues());
             installOrWriteProperty(resolved.target, resolved.key.name, it.value(), false,
                                    SavedBinding());
         } else if (oldMap.value(it.key()) != it.value()) {
-            // Retained key with updated value
             installOrWriteProperty(resolved.target, resolved.key.name, it.value(), false,
                                    SavedBinding());
         }
@@ -572,8 +567,7 @@ void StateController::handleTargetChanged(PropertyChanges* pc) {
             }
             revertProperty(oldKey);
             m_baseRecords.remove(oldKey);
-            if (propertyOwners().value(oldKey) == this) propertyOwners().remove(oldKey);
-            m_ownedProperties.remove(oldKey);
+            releasePropertyOwnership(oldKey);
         }
 
         if (newTarget) {
@@ -589,21 +583,7 @@ void StateController::handleTargetChanged(PropertyChanges* pc) {
                                    << " is owned by another StateGroup/Item";
                     continue;
                 }
-                watchTarget(override.target.data());
-                if (!m_baseRecords.contains(canon)) {
-                    BasePropertyRecord rec;
-                    rec.target = override.target;
-                    rec.name = canon.name;
-                    rec.restore = override.restore;
-                    rec.baseBinding = SavedBinding::takeFrom(override.target.data(), canon.name);
-                    rec.hadBinding = static_cast<bool>(rec.baseBinding);
-                    rec.baseValue = override.target->property(canon.name.toUtf8().constData());
-                    m_baseRecords.insert(canon, rec);
-                } else if (!override.restore) {
-                    m_baseRecords[canon].restore = false;
-                }
-                propertyOwners().insert(canon, this);
-                m_ownedProperties.insert(canon);
+                captureBaseRecord(canon, override.target.data(), override.restore);
                 committedKeys.insert(canon);
                 installOrWriteProperty(override.target.data(), canon.name, override.value,
                                        override.isBinding, override.binding);
@@ -615,35 +595,20 @@ void StateController::handleTargetChanged(PropertyChanges* pc) {
 
     const QVariantMap props = pc->properties();
 
-    // 1. Revert properties for oldTarget
     if (oldTarget) {
         for (auto it = props.begin(); it != props.end(); ++it) {
             const ResolvedProperty resolved = resolveCanonicalProperty(oldTarget, it.key());
             revertProperty(resolved.key);
             m_baseRecords.remove(resolved.key);
-            if (propertyOwners().value(resolved.key) == this) propertyOwners().remove(resolved.key);
-            m_ownedProperties.remove(resolved.key);
+            releasePropertyOwnership(resolved.key);
         }
     }
 
-    // 2. Apply properties to newTarget
     if (newTarget) {
         for (auto it = props.begin(); it != props.end(); ++it) {
             const ResolvedProperty resolved = resolveCanonicalProperty(newTarget, it.key());
             if (!resolved.target) continue;
-            watchTarget(resolved.target);
-            if (!m_baseRecords.contains(resolved.key)) {
-                BasePropertyRecord rec;
-                rec.target = resolved.target;
-                rec.name = resolved.key.name;
-                rec.restore = pc->restoreEntryValues();
-                rec.baseBinding = SavedBinding::takeFrom(resolved.target, resolved.key.name);
-                rec.hadBinding = static_cast<bool>(rec.baseBinding);
-                rec.baseValue = resolved.target->property(resolved.key.name.toUtf8().constData());
-                m_baseRecords.insert(resolved.key, rec);
-            }
-            propertyOwners().insert(resolved.key, this);
-            m_ownedProperties.insert(resolved.key);
+            captureBaseRecord(resolved.key, resolved.target, pc->restoreEntryValues());
             installOrWriteProperty(resolved.target, resolved.key.name, it.value(), false,
                                    SavedBinding());
         }
@@ -768,11 +733,7 @@ void StateController::applyOverride(const CanonicalProperty& key, const Property
                     newAnim->deleteLater();
                     if (isRevert) {
                         m_revertingBaseRecords.remove(key);
-                        if (propertyOwnerStorage().hasLocalData() &&
-                            propertyOwners().value(key) == this) {
-                            propertyOwners().remove(key);
-                        }
-                        m_ownedProperties.remove(key);
+                        releasePropertyOwnership(key);
                     }
                     if (prop.isValid() && prop.object() != nullptr) {
                         if (destBinding) {
@@ -843,8 +804,7 @@ void StateController::applyState(const QString& newState) {
             const CanonicalProperty& canon = it.key();
             const BasePropertyRecord& rec = it.value();
             if (!rec.target) {
-                if (propertyOwners().value(canon) == this) propertyOwners().remove(canon);
-                m_ownedProperties.remove(canon);
+                releasePropertyOwnership(canon);
                 continue;
             }
             if (requestedOverrides.contains(canon)) {
@@ -856,8 +816,7 @@ void StateController::applyState(const QString& newState) {
                     restoreOrWriteProperty(rec.target.data(), rec.name, rec.baseValue,
                                            rec.hadBinding, rec.baseBinding);
                 }
-                if (propertyOwners().value(canon) == this) propertyOwners().remove(canon);
-                m_ownedProperties.remove(canon);
+                releasePropertyOwnership(canon);
             }
         }
     }
@@ -883,44 +842,21 @@ void StateController::applyState(const QString& newState) {
     for (const CanonicalProperty& canon : toRevert) {
         revertProperty(canon, transitionObj, &animatedProperties);
         m_baseRecords.remove(canon);
-        if (!animatedProperties.contains(canon)) {
-            if (propertyOwners().value(canon) == this) propertyOwners().remove(canon);
-            m_ownedProperties.remove(canon);
-        }
+        if (!animatedProperties.contains(canon)) releasePropertyOwnership(canon);
     }
 
-    // 6. Properties to apply
     for (auto it = requestedOverrides.begin(); it != requestedOverrides.end(); ++it) {
         const CanonicalProperty& canon = it.key();
         const PropertyOverride& override = it.value();
         if (!override.target) continue;
 
-        watchTarget(override.target.data());
-
-        // Capture base state if not already captured
-        if (!m_baseRecords.contains(canon)) {
-            BasePropertyRecord rec;
-            rec.target = override.target;
-            rec.name = canon.name;
-            rec.restore = override.restore;
-            rec.baseBinding = SavedBinding::takeFrom(override.target.data(), canon.name);
-            rec.hadBinding = static_cast<bool>(rec.baseBinding);
-            rec.baseValue = override.target->property(canon.name.toUtf8().constData());
-            m_baseRecords.insert(canon, rec);
-        } else if (!override.restore) {
-            // restoreEntryValues: false retains final value/binding and discards predecessor
-            m_baseRecords[canon].restore = false;
-        }
-
-        propertyOwners().insert(canon, this);
-        m_ownedProperties.insert(canon);
+        captureBaseRecord(canon, override.target.data(), override.restore);
         applyOverride(canon, override, transitionObj, animatedProperties);
     }
 
     for (auto it = m_baseRecords.begin(); it != m_baseRecords.end();) {
         if (it.value().target.isNull()) {
-            if (propertyOwners().value(it.key()) == this) propertyOwners().remove(it.key());
-            m_ownedProperties.remove(it.key());
+            releasePropertyOwnership(it.key());
             it = m_baseRecords.erase(it);
         } else {
             ++it;

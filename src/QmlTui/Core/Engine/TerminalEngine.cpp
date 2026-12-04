@@ -8,6 +8,7 @@
 #include <QmlTui/Core/Items/Terminal.h>
 #include <QmlTui/Core/Engine/InputRouter_p.h>
 #include <QmlTui/Core/Engine/TerminalMessageRouter_p.h>
+#include <QmlTui/Core/Primitives/AnsiEncoder_p.h>
 #include <QmlTui/Core/Primitives/TextGridBuffer.h>
 #include <QmlTui/Core/Primitives/UnicodeText.h>
 #include <QCoreApplication>
@@ -210,8 +211,7 @@ void TerminalEngine::stop() {
     if (m_terminalOutputEnabled) {
         if (m_capabilities.kittyGraphics)
             m_device.write("\033_Ga=d,d=A\033\\"); // delete every image this session uploaded
-        m_device.write(
-            "\033[?1000l\033[?1002l\033[?1003l\033[?1006l\033[?2004l\033[?1004l\033[?2031l");
+        m_device.write(ansi::kDisableReportingModes);
         if (m_terminalProgressActive) {
             m_device.write("\033]9;4;0\033\\");
         }
@@ -248,12 +248,15 @@ void TerminalEngine::stop() {
             emit renderFailed(QStringLiteral("Terminal output could not be flushed during "
                                              "shutdown; undelivered bytes were discarded"));
     }
-    if (m_alternateScreenMessageSession) {
-        const bool deferredStderr = m_deferredDefaultStderrSession;
-        m_alternateScreenMessageSession = false;
-        m_deferredDefaultStderrSession = false;
-        TerminalMessageRouter::endAlternateScreenSession(deferredStderr);
-    }
+    endAlternateScreenMessageSession();
+}
+
+void TerminalEngine::endAlternateScreenMessageSession() {
+    if (!m_alternateScreenMessageSession) return;
+    const bool deferredStderr = m_deferredDefaultStderrSession;
+    m_alternateScreenMessageSession = false;
+    m_deferredDefaultStderrSession = false;
+    TerminalMessageRouter::endAlternateScreenSession(deferredStderr);
 }
 
 void TerminalEngine::requestRender() {
@@ -798,10 +801,7 @@ void TerminalEngine::setRenderer(Renderer* renderer) {
                     m_device.showCursor();
                     m_device.disableRawMode();
                 }
-                const bool deferredStderr = m_deferredDefaultStderrSession;
-                m_alternateScreenMessageSession = false;
-                m_deferredDefaultStderrSession = false;
-                TerminalMessageRouter::endAlternateScreenSession(deferredStderr);
+                endAlternateScreenMessageSession();
                 if (m_terminalOutputEnabled) {
                     m_device.enableRawMode();
                     m_device.hideCursor();
@@ -863,7 +863,7 @@ void TerminalEngine::popKittyKeyboard() {
     if (!m_kittyKeyboardPushed) return;
     m_kittyKeyboardPushed = false;
     if (TerminalBackend* backend = m_device.backend()) backend->setKeyboardProtocolActive(false);
-    if (m_terminalOutputEnabled) m_device.write("\033[<u");
+    if (m_terminalOutputEnabled) m_device.write(ansi::kKittyKeyboardPop);
 }
 
 void TerminalEngine::feedInput(QByteArrayView bytes) {
@@ -902,27 +902,16 @@ void TerminalEngine::setTerminalOutputEnabled(bool enabled) {
             m_device.write("\033]9;4;0\033\\");
             m_terminalProgressActive = false;
         }
-        m_device.write(
-            "\033[?1000l\033[?1002l\033[?1003l\033[?1006l\033[?2004l\033[?1004l\033[?2031l");
+        m_device.write(ansi::kDisableReportingModes);
         m_device.showCursor();
         const bool flushed = m_device.finishOutput();
         m_device.disableRawMode();
         if (!flushed)
             emit renderFailed(QStringLiteral("Terminal output could not be flushed when disabling "
                                              "output; undelivered bytes were discarded"));
-        if (m_alternateScreenMessageSession) {
-            const bool deferredStderr = m_deferredDefaultStderrSession;
-            m_alternateScreenMessageSession = false;
-            m_deferredDefaultStderrSession = false;
-            TerminalMessageRouter::endAlternateScreenSession(deferredStderr);
-        }
+        endAlternateScreenMessageSession();
     } else {
-        if (m_alternateScreenMessageSession) {
-            const bool deferredStderr = m_deferredDefaultStderrSession;
-            m_alternateScreenMessageSession = false;
-            m_deferredDefaultStderrSession = false;
-            TerminalMessageRouter::endAlternateScreenSession(deferredStderr);
-        }
+        endAlternateScreenMessageSession();
         m_device.setAsyncOutput(true);
         m_device.enableRawMode();
         m_device.hideCursor();

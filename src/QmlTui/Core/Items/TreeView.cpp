@@ -1,5 +1,6 @@
 #include <QmlTui/Core/Items/TreeView.h>
 #include <QmlTui/Core/Items/DelegateUtils.h>
+#include <QmlTui/Core/Items/JsCellFormat_p.h>
 #include <QmlTui/Core/Items/ModelSignalConnections_p.h>
 #include <QmlTui/Core/Items/NumericItemRoles_p.h>
 #include <QMetaProperty>
@@ -749,87 +750,9 @@ void TreeView::ensureFormatted(VisibleNode& node, int row) {
         return;
     }
     m_formatErrors.clear();
-    if (result.isArray()) {
-        QList<Span> formattedSpans;
-        if (Span::tryExtractList(result.toVariant(), /*allowVariantMap=*/true, formattedSpans)) {
-            fmt.formattedSpans = std::move(formattedSpans);
-            fmt.spansOverrideSelection = true;
-        }
-    } else if (result.isObject()) {
-        const QVariant retained = result.toVariant(QJSValue::RetainJSObjects);
-        if (retained.metaType() == QMetaType::fromType<Span>()) {
-            const Span s = retained.value<Span>();
-            fmt.formattedText = s.text();
-            if (s.color().isValid() && !s.color().isTransparent()) fmt.formatFg = s.color();
-            if (s.backgroundColor().isValid() && !s.backgroundColor().isTransparent())
-                fmt.formatBg = s.backgroundColor();
-            fmt.formatStyle = s.style();
-            fmt.formattedSpans.clear();
-        } else {
-            const QJSValue textProp = result.property(QStringLiteral("text"));
-            if (!textProp.isUndefined()) {
-                fmt.formattedText = textProp.toString();
-                fmt.formattedSpans.clear();
-            }
-            const QJSValue spansProp = result.property(QStringLiteral("spans"));
-            if (!spansProp.isUndefined()) {
-                QList<Span> formattedSpans;
-                if (Span::tryExtractList(spansProp.toVariant(), /*allowVariantMap=*/true,
-                                         formattedSpans)) {
-                    fmt.formattedSpans = std::move(formattedSpans);
-                    fmt.spansOverrideSelection = true;
-                }
-            }
-            bool formatGaveFg = false;
-            bool formatGaveBg = false;
-            const QJSValue cProp = result.property(QStringLiteral("color"));
-            if (!cProp.isUndefined()) {
-                if (cProp.isString()) {
-                    fmt.formatFg = resolveCachedColor(cProp.toString());
-                } else {
-                    const QVariant cv = cProp.toVariant(QJSValue::RetainJSObjects);
-                    if (cv.metaType() == QMetaType::fromType<Color>())
-                        fmt.formatFg = cv.value<Color>();
-                    else
-                        fmt.formatFg = resolveCachedColor(cProp.toString());
-                }
-                formatGaveFg = fmt.formatFg.isValid();
-            }
-            const QJSValue bgProp = result.property(QStringLiteral("backgroundColor"));
-            if (!bgProp.isUndefined()) {
-                if (bgProp.isString()) {
-                    fmt.formatBg = resolveCachedColor(bgProp.toString());
-                } else {
-                    const QVariant bgv = bgProp.toVariant(QJSValue::RetainJSObjects);
-                    if (bgv.metaType() == QMetaType::fromType<Color>())
-                        fmt.formatBg = bgv.value<Color>();
-                    else
-                        fmt.formatBg = resolveCachedColor(bgProp.toString());
-                }
-                formatGaveBg = fmt.formatBg.isValid();
-            }
-            const auto applyFlag = [&](const QString& key, void (TextStyle::*setter)(bool)) {
-                const QJSValue p = result.property(key);
-                if (!p.isUndefined()) (fmt.formatStyle.*setter)(p.toBool());
-            };
-            applyFlag(QStringLiteral("bold"), &TextStyle::setBold);
-            applyFlag(QStringLiteral("dim"), &TextStyle::setDim);
-            applyFlag(QStringLiteral("italic"), &TextStyle::setItalic);
-            applyFlag(QStringLiteral("underline"), &TextStyle::setUnderline);
-            applyFlag(QStringLiteral("reversed"), &TextStyle::setReversed);
-            if (!fmt.spansOverrideSelection && !fmt.formattedSpans.isEmpty()) {
-                for (Span& s : fmt.formattedSpans) {
-                    if (formatGaveFg) s.resetColor();
-                    if (formatGaveBg) s.resetBackgroundColor();
-                    if (!fmt.formatStyle.isEmpty()) {
-                        TextStyle st = s.style();
-                        st.applyOverlay(fmt.formatStyle);
-                        s.setStyle(st);
-                    }
-                }
-            }
-        }
-    }
+    (void)detail::applyJsFormatResult(result, fmt.formattedText, fmt.formattedSpans, fmt.formatFg,
+                                      fmt.formatBg, fmt.formatStyle, fmt.spansOverrideSelection,
+                                      m_colorCache);
 }
 
 bool TreeView::sameNode(const VisibleNode& a, const VisibleNode& b) {
@@ -1117,22 +1040,12 @@ void TreeView::updateDelegateItem(Item* item, int index) {
     }
 
     if (isBound && m_delegateSchemaResolved) {
-        if (!roleData.contains(QStringLiteral("icon")))
-            DelegateUtils::writeDeclaredProperty(item, m_delegateProperties, QStringLiteral("icon"),
-                                                 QString());
-        if (!roleData.contains(QStringLiteral("status")))
-            DelegateUtils::writeDeclaredProperty(item, m_delegateProperties,
-                                                 QStringLiteral("status"), QString());
         for (auto it = roleData.cbegin(); it != roleData.cend(); ++it) {
             if (it.key() == QStringLiteral("children") || it.key() == QStringLiteral("parent"))
                 continue;
             DelegateUtils::writeDeclaredProperty(item, m_delegateProperties, it.key(), it.value());
         }
     } else {
-        if (!roleData.contains(QStringLiteral("icon")))
-            setPropertyIfExists(item, "icon", QString());
-        if (!roleData.contains(QStringLiteral("status")))
-            setPropertyIfExists(item, "status", QString());
         for (auto it = roleData.cbegin(); it != roleData.cend(); ++it) {
             if (it.key() == QStringLiteral("children") || it.key() == QStringLiteral("parent"))
                 continue;
@@ -1349,8 +1262,6 @@ void TreeView::generateDelegateItems(QList<Item*> oldItems, QList<QPersistentMod
         QVariantMap initialProps = np.rawData;
         initialProps.remove(QStringLiteral("children"));
         initialProps.remove(QStringLiteral("parent"));
-        if (!initialProps.contains("icon")) initialProps["icon"] = QString();
-        if (!initialProps.contains("status")) initialProps["status"] = QString();
         if (!initialProps.contains("text")) initialProps["text"] = np.text;
         if (!initialProps.contains("path")) initialProps["path"] = np.path;
         initialProps["index"] = i;

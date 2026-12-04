@@ -1,4 +1,5 @@
 #include <QmlTui/Core/Primitives/Win32ConsoleBackend.h>
+#include <QmlTui/Core/Primitives/AnsiEncoder_p.h>
 
 #ifndef NOMINMAX
 #define NOMINMAX
@@ -47,11 +48,6 @@ struct Win32EmergencyState {
 
 Win32EmergencyState g_win32Emergency;
 
-constexpr char kWin32KittyKeyboardPop[] = "\033[<u";
-constexpr char kWin32ResetSequence[] =
-    "\033[?2026l\033[?1000l\033[?1002l\033[?1003l\033[?1006l\033[?1004l\033[?2004l\033[?2031l"
-    "\033[?25h\033[0m\033]9;4;0\033\\\033]111\a\033]111;\a\033]111;\033\\\033[?1049l";
-
 BOOL WINAPI consoleCtrlHandler(DWORD ctrlType) {
     if (ctrlType == CTRL_CLOSE_EVENT || ctrlType == CTRL_LOGOFF_EVENT ||
         ctrlType == CTRL_SHUTDOWN_EVENT || ctrlType == CTRL_C_EVENT ||
@@ -61,13 +57,14 @@ BOOL WINAPI consoleCtrlHandler(DWORD ctrlType) {
             DWORD written = 0;
             if (g_win32Emergency.output != INVALID_HANDLE_VALUE) {
                 if (g_win32Emergency.keyboardProtocolActive) {
-                    WriteFile(g_win32Emergency.output, kWin32KittyKeyboardPop,
-                              static_cast<DWORD>(sizeof(kWin32KittyKeyboardPop) - 1), &written,
+                    WriteFile(g_win32Emergency.output, ansi::kKittyKeyboardPop,
+                              static_cast<DWORD>(sizeof(ansi::kKittyKeyboardPop) - 1), &written,
                               nullptr);
                     g_win32Emergency.keyboardProtocolActive = false;
                 }
-                WriteFile(g_win32Emergency.output, kWin32ResetSequence,
-                          static_cast<DWORD>(sizeof(kWin32ResetSequence) - 1), &written, nullptr);
+                WriteFile(g_win32Emergency.output, ansi::kEmergencyResetSequence,
+                          static_cast<DWORD>(sizeof(ansi::kEmergencyResetSequence) - 1), &written,
+                          nullptr);
                 SetConsoleMode(g_win32Emergency.output, g_win32Emergency.originalOutputMode);
             }
             if (g_win32Emergency.input != INVALID_HANDLE_VALUE)

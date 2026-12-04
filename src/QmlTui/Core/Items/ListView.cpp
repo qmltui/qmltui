@@ -346,108 +346,14 @@ void ListView::recycleDelegateItem(Item* item) {
 void ListView::rebindDelegateItem(Item* item, int index) {
     if (!item || index < 0 || index >= m_modelCount || !m_delegate) return;
 
-    auto* model = qobject_cast<QAbstractItemModel*>(m_objectModel.data());
-    const bool countModel = m_listValues.isEmpty() && !model;
-
-    if (m_delegate->isBound() && m_delegateSchemaResolved) {
-        if (!m_listValues.isEmpty() && index < m_listValues.size()) {
-            const QVariant& rowValue = m_listValues.at(index);
-            if (m_delegateNeedsModelMap) {
-                DelegateUtils::writeDeclaredProperty(item, m_delegateProperties,
-                                                     QStringLiteral("model"), rowValue);
-                DelegateUtils::writeDeclaredProperty(item, m_delegateProperties,
-                                                     QStringLiteral("modelData"), rowValue);
-            }
-            QVariant normalized = rowValue;
-            if (normalized.userType() == QMetaType::fromType<QJSValue>().id())
-                normalized = normalized.value<QJSValue>().toVariant();
-            if (normalized.canConvert<QVariantMap>()) {
-                const QVariantMap rowValues = normalized.toMap();
-                for (auto it = rowValues.cbegin(); it != rowValues.cend(); ++it)
-                    DelegateUtils::writeDeclaredProperty(item, m_delegateProperties, it.key(),
-                                                         it.value());
-            }
-        } else if (model) {
-            const QModelIndex modelIndex = model->index(index, 0, m_rootIndex);
-            if (m_delegateNeedsModelMap) {
-                QVariantMap rowValues;
-                for (auto it = m_roleMap.cbegin(); it != m_roleMap.cend(); ++it)
-                    rowValues.insert(it.value(), model->data(modelIndex, it.key()));
-                NumericItemRoles::apply(model, modelIndex, rowValues, true, m_claimedNames);
-                DelegateUtils::writeDeclaredProperty(item, m_delegateProperties,
-                                                     QStringLiteral("model"), rowValues);
-                DelegateUtils::writeDeclaredProperty(item, m_delegateProperties,
-                                                     QStringLiteral("modelData"), rowValues);
-                for (auto it = rowValues.cbegin(); it != rowValues.cend(); ++it)
-                    DelegateUtils::writeDeclaredProperty(item, m_delegateProperties, it.key(),
-                                                         it.value());
-            } else {
-                for (auto it = m_roleMap.cbegin(); it != m_roleMap.cend(); ++it) {
-                    const auto propIt = m_delegateProperties.constFind(it.value());
-                    if (propIt != m_delegateProperties.cend()) {
-                        item->metaObject()
-                            ->property(propIt.value())
-                            .write(item, model->data(modelIndex, it.key()));
-                    }
-                }
-                if (m_delegateStandardMask != 0) {
-                    QVariantMap standard;
-                    NumericItemRoles::apply(model, modelIndex, standard, true, m_claimedNames,
-                                            m_delegateStandardMask);
-                    for (auto it = standard.cbegin(); it != standard.cend(); ++it)
-                        DelegateUtils::writeDeclaredProperty(item, m_delegateProperties, it.key(),
-                                                             it.value());
-                }
-            }
-        } else if (m_delegateNeedsModelMap) {
-            DelegateUtils::writeDeclaredProperty(item, m_delegateProperties,
-                                                 QStringLiteral("model"), index);
-            DelegateUtils::writeDeclaredProperty(item, m_delegateProperties,
-                                                 QStringLiteral("modelData"), index);
-        }
-        updateDelegateState(item, index);
-        item->setVisible(true);
-        if (auto* attached = qobject_cast<ListViewAttached*>(
-                qmlAttachedPropertiesObject<ListView>(item, false))) {
-            emit attached->reused();
-        }
-        return;
-    }
-
-    QQmlContext* context = delegateContext(item);
-    QVariant rowValue;
-    QVariantMap rowValues;
-
-    if (!m_listValues.isEmpty() && index < m_listValues.size()) {
-        rowValue = m_listValues.at(index);
-        QVariant normalized = rowValue;
-        if (normalized.userType() == QMetaType::fromType<QJSValue>().id())
-            normalized = normalized.value<QJSValue>().toVariant();
-        if (normalized.canConvert<QVariantMap>()) rowValues = normalized.toMap();
-    } else if (model) {
-        const QModelIndex modelIndex = model->index(index, 0, m_rootIndex);
-        for (auto it = m_roleMap.cbegin(); it != m_roleMap.cend(); ++it)
-            rowValues.insert(it.value(), model->data(modelIndex, it.key()));
-        NumericItemRoles::apply(model, modelIndex, rowValues, true, m_claimedNames);
-        rowValue = rowValues;
-    }
-
-    QQmlComponent* component = DelegateUtils::resolveDelegate(m_delegate, index, 0, rowValues);
-
-    const QVariant modelVal = countModel ? QVariant(index) : rowValue;
-    DelegateUtils::setContextProperty(component, context, QStringLiteral("model"), modelVal);
-    DelegateUtils::setContextProperty(component, context, QStringLiteral("modelData"), modelVal);
-    setPropertyIfExists(item, "model", modelVal);
-    setPropertyIfExists(item, "modelData", modelVal);
-
-    for (auto it = rowValues.cbegin(); it != rowValues.cend(); ++it) {
-        DelegateUtils::setContextProperty(component, context, it.key(), it.value());
-        setPropertyIfExists(item, it.key().toUtf8().constData(), it.value());
-    }
-
+    const DelegateUtils::FlatRowSource source{
+        &m_listValues, qobject_cast<QAbstractItemModel*>(m_objectModel.data()), m_rootIndex,
+        &m_roleMap, m_claimedNames};
+    DelegateUtils::rebindFlatRowItem(item, m_delegate, source, index, m_delegateSchemaResolved,
+                                     m_delegateProperties, m_delegateStandardMask,
+                                     m_delegateNeedsModelMap, /*writeIndex=*/false);
     updateDelegateState(item, index);
     item->setVisible(true);
-
     if (auto* attached =
             qobject_cast<ListViewAttached*>(qmlAttachedPropertiesObject<ListView>(item, false))) {
         emit attached->reused();
@@ -473,113 +379,12 @@ void ListView::updateContentExtent() {
 Item* ListView::createDelegateItem(int index) {
     if (index < 0 || index >= m_modelCount || !m_delegate) return nullptr;
 
-    const bool isChooser = QQmlListReference(m_delegate, "choices").isValid();
-    const bool fastBound = m_delegate->isBound() && !isChooser;
-    auto* model = qobject_cast<QAbstractItemModel*>(m_objectModel.data());
-    const bool countModel = m_listValues.isEmpty() && !model;
-
-    if (fastBound) {
-        if (!DelegateUtils::isReady(m_delegate, this)) return nullptr;
-        QQmlContext* context = DelegateUtils::createContext(m_delegate, this);
-        if (!context) return nullptr;
-
-        Item* item = DelegateUtils::createItemWithSchema(
-            m_delegate, context, this, this, m_delegateSchemaResolved, m_delegateProperties,
-            m_delegateStandardMask, m_delegateNeedsModelMap, [&](QVariantMap& initialProps) {
-                if (m_delegateProperties.contains(QStringLiteral("index")))
-                    initialProps.insert(QStringLiteral("index"), index);
-                if (!m_listValues.isEmpty() && index < m_listValues.size()) {
-                    const QVariant& rowValue = m_listValues.at(index);
-                    if (m_delegateNeedsModelMap) {
-                        initialProps.insert(QStringLiteral("model"), rowValue);
-                        initialProps.insert(QStringLiteral("modelData"), rowValue);
-                    }
-                    QVariant normalized = rowValue;
-                    if (normalized.userType() == QMetaType::fromType<QJSValue>().id())
-                        normalized = normalized.value<QJSValue>().toVariant();
-                    if (normalized.canConvert<QVariantMap>()) {
-                        const QVariantMap map = normalized.toMap();
-                        for (auto it = map.cbegin(); it != map.cend(); ++it) {
-                            if (m_delegateProperties.contains(it.key()))
-                                initialProps.insert(it.key(), it.value());
-                        }
-                    }
-                } else if (model) {
-                    const QModelIndex modelIndex = model->index(index, 0, m_rootIndex);
-                    if (m_delegateNeedsModelMap) {
-                        QVariantMap rowValues;
-                        for (auto it = m_roleMap.cbegin(); it != m_roleMap.cend(); ++it)
-                            rowValues.insert(it.value(), model->data(modelIndex, it.key()));
-                        NumericItemRoles::apply(model, modelIndex, rowValues, true, m_claimedNames);
-                        initialProps.insert(QStringLiteral("model"), rowValues);
-                        initialProps.insert(QStringLiteral("modelData"), rowValues);
-                        for (auto it = rowValues.cbegin(); it != rowValues.cend(); ++it) {
-                            if (m_delegateProperties.contains(it.key()))
-                                initialProps.insert(it.key(), it.value());
-                        }
-                    } else {
-                        for (auto it = m_roleMap.cbegin(); it != m_roleMap.cend(); ++it) {
-                            if (m_delegateProperties.contains(it.value()))
-                                initialProps.insert(it.value(), model->data(modelIndex, it.key()));
-                        }
-                        if (m_delegateStandardMask != 0) {
-                            NumericItemRoles::apply(model, modelIndex, initialProps, true,
-                                                    m_claimedNames, m_delegateStandardMask);
-                        }
-                    }
-                } else if (m_delegateNeedsModelMap) {
-                    initialProps.insert(QStringLiteral("model"), index);
-                    initialProps.insert(QStringLiteral("modelData"), index);
-                }
-            });
-        if (!item) return nullptr;
-        updateDelegateState(item, index);
-        if (!m_delegateExtentKnown) {
-            m_delegateExtent =
-                (std::max)(1, m_orientation == Qt::Vertical ? item->height() : item->width());
-            m_delegateExtentKnown = true;
-        }
-        return item;
-    }
-
-    QVariant rowValue;
-    QVariantMap rowValues;
-    if (!m_listValues.isEmpty() && index < m_listValues.size()) {
-        rowValue = m_listValues.at(index);
-        QVariant normalized = rowValue;
-        if (normalized.userType() == QMetaType::fromType<QJSValue>().id())
-            normalized = normalized.value<QJSValue>().toVariant();
-        if (normalized.canConvert<QVariantMap>()) rowValues = normalized.toMap();
-    } else if (model) {
-        const QModelIndex modelIndex = model->index(index, 0, m_rootIndex);
-        for (auto it = m_roleMap.cbegin(); it != m_roleMap.cend(); ++it)
-            rowValues.insert(it.value(), model->data(modelIndex, it.key()));
-        NumericItemRoles::apply(model, modelIndex, rowValues, true, m_claimedNames);
-        rowValue = rowValues;
-    }
-
-    QQmlComponent* component = DelegateUtils::resolveDelegate(m_delegate, index, 0, rowValues);
-    if (!DelegateUtils::isReady(component, this)) return nullptr;
-
-    QQmlContext* context = DelegateUtils::createContext(component, this);
-    if (!context) return nullptr;
-
-    QVariantMap initialProps;
-    initialProps.insert(QStringLiteral("index"), index);
-    DelegateUtils::setContextProperty(component, context, QStringLiteral("index"), index);
-
-    const QVariant modelVal = countModel ? QVariant(index) : rowValue;
-    initialProps.insert(QStringLiteral("model"), modelVal);
-    initialProps.insert(QStringLiteral("modelData"), modelVal);
-    DelegateUtils::setContextProperty(component, context, QStringLiteral("model"), modelVal);
-    DelegateUtils::setContextProperty(component, context, QStringLiteral("modelData"), modelVal);
-
-    for (auto it = rowValues.cbegin(); it != rowValues.cend(); ++it) {
-        initialProps.insert(it.key(), it.value());
-        DelegateUtils::setContextProperty(component, context, it.key(), it.value());
-    }
-
-    Item* item = DelegateUtils::createItem(component, initialProps, context, this, this);
+    const DelegateUtils::FlatRowSource source{
+        &m_listValues, qobject_cast<QAbstractItemModel*>(m_objectModel.data()), m_rootIndex,
+        &m_roleMap, m_claimedNames};
+    Item* item = DelegateUtils::createFlatRowItem(m_delegate, source, index, this, this,
+                                                  m_delegateSchemaResolved, m_delegateProperties,
+                                                  m_delegateStandardMask, m_delegateNeedsModelMap);
     if (!item) return nullptr;
     updateDelegateState(item, index);
     if (!m_delegateExtentKnown) {

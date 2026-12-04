@@ -46,7 +46,7 @@ struct ItemPrivate {
     bool stackingOrderDirty = true;
     std::unique_ptr<StateController> stateController;
     bool filtersChildMouseEvents = false;
-    quint8 itemFlags = 0;
+    quint16 itemFlags = 0;
     Item::DirtyFlags dirtyFlags = Item::DirtyFlag::SelfDirty;
     mutable QRect subtreeBounds;
     mutable bool subtreeBoundsValid = false;

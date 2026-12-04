@@ -71,12 +71,9 @@ inline void appendColorParameter(std::string& out, uint32_t mapped, ColorDepth d
     case ColorDepth::Mono:
         out += background ? "49" : "39";
         return;
-    case ColorDepth::Basic16: {
-        const int index = static_cast<int>(mapped & 0xFF);
-        const int base = index < 8 ? (background ? 40 : 30) : (background ? 100 : 90);
-        appendInt(out, base + (index & 7));
+    case ColorDepth::Basic16:
+        // Basic16 colors are tagged with 0x02000000 in mappedColor() and handled above.
         return;
-    }
     case ColorDepth::Indexed256:
         out += background ? "48;5;" : "38;5;";
         appendInt(out, static_cast<int>(mapped & 0xFF));
@@ -254,5 +251,17 @@ inline void appendOsc8(std::string& out, QStringView url) {
     }
     out += "\033\\";
 }
+
+// Disables mouse, bracketed-paste, focus, and color-scheme reporting modes.
+inline constexpr char kDisableReportingModes[] =
+    "\033[?1000l\033[?1002l\033[?1003l\033[?1006l\033[?2004l\033[?1004l\033[?2031l";
+inline constexpr char kKittyKeyboardPop[] = "\033[<u";
+// Async-signal-safe emergency teardown: close DEC sync output, disable
+// reporting modes, clear terminal progress, show cursor, reset SGR, restore
+// window background, and leave the alternate screen.
+inline constexpr char kEmergencyResetSequence[] =
+    "\033[?2026l\033[?1000l\033[?1002l\033[?1003l\033[?1006l\033[?2004l\033[?1004l\033[?2031l"
+    "\033]9;4;0\033\\"
+    "\033[?25h\033[0m\033]111\a\033]111;\a\033]111;\033\\\033[?1049l";
 
 } // namespace qmltui::ansi

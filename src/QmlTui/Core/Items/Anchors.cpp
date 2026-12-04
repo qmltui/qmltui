@@ -1,7 +1,6 @@
 #include <QmlTui/Core/Items/Anchors.h>
 #include <QmlTui/Core/Items/Item.h>
 #include <QmlTui/Core/Items/AnchorLine.h>
-#include <QQmlInfo>
 
 namespace qmltui {
 
@@ -367,14 +366,10 @@ void Anchors::resolve() {
         return false;
     };
 
-    auto getLineCoord = [this, &isValidTarget, useParentPadding](AnchorLine* line) -> int {
+    auto getLineCoord = [this, useParentPadding](AnchorLine* line) -> int {
         if (!line) return 0;
         Item* target = line->owner();
         if (!target) return 0;
-        if (!isValidTarget(target)) {
-            qmlWarning(m_owner) << "Anchors: target item must be the parent or a sibling.";
-            return 0;
-        }
 
         if (target == m_owner->parentItem()) {
             const int lp = useParentPadding ? target->leftPadding() : 0;

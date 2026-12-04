@@ -103,11 +103,6 @@ Rectangle {
                 return;
             mouseArea.updateFromX(event.x);
         }
-        onClicked: event => {
-            if (!control.enabled)
-                return;
-            mouseArea.updateFromX(event.x);
-        }
         onMouseXChanged: {
             if (!control.enabled || !mouseArea.pressed)
                 return;

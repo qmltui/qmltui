@@ -1,4 +1,5 @@
 #include <QmlTui/Core/Primitives/PosixTerminalBackend.h>
+#include <QmlTui/Core/Primitives/AnsiEncoder_p.h>
 
 #include <QCoreApplication>
 #include <QElapsedTimer>
@@ -222,16 +223,6 @@ struct EmergencyState {
 };
 EmergencyState g_emergency;
 
-// Everything TerminalEngine enables, undone in one write. Order: close any
-// active DEC sync-output frame, reporting modes off, cursor shown, attributes
-// reset, background restored, normal screen. Unknown sequences are ignored by
-// terminals that lack a mode.
-constexpr char kResetSequence[] =
-    "\033[?2026l\033[?1000l\033[?1002l\033[?1003l\033[?1006l\033[?2004l\033[?1004l\033[?2031l"
-    "\033]9;4;0\033\\"
-    "\033[?25h\033[0m\033]111\a\033]111;\a\033]111;\033\\\033[?1049l";
-constexpr char kKeyboardPopSequence[] = "\033[<u";
-
 constexpr int kFatalSignals[] = {SIGSEGV, SIGBUS, SIGFPE, SIGILL, SIGABRT,
                                  SIGTERM, SIGHUP, SIGINT, SIGQUIT};
 struct sigaction g_previousFatal[std::size(kFatalSignals)];
@@ -267,10 +258,11 @@ void restoreTerminalFromSignal() {
         // Pop our own entry only, and only once: after a stop the engine
         // pushes again on resume and re-arms this flag.
         g_emergency.keyboardProtocol = 0;
-        writeFromSignal(g_emergency.outputFd, kKeyboardPopSequence,
-                        sizeof kKeyboardPopSequence - 1);
+        writeFromSignal(g_emergency.outputFd, ansi::kKittyKeyboardPop,
+                        sizeof ansi::kKittyKeyboardPop - 1);
     }
-    writeFromSignal(g_emergency.outputFd, kResetSequence, sizeof kResetSequence - 1);
+    writeFromSignal(g_emergency.outputFd, ansi::kEmergencyResetSequence,
+                    sizeof ansi::kEmergencyResetSequence - 1);
     ::tcsetattr(g_emergency.inputFd, TCSANOW, &g_emergency.original);
 }
 

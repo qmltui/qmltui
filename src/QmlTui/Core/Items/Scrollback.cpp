@@ -13,12 +13,6 @@
 
 namespace qmltui {
 
-static bool isDelegateReady(QQmlComponent* delegate, QObject* owner) {
-    if (!delegate) return false;
-    if (QQmlListReference(delegate, "choices").isValid()) return true;
-    return DelegateUtils::isReady(delegate, owner);
-}
-
 static int resolveItemSpacing(Item* item, int defaultSpacing) {
     if (!item) return defaultSpacing;
     const QVariant prop = item->property("streamSpacing");
@@ -360,7 +354,7 @@ void Scrollback::applyModelDataToDelegate(Item* item, QQmlContext* context,
 }
 
 void Scrollback::appendExistingRows() {
-    if (!m_model || !isDelegateReady(m_delegate, this) || !terminal()) return;
+    if (!m_model || !DelegateUtils::isReady(m_delegate, this) || !terminal()) return;
 
     const int lastRow = m_model->rowCount() - 1;
     if (m_consumedRowCount <= lastRow) {
@@ -399,38 +393,44 @@ int Scrollback::appendRows(int first, int last) {
         properties.insert(QStringLiteral("model"), modelMap);
         properties.insert(QStringLiteral("modelData"), modelMap);
 
-        Item* itemToRender = nullptr;
-        bool usesTerminalWidth = false;
-        std::unique_ptr<Item> itemCleanup;
-
-        if (m_reuseItems) {
-            CachedDelegate cd = getOrCreateDelegate(rowDelegate, properties);
-            if (!cd.item) return row;
-            applyModelDataToDelegate(cd.item, cd.context, rowDelegate, row, modelMap, modelMap);
-            itemToRender = cd.item;
-            usesTerminalWidth = cd.usesTerminalWidth;
-        } else {
-            QQmlContext* context = DelegateUtils::createContext(rowDelegate, this);
-            if (!context) return row;
-            DelegateUtils::setContextProperty(rowDelegate, context, QStringLiteral("index"), row);
-            DelegateUtils::setContextProperty(rowDelegate, context, QStringLiteral("model"),
-                                              modelMap);
-            DelegateUtils::setContextProperty(rowDelegate, context, QStringLiteral("modelData"),
-                                              modelMap);
-            for (auto it = modelMap.cbegin(); it != modelMap.cend(); ++it)
-                DelegateUtils::setContextProperty(rowDelegate, context, it.key(), it.value());
-
-            Item* item = DelegateUtils::createItem(rowDelegate, properties, context, output, this);
-            if (!item) return row;
-            item->setParentItem(nullptr);
-            usesTerminalWidth = !item->hasExplicitWidth();
-            itemCleanup.reset(item);
-            itemToRender = item;
-        }
-
-        if (!submitBatch(itemToRender, output, usesTerminalWidth)) return row;
+        if (!submitDelegateRow(rowDelegate, row, modelMap, modelMap, properties, output))
+            return row;
     }
     return last + 1;
+}
+
+bool Scrollback::submitDelegateRow(QQmlComponent* rowDelegate, int rowIndex,
+                                   const QVariantMap& modelMap, const QVariant& rawData,
+                                   const QVariantMap& properties, Terminal* output) {
+    Item* itemToRender = nullptr;
+    bool usesTerminalWidth = false;
+    std::unique_ptr<Item> itemCleanup;
+
+    if (m_reuseItems) {
+        CachedDelegate cd = getOrCreateDelegate(rowDelegate, properties);
+        if (!cd.item) return false;
+        applyModelDataToDelegate(cd.item, cd.context, rowDelegate, rowIndex, modelMap, rawData);
+        itemToRender = cd.item;
+        usesTerminalWidth = cd.usesTerminalWidth;
+    } else {
+        QQmlContext* context = DelegateUtils::createContext(rowDelegate, this);
+        if (!context) return false;
+        DelegateUtils::setContextProperty(rowDelegate, context, QStringLiteral("index"), rowIndex);
+        DelegateUtils::setContextProperty(rowDelegate, context, QStringLiteral("model"), modelMap);
+        DelegateUtils::setContextProperty(rowDelegate, context, QStringLiteral("modelData"),
+                                          rawData);
+        for (auto it = modelMap.cbegin(); it != modelMap.cend(); ++it)
+            DelegateUtils::setContextProperty(rowDelegate, context, it.key(), it.value());
+
+        Item* item = DelegateUtils::createItem(rowDelegate, properties, context, output, this);
+        if (!item) return false;
+        item->setParentItem(nullptr);
+        usesTerminalWidth = !item->hasExplicitWidth();
+        itemCleanup.reset(item);
+        itemToRender = item;
+    }
+
+    return submitBatch(itemToRender, output, usesTerminalWidth);
 }
 
 void Scrollback::append(const QVariant& data) {
@@ -454,8 +454,6 @@ void Scrollback::append(const QVariant& data) {
     Terminal* output = terminal();
     if (!m_delegate || !output) return;
 
-    QQmlComponent* rowDelegate = m_delegate;
-    QQmlListReference choices(m_delegate, "choices");
     QVariantMap modelMap;
     QVariant rawData = data;
 
@@ -467,67 +465,18 @@ void Scrollback::append(const QVariant& data) {
         modelMap.insert(QStringLiteral("modelData"), data);
     }
 
-    if (choices.isValid()) {
-        const QString roleName = m_delegate->property("role").toString();
-        const QVariant roleValue = modelMap.value(roleName);
-        for (qsizetype choiceIndex = 0; choiceIndex < choices.count(); ++choiceIndex) {
-            QObject* choice = choices.at(choiceIndex);
-            if (!choice) continue;
-            const QVariant choiceValue = choice->property("roleValue");
-            if (!choiceValue.isValid() || choiceValue == roleValue) {
-                const QVariant prop = choice->property("delegate");
-                if (auto* comp = prop.value<QQmlComponent*>()) {
-                    rowDelegate = comp;
-                    break;
-                }
-                if (auto* obj = prop.value<QObject*>()) {
-                    if (auto* comp = qobject_cast<QQmlComponent*>(obj)) {
-                        rowDelegate = comp;
-                        break;
-                    }
-                }
-            }
-        }
-    }
-
+    const int currentIndex = m_consumedRowCount;
+    QQmlComponent* rowDelegate =
+        DelegateUtils::resolveDelegate(m_delegate, currentIndex, 0, modelMap);
     if (!DelegateUtils::isReady(rowDelegate, this)) return;
 
-    const int currentIndex = m_consumedRowCount;
     QVariantMap properties = modelMap;
     properties.insert(QStringLiteral("index"), currentIndex);
     properties.insert(QStringLiteral("model"), modelMap);
     properties.insert(QStringLiteral("modelData"), rawData);
 
-    Item* itemToRender = nullptr;
-    bool usesTerminalWidth = false;
-    std::unique_ptr<Item> itemCleanup;
-
-    if (m_reuseItems) {
-        CachedDelegate cd = getOrCreateDelegate(rowDelegate, properties);
-        if (!cd.item) return;
-        applyModelDataToDelegate(cd.item, cd.context, rowDelegate, currentIndex, modelMap, rawData);
-        itemToRender = cd.item;
-        usesTerminalWidth = cd.usesTerminalWidth;
-    } else {
-        QQmlContext* context = DelegateUtils::createContext(rowDelegate, this);
-        if (!context) return;
-        DelegateUtils::setContextProperty(rowDelegate, context, QStringLiteral("index"),
-                                          currentIndex);
-        DelegateUtils::setContextProperty(rowDelegate, context, QStringLiteral("model"), modelMap);
-        DelegateUtils::setContextProperty(rowDelegate, context, QStringLiteral("modelData"),
-                                          rawData);
-        for (auto it = modelMap.cbegin(); it != modelMap.cend(); ++it)
-            DelegateUtils::setContextProperty(rowDelegate, context, it.key(), it.value());
-
-        Item* item = DelegateUtils::createItem(rowDelegate, properties, context, output, this);
-        if (!item) return;
-        item->setParentItem(nullptr);
-        usesTerminalWidth = !item->hasExplicitWidth();
-        itemCleanup.reset(item);
-        itemToRender = item;
-    }
-
-    if (!submitBatch(itemToRender, output, usesTerminalWidth)) return;
+    if (!submitDelegateRow(rowDelegate, currentIndex, modelMap, rawData, properties, output))
+        return;
     ++m_consumedRowCount;
 }
 
@@ -621,43 +570,23 @@ bool Scrollback::reportRejection(const QString& reason) {
 }
 
 QQmlComponent* Scrollback::delegateForRow(int row) const {
-    QQmlListReference choices(m_delegate, "choices");
-    if (!choices.isValid()) {
-        return m_delegate;
-    }
+    if (!m_delegate) return nullptr;
+    if (!QQmlListReference(m_delegate, "choices").isValid()) return m_delegate;
 
-    const QModelIndex modelIndex = m_model->index(row, 0);
+    QVariantMap roleMap;
     const QString roleName = m_delegate->property("role").toString();
-    QVariant roleValue;
-    const QByteArray roleUtf8 = roleName.toUtf8();
-    const QHash<int, QByteArray> roles = m_model->roleNames();
-    for (auto role = roles.cbegin(); role != roles.cend(); ++role) {
-        if (role.value() == roleUtf8) {
-            roleValue = m_model->data(modelIndex, role.key());
-            break;
+    if (!roleName.isEmpty() && m_model) {
+        const QModelIndex modelIndex = m_model->index(row, 0);
+        const QByteArray roleUtf8 = roleName.toUtf8();
+        const QHash<int, QByteArray> roles = m_model->roleNames();
+        for (auto role = roles.cbegin(); role != roles.cend(); ++role) {
+            if (role.value() == roleUtf8) {
+                roleMap.insert(roleName, m_model->data(modelIndex, role.key()));
+                break;
+            }
         }
     }
-
-    for (qsizetype choiceIndex = 0; choiceIndex < choices.count(); ++choiceIndex) {
-        QObject* choice = choices.at(choiceIndex);
-        if (!choice) continue;
-
-        const QVariant rProp = choice->property("row");
-        const QVariant cProp = choice->property("column");
-        const int choiceRow = rProp.isValid() && !rProp.isNull() ? rProp.toInt() : -1;
-        const int choiceColumn = cProp.isValid() && !cProp.isNull() ? cProp.toInt() : -1;
-        const QVariant choiceValue = choice->property("roleValue");
-        const bool rowMatches = choiceRow < 0 || choiceRow == row;
-        const bool columnMatches = choiceColumn < 0 || choiceColumn == 0;
-        const bool roleMatches = !choiceValue.isValid() || choiceValue == roleValue;
-        if (!rowMatches || !columnMatches || !roleMatches) continue;
-
-        const QVariant prop = choice->property("delegate");
-        if (auto* comp = prop.value<QQmlComponent*>()) return comp;
-        if (auto* obj = prop.value<QObject*>()) return qobject_cast<QQmlComponent*>(obj);
-    }
-
-    return nullptr;
+    return DelegateUtils::resolveDelegate(m_delegate, row, 0, roleMap);
 }
 
 Terminal* Scrollback::terminal() const {

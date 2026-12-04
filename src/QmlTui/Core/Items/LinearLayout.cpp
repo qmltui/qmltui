@@ -10,6 +10,7 @@ namespace qmltui {
 
 LinearLayout::LinearLayout(Direction direction, QObject* parent)
     : Item(parent), m_direction(direction) {
+    setItemFlag(ItemFlag::NonPaintingContainer);
     setClip(true);
     markDirty(DirtyFlag::LayoutDirty | DirtyFlag::SelfDirty);
 }

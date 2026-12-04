@@ -13,8 +13,7 @@ Item {
     property real from: 0.0
     property real to: 1.0
 
-    // Decorations folded in from the former Gauge: "[" "]" around the bar and
-    // a trailing percentage. Both take cells away from the bar itself.
+    // Optional "[" "]" framing and trailing percentage readout; both consume cells from barWidth.
     property bool showBrackets: false
     property bool showPercentage: false
     readonly property int barWidth: Math.max(0, width - (showBrackets ? 2 : 0) - (showPercentage ? 5 : 0))
@@ -98,7 +97,7 @@ Item {
         for (let i = 0; i < fillLen; ++i) {
             let posAtCell = w > 1 ? (i / (w - 1)) : 0.0;
             let c = getColorAt(posAtCell);
-            let k = colorKey(c);
+            let k = d.colorKey(c);
             if (k !== currentSegKey || currentSegText.length === 0) {
                 if (currentSegText.length > 0) {
                     segs.push({
@@ -149,24 +148,6 @@ Item {
         return control.color;
     }
 
-    function colorKey(c) {
-        if (c === undefined || c === null)
-            return "";
-        if (typeof c === "string")
-            return c;
-        if (c.r !== undefined)
-            return String(c.r) + "," + String(c.g) + "," + String(c.b) + "," + String(c.a) + "," + String(c.valid);
-        return String(c);
-    }
-
-    function isValidColor(c) {
-        if (!c)
-            return false;
-        if (typeof c === "string")
-            return c.length > 0;
-        return c.valid === true;
-    }
-
     implicitHeight: 1
     implicitWidth: 15
 
@@ -174,6 +155,24 @@ Item {
         id: d
 
         property int gradientRevision: 0
+
+        function colorKey(c) {
+            if (c === undefined || c === null)
+                return "";
+            if (typeof c === "string")
+                return c;
+            if (c.r !== undefined)
+                return String(c.r) + "," + String(c.g) + "," + String(c.b) + "," + String(c.a) + "," + String(c.valid);
+            return String(c);
+        }
+
+        function isValidColor(c) {
+            if (!c)
+                return false;
+            if (typeof c === "string")
+                return c.length > 0;
+            return c.valid === true;
+        }
     }
 
     Connections {
@@ -221,7 +220,7 @@ Item {
                                     dim: true
                                 }));
                             }
-                        } else if (control.isValidColor(seg.color) && seg.color !== QmlTui.defaultColor) {
+                        } else if (d.isValidColor(seg.color) && seg.color !== QmlTui.defaultColor) {
                             out.push(QmlTui.span(seg.text, {
                                 color: seg.color,
                                 bold: true

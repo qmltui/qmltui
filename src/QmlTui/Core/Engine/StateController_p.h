@@ -105,6 +105,9 @@ private:
     };
 
     void watchTarget(QObject* target);
+    void disconnectStateChanges(State* state);
+    void captureBaseRecord(const CanonicalProperty& key, QObject* target, bool restore);
+    void releasePropertyOwnership(const CanonicalProperty& key);
     void applyState(const QString& newState);
     void collectCustomOverrides(PropertyChanges* pc,
                                 QMap<CanonicalProperty, PropertyOverride>& outOverrides,

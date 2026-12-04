@@ -41,6 +41,7 @@ public:
     void cancelMouseGrab();
 
 private:
+    bool hasMouseMotionRequester(Item* leaf) const;
     bool dispatchMouseEvent(Item* target, int x, int y, int button, int modifiers, bool motion,
                             bool release, int wheelDeltaX, int wheelDeltaY,
                             Item* stopAncestor = nullptr, QPointer<Item>* outAcceptedBy = nullptr);

@@ -99,6 +99,9 @@ private:
     // into one buffer and submitted as one block, so the engine can keep the
     // cells alongside the bytes it sends.
     bool submitBatch(Item* item, Terminal* output, bool usesTerminalWidth);
+    bool submitDelegateRow(QQmlComponent* rowDelegate, int rowIndex, const QVariantMap& modelMap,
+                           const QVariant& rawData, const QVariantMap& properties,
+                           Terminal* output);
     Item* separatorItem(Terminal* output, std::unique_ptr<Item>& owned, bool& outUsesTerminalWidth);
     static int resolvedWidth(Item* item, Terminal* output, bool usesTerminalWidth);
     static int resolvedHeight(Item* item);

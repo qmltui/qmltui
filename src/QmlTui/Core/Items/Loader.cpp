@@ -24,7 +24,9 @@ QString componentErrors(const QQmlComponent* component) {
 
 } // namespace
 
-Loader::Loader(QObject* parent) : Item(parent) {}
+Loader::Loader(QObject* parent) : Item(parent) {
+    setItemFlag(ItemFlag::NonPaintingContainer);
+}
 
 Loader::~Loader() {
     disconnectComponent();

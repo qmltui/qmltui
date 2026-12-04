@@ -123,6 +123,7 @@ qt_add_qml_module(QmlTuiCore
         Items/TextInput.cpp
         Items/TextEditorState.h
         Items/TextEditorState.cpp
+        Items/TextEditorClipboard_p.h
         Items/TextArea.h
         Items/TextArea.cpp
         Items/TextCursorPainter.h
@@ -145,6 +146,7 @@ qt_add_qml_module(QmlTuiCore
         Items/Scrollback.h
         Items/Scrollback.cpp
         Items/DelegateUtils.h
+        Items/JsCellFormat_p.h
         Items/ModelSignalConnections_p.h
         Items/NumericItemRoles_p.h
         Items/Row.h

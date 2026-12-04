@@ -1,14 +1,6 @@
 #include <QmlTui/Core/Items/Item.h>
 #include <QmlTui/Core/Items/Item_p.h>
 #include <QmlTui/Core/Items/FocusScope.h>
-#include <QmlTui/Core/Items/Column.h>
-#include <QmlTui/Core/Items/GridLayout.h>
-#include <QmlTui/Core/Items/Loader.h>
-#include <QmlTui/Core/Items/MouseArea.h>
-#include <QmlTui/Core/Items/Repeater.h>
-#include <QmlTui/Core/Items/Row.h>
-#include <QmlTui/Core/Items/Scrollback.h>
-#include <QmlTui/Core/Items/StackLayout.h>
 #include <QmlTui/Core/Items/AnchorLine.h>
 #include <QmlTui/Core/Engine/KeyEvent.h>
 #include <QmlTui/Core/Engine/MouseEvent.h>
@@ -177,19 +169,19 @@ void Item::setFiltersChildMouseEvents(bool filter) {
 }
 
 bool Item::isPopup() const {
-    return m_d->itemFlags & static_cast<quint8>(ItemFlag::IsPopup);
+    return (m_d->itemFlags & static_cast<quint16>(ItemFlag::IsPopup)) != 0;
 }
 
 bool Item::isTerminalRoot() const {
-    return m_d->itemFlags & static_cast<quint8>(ItemFlag::IsTerminalRoot);
+    return (m_d->itemFlags & static_cast<quint16>(ItemFlag::IsTerminalRoot)) != 0;
 }
 
 bool Item::hasExplicitX() const {
-    return m_d->itemFlags & static_cast<quint8>(ItemFlag::ExplicitX);
+    return (m_d->itemFlags & static_cast<quint16>(ItemFlag::ExplicitX)) != 0;
 }
 
 bool Item::hasExplicitY() const {
-    return m_d->itemFlags & static_cast<quint8>(ItemFlag::ExplicitY);
+    return (m_d->itemFlags & static_cast<quint16>(ItemFlag::ExplicitY)) != 0;
 }
 
 bool Item::hasExplicitWidth() const {
@@ -201,7 +193,7 @@ bool Item::hasExplicitHeight() const {
 }
 
 bool Item::ignoresParentPadding() const {
-    return m_d->itemFlags & static_cast<quint8>(ItemFlag::IgnoresParentPadding);
+    return (m_d->itemFlags & static_cast<quint16>(ItemFlag::IgnoresParentPadding)) != 0;
 }
 
 Item::DirtyFlags Item::dirtyFlags() const {
@@ -210,9 +202,9 @@ Item::DirtyFlags Item::dirtyFlags() const {
 
 void Item::setItemFlag(ItemFlag flag, bool on) {
     if (on)
-        m_d->itemFlags |= static_cast<quint8>(flag);
+        m_d->itemFlags |= static_cast<quint16>(flag);
     else
-        m_d->itemFlags &= static_cast<quint8>(~static_cast<quint8>(flag));
+        m_d->itemFlags &= static_cast<quint16>(~static_cast<quint16>(flag));
 }
 
 void Item::invalidateSubtreeBounds() {
@@ -685,7 +677,7 @@ QPoint Item::absolutePosition() const {
 
 void Item::childEvent(QChildEvent* event) {
     QObject::childEvent(event);
-    if (m_d->itemFlags & static_cast<quint8>(ItemFlag::InDestructor)) return;
+    if (m_d->itemFlags & static_cast<quint16>(ItemFlag::InDestructor)) return;
     if (event->added()) {
         if (Item* childItem = qobject_cast<Item*>(event->child())) {
             registerChildItem(childItem);
@@ -800,19 +792,10 @@ void Item::scheduleChildGeometryInvalidation() {
     notifyImplicitSizeIfChanged();
 }
 
-static bool isExactNonPaintingContainer(const Item* item) {
+static bool isPlainItemInstance(const Item* item) {
 #if defined(__GXX_RTTI) || defined(_CPPRTTI)
     const std::type_info& ti = typeid(*item);
-    return ti == typeid(Item) || ti == typeid(QQmlPrivate::QQmlElement<Item>) ||
-           ti == typeid(FocusScope) || ti == typeid(QQmlPrivate::QQmlElement<FocusScope>) ||
-           ti == typeid(Column) || ti == typeid(QQmlPrivate::QQmlElement<Column>) ||
-           ti == typeid(Row) || ti == typeid(QQmlPrivate::QQmlElement<Row>) ||
-           ti == typeid(GridLayout) || ti == typeid(QQmlPrivate::QQmlElement<GridLayout>) ||
-           ti == typeid(StackLayout) || ti == typeid(QQmlPrivate::QQmlElement<StackLayout>) ||
-           ti == typeid(Loader) || ti == typeid(QQmlPrivate::QQmlElement<Loader>) ||
-           ti == typeid(Repeater) || ti == typeid(QQmlPrivate::QQmlElement<Repeater>) ||
-           ti == typeid(MouseArea) || ti == typeid(QQmlPrivate::QQmlElement<MouseArea>) ||
-           ti == typeid(Scrollback) || ti == typeid(QQmlPrivate::QQmlElement<Scrollback>);
+    return ti == typeid(Item) || ti == typeid(QQmlPrivate::QQmlElement<Item>);
 #else
     Q_UNUSED(item);
     return false;
@@ -820,17 +803,20 @@ static bool isExactNonPaintingContainer(const Item* item) {
 }
 
 QRect Item::localSelfBounds() const {
-    if (isExactNonPaintingContainer(this)) return QRect();
     const int w = width();
     const int h = height();
-    if (m_d->itemFlags & static_cast<quint8>(ItemFlag::BoundedSelfPaint)) {
+    if (m_d->itemFlags & static_cast<quint16>(ItemFlag::BoundedSelfPaint)) {
         if (w <= 0 || h <= 0) return QRect();
         const int extraRight =
-            ((m_d->itemFlags & static_cast<quint8>(ItemFlag::ScrollbarOverhang)) &&
+            ((m_d->itemFlags & static_cast<quint16>(ItemFlag::ScrollbarOverhang)) &&
              rightPadding() == 0)
                 ? 1
                 : 0;
         return QRect(0, 0, w + extraRight, h);
+    }
+    if ((m_d->itemFlags & static_cast<quint16>(ItemFlag::NonPaintingContainer)) ||
+        isPlainItemInstance(this)) {
+        return QRect();
     }
     const int effectiveW = w > 0 ? w : 16384;
     const int effectiveH = h > 0 ? h : 16384;

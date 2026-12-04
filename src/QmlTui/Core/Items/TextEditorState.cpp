@@ -231,6 +231,26 @@ TextEditorState::Change TextEditorState::redo() {
     return changeSince(before);
 }
 
+TextEditorState::Change TextEditorState::selectWordAt(int position) {
+    const Snapshot before = snapshot();
+    moveCursor(position);
+    const int pos = m_cursorPosition;
+    int start = 0;
+    int end = 0;
+    if (pos < m_text.size() && !m_text[pos].isSpace()) {
+        end = nextWordEndPosition();
+        moveCursor(end);
+        start = previousWordPosition();
+    } else {
+        start = previousWordPosition();
+        moveCursor(start);
+        end = nextWordEndPosition();
+    }
+    moveCursor(pos);
+    select(start, end);
+    return changeSince(before);
+}
+
 int TextEditorState::snapToBoundary(const QString& text, int position) {
     const int clamped = std::clamp(position, 0, static_cast<int>(text.size()));
     if (clamped == 0 || clamped == text.size()) return clamped;

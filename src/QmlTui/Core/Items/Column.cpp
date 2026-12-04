@@ -4,6 +4,7 @@
 namespace qmltui {
 
 Column::Column(QObject* parent) : Item(parent) {
+    setItemFlag(ItemFlag::NonPaintingContainer);
     markDirty(DirtyFlag::LayoutDirty | DirtyFlag::SelfDirty);
 }
 

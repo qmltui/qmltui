@@ -1,8 +1,8 @@
 #pragma once
 
 #include <QmlTui/Core/Primitives/QmlTuiExport.h>
+#include <QList>
 #include <QString>
-#include <QVector>
 
 namespace qmltui {
 
@@ -17,6 +17,8 @@ struct TextEditorChange {
     bool any() const { return text || cursor || selection; }
 };
 
+// Owns editable text, grapheme-aligned cursor/selection state, and bounded
+// undo/redo history for text-editing items.
 class TextEditorState {
 public:
     using Change = TextEditorChange;
@@ -50,6 +52,7 @@ public:
     Change setText(const QString& text);
     Change moveCursor(int position, bool extendSelection = false);
     Change select(int start, int end);
+    Change selectWordAt(int position);
     Change selectAll();
     Change clearSelection();
     Change replaceSelection(const QString& replacement);
@@ -92,8 +95,8 @@ private:
     QString m_text;
     int m_cursorPosition = 0;
     int m_selectionAnchor = 0;
-    QVector<Snapshot> m_undoStack;
-    QVector<Snapshot> m_redoStack;
+    QList<Snapshot> m_undoStack;
+    QList<Snapshot> m_redoStack;
     qsizetype m_undoChars = 0;
     qsizetype m_redoChars = 0;
     bool m_coalesceTyping = false;

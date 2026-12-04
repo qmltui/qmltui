@@ -271,6 +271,7 @@ private:
     void syncBackgroundColor(std::string* out);
     void queryInitialBackgroundColor();
     void queryTerminalColors(bool includeAnsiPalette);
+    void endAlternateScreenMessageSession();
 
     TerminalDevice m_device;
     InputDecoder m_inputDecoder;

@@ -84,14 +84,7 @@ bool InputRouter::routeKey(int key, const QString& text, int modifiers, bool pas
     };
 
     const QList<InputScope*> scopes = m_terminal->orderedInputScopes();
-    InputScope* activeModalScope = nullptr;
-    for (int i = scopes.size() - 1; i >= 0; --i) {
-        InputScope* s = scopes[i];
-        if (s && s->isScopeVisible() && s->isScopeModal()) {
-            activeModalScope = s;
-            break;
-        }
-    }
+    InputScope* activeModalScope = m_terminal->topModalScope();
 
     Item* modalItem = activeModalScope ? activeModalScope->asItem() : nullptr;
     Item* focusTarget = modalItem
@@ -246,15 +239,7 @@ bool InputRouter::routeKeyRelease(int key, const QString& text, int modifiers) {
         }
     };
 
-    const QList<InputScope*> scopes = m_terminal->orderedInputScopes();
-    InputScope* activeModalScope = nullptr;
-    for (int i = scopes.size() - 1; i >= 0; --i) {
-        InputScope* s = scopes[i];
-        if (s && s->isScopeVisible() && s->isScopeModal()) {
-            activeModalScope = s;
-            break;
-        }
-    }
+    InputScope* activeModalScope = m_terminal->topModalScope();
 
     if (activeModalScope) {
         Item* modalItem = activeModalScope->asItem();
@@ -444,18 +429,8 @@ void InputRouter::routeMouse(int button, int x, int y, bool release, bool motion
             Item* grabItem = m_implicitMouseGrabItem.data();
             if (grabItem && grabItem->isEffectivelyVisible() && grabItem->isEffectivelyEnabled()) {
                 if (motion) m_terminal->setHoveredItem(grabItem);
-                if (motion && !buttonMotion && !release) {
-                    bool requested = false;
-                    for (Item* current = grabItem; current; current = current->parentItem()) {
-                        if (m_terminal->isMouseMotionRequester(current)) {
-                            requested = true;
-                            break;
-                        }
-                    }
-                    if (!requested) {
-                        return;
-                    }
-                }
+                if (motion && !buttonMotion && !release && !hasMouseMotionRequester(grabItem))
+                    return;
 
                 dispatchMouseEvent(grabItem, x, localY, button, modifiers, motion, release,
                                    wheelDeltaX, wheelDeltaY);
@@ -481,12 +456,8 @@ void InputRouter::routeMouse(int button, int x, int y, bool release, bool motion
             QPoint absPos = scopeItem->absolutePosition();
             bool inside = (inFrame && x >= absPos.x() && x < absPos.x() + scopeItem->width() &&
                            localY >= absPos.y() && localY < absPos.y() + scopeItem->height());
-            if (!inside) {
-                m_outsidePressArmedScope = scopeItem;
-                break;
-            } else {
-                break;
-            }
+            if (!inside) m_outsidePressArmedScope = scopeItem;
+            break;
         }
     }
 
@@ -511,16 +482,7 @@ void InputRouter::routeMouse(int button, int x, int y, bool release, bool motion
             Item* target = hitTestItem(scopeItem, x, localY, parentAbsX, parentAbsY);
             if (target) {
                 if (motion) m_terminal->setHoveredItem(target);
-                if (motion && !buttonMotion) {
-                    bool requested = false;
-                    for (Item* current = target; current; current = current->parentItem()) {
-                        if (m_terminal->isMouseMotionRequester(current)) {
-                            requested = true;
-                            break;
-                        }
-                    }
-                    if (!requested) return;
-                }
+                if (motion && !buttonMotion && !hasMouseMotionRequester(target)) return;
 
                 QPointer<Item> acceptedBy;
                 bool accepted =
@@ -548,16 +510,7 @@ void InputRouter::routeMouse(int button, int x, int y, bool release, bool motion
     Item* target = inFrame ? hitTestItem(m_terminal, x, localY, 0, 0) : nullptr;
     if (motion) m_terminal->setHoveredItem(target);
     if (target) {
-        if (motion && !buttonMotion) {
-            bool requested = false;
-            for (Item* current = target; current; current = current->parentItem()) {
-                if (m_terminal->isMouseMotionRequester(current)) {
-                    requested = true;
-                    break;
-                }
-            }
-            if (!requested) return;
-        }
+        if (motion && !buttonMotion && !hasMouseMotionRequester(target)) return;
 
         QPointer<Item> acceptedBy;
         bool accepted = dispatchMouseEvent(target, x, localY, button, modifiers, motion, release,
@@ -566,6 +519,13 @@ void InputRouter::routeMouse(int button, int x, int y, bool release, bool motion
             m_implicitMouseGrabItem = acceptedBy;
         }
     }
+}
+
+bool InputRouter::hasMouseMotionRequester(Item* leaf) const {
+    for (Item* current = leaf; current; current = current->parentItem()) {
+        if (m_terminal->isMouseMotionRequester(current)) return true;
+    }
+    return false;
 }
 
 Item* InputRouter::hitTestItem(Item* item, int absX, int absY, int parentAbsX,

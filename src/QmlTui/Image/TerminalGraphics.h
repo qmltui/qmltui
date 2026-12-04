@@ -61,13 +61,6 @@ QMLTUI_IMAGE_EXPORT QSize kittyUploadSize(const QSize& source, const QSize& plac
 // existing geometry even on terminals that retain placements across uploads.
 QMLTUI_IMAGE_EXPORT QByteArray kittyPlacement(quint32 imageId, int cols, int rows);
 
-// --- sixel encoder. Paints at the cursor, so the caller positions it. ---
-
-// Encodes `image` as a sixel data string (DCS ... ST). Alpha below 128 is
-// left unpainted so the cell background shows through. The image is emitted at
-// its own pixel size; the caller scales it to the target first.
-QMLTUI_IMAGE_EXPORT QByteArray sixelEncode(const QImage& image);
-
 // Frees `imageId` and every placement of it.
 QMLTUI_IMAGE_EXPORT QByteArray kittyDelete(quint32 imageId);
 
@@ -76,5 +69,12 @@ QMLTUI_IMAGE_EXPORT QByteArray kittyDelete(quint32 imageId);
 // and a column combining mark, with the id in its foreground colour.
 QMLTUI_IMAGE_EXPORT void writeKittyPlaceholders(TextGridBuffer& buffer, int x0, int y0, int cols,
                                                 int rows, quint32 imageId, const ClipRect& clip);
+
+// --- sixel encoder. Paints at the cursor, so the caller positions it. ---
+
+// Encodes `image` as a sixel data string (DCS ... ST). Alpha below 128 is
+// left unpainted so the cell background shows through. The image is emitted at
+// its own pixel size; the caller scales it to the target first.
+QMLTUI_IMAGE_EXPORT QByteArray sixelEncode(const QImage& image);
 
 } // namespace qmltui::graphics

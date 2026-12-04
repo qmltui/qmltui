@@ -300,7 +300,7 @@ protected:
     // recorded on the item; these apply it once the subtree is attached.
     Item* findFocusRequest() const;
     void applyPendingFocus();
-    enum class ItemFlag : quint8 {
+    enum class ItemFlag : quint16 {
         IsPopup = 1 << 0,
         IsTerminalRoot = 1 << 1,
         ExplicitX = 1 << 2,
@@ -309,6 +309,7 @@ protected:
         InDestructor = 1 << 5,
         ScrollbarOverhang = 1 << 6,
         BoundedSelfPaint = 1 << 7,
+        NonPaintingContainer = 1 << 8,
     };
     void setItemFlag(ItemFlag flag, bool on = true);
     void invalidateSubtreeBounds();

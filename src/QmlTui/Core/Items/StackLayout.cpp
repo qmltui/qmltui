@@ -5,6 +5,7 @@
 namespace qmltui {
 
 StackLayout::StackLayout(QObject* parent) : Item(parent) {
+    setItemFlag(ItemFlag::NonPaintingContainer);
     auto refresh = [this] {
         const int currentCount = count();
         if (m_lastCount != currentCount) {

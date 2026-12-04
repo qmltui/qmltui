@@ -76,7 +76,7 @@ Rectangle {
         readonly property int footerStartX: 2
         readonly property int bottomRowY: Math.max(0, control.height - 1)
 
-        function syncSlot(item: Item, prevItem: Item, xPos: int, yPos: int, slotW: int, active: bool, zOrder: real): Item {
+        function syncSlot(item: Item, prevItem: Item, xPos: int, yPos: int, slotW: int, zOrder: real): Item {
             if (prevItem && prevItem !== item) {
                 prevItem.visible = false;
                 prevItem.parent = null;
@@ -94,10 +94,10 @@ Rectangle {
         }
 
         function layout() {
-            d.prevTitleTrailing = d.syncSlot(control.titleTrailing, d.prevTitleTrailing, d.titleTrailingStartX + 1, 0, d.titleTrailingWidth, d.titleTrailingActive, 0.2);
-            d.prevTitle = d.syncSlot(control.title, d.prevTitle, d.titleStartX + 1, 0, d.titleWidth, d.titleActive, 0.4);
-            d.prevFooter = d.syncSlot(control.footer, d.prevFooter, d.footerStartX + 1, d.bottomRowY, d.footerWidth, d.footerActive, 0.2);
-            d.prevFooterTrailing = d.syncSlot(control.footerTrailing, d.prevFooterTrailing, d.footerTrailingStartX + 1, d.bottomRowY, d.footerTrailingWidth, d.footerTrailingActive, 0.4);
+            d.prevTitleTrailing = d.syncSlot(control.titleTrailing, d.prevTitleTrailing, d.titleTrailingStartX + 1, 0, d.titleTrailingWidth, 0.2);
+            d.prevTitle = d.syncSlot(control.title, d.prevTitle, d.titleStartX + 1, 0, d.titleWidth, 0.4);
+            d.prevFooter = d.syncSlot(control.footer, d.prevFooter, d.footerStartX + 1, d.bottomRowY, d.footerWidth, 0.2);
+            d.prevFooterTrailing = d.syncSlot(control.footerTrailing, d.prevFooterTrailing, d.footerTrailingStartX + 1, d.bottomRowY, d.footerTrailingWidth, 0.4);
         }
 
         onTitleStartXChanged: d.layout()

@@ -13,6 +13,7 @@ namespace qmltui {
 using DelegateUtils::setPropertyIfExists;
 
 Repeater::Repeater(QObject* parent) : Item(parent) {
+    setItemFlag(ItemFlag::NonPaintingContainer);
     setVisible(false); // Repeater itself is not visible, it just injects children
 }
 
@@ -110,18 +111,13 @@ void Repeater::generateItems() {
     int count = 0;
     const bool isStatic = DelegateUtils::unpackStaticModel(m_model, count, list);
 
-    if (isStatic && !list.isEmpty()) {
-        for (int i = 0; i < list.size(); ++i) {
-            QVariant itemVal = list.at(i);
-
-            QVariantMap rowValues;
-            QVariant elem = itemVal;
-            if (elem.userType() == QMetaType::fromType<QJSValue>().id()) {
-                elem = elem.value<QJSValue>().toVariant();
-            }
-            if (elem.canConvert<QVariantMap>()) {
-                rowValues = elem.toMap();
-            }
+    if (isStatic) {
+        const bool hasList = !list.isEmpty();
+        const int total = hasList ? static_cast<int>(list.size()) : count;
+        for (int i = 0; i < total; ++i) {
+            const QVariant itemVal = hasList ? list.at(i) : QVariant(i);
+            const QVariantMap rowValues =
+                hasList ? DelegateUtils::extractVariantMap(itemVal) : QVariantMap{};
 
             QVariantMap resolverMap = rowValues;
             resolverMap.insert(QStringLiteral("index"), i);
@@ -141,13 +137,13 @@ void Repeater::generateItems() {
             }
 
             QVariantMap initialProps;
-            initialProps["index"] = i;
-            initialProps["modelData"] = itemVal;
-            initialProps["model"] = itemVal;
+            initialProps[QStringLiteral("index")] = i;
+            initialProps[QStringLiteral("model")] = itemVal;
+            initialProps[QStringLiteral("modelData")] = itemVal;
 
-            DelegateUtils::setContextProperty(comp, context, "index", i);
-            DelegateUtils::setContextProperty(comp, context, "modelData", itemVal);
-            DelegateUtils::setContextProperty(comp, context, "model", itemVal);
+            DelegateUtils::setContextProperty(comp, context, QStringLiteral("index"), i);
+            DelegateUtils::setContextProperty(comp, context, QStringLiteral("model"), itemVal);
+            DelegateUtils::setContextProperty(comp, context, QStringLiteral("modelData"), itemVal);
 
             for (auto it = rowValues.cbegin(); it != rowValues.cend(); ++it) {
                 initialProps[it.key()] = it.value();
@@ -155,95 +151,44 @@ void Repeater::generateItems() {
             }
 
             Item* item = DelegateUtils::createItem(comp, initialProps, context, parentVis, this);
-            if (item) {
-                m_createdItems.append(item);
-                m_contexts.append(comp->isBound() ? nullptr : context);
-            } else {
-                m_createdItems.append(nullptr);
-                m_contexts.append(nullptr);
-            }
+            m_createdItems.append(item);
+            m_contexts.append(item && !comp->isBound() ? context : nullptr);
         }
-    } else if (isStatic) {
-        for (int i = 0; i < count; ++i) {
-            QVariantMap resolverMap;
-            resolverMap.insert(QStringLiteral("index"), i);
-            resolverMap.insert(QStringLiteral("modelData"), i);
-            QQmlComponent* comp = DelegateUtils::resolveDelegate(m_delegate, i, 0, resolverMap);
-            if (!DelegateUtils::isReady(comp, this)) {
-                m_createdItems.append(nullptr);
-                m_contexts.append(nullptr);
-                continue;
-            }
-
-            QQmlContext* context = DelegateUtils::createContext(comp, this);
-            if (!context) {
-                m_createdItems.append(nullptr);
-                m_contexts.append(nullptr);
-                continue;
-            }
-            QVariantMap initialProps;
-            initialProps["index"] = i;
-            initialProps["model"] = i;
-            initialProps["modelData"] = i;
-
-            DelegateUtils::setContextProperty(comp, context, "index", i);
-            DelegateUtils::setContextProperty(comp, context, "model", i);
-            DelegateUtils::setContextProperty(comp, context, "modelData", i);
-
-            Item* item = DelegateUtils::createItem(comp, initialProps, context, parentVis, this);
-            if (item) {
-                m_createdItems.append(item);
-                m_contexts.append(comp->isBound() ? nullptr : context);
-            } else {
-                m_createdItems.append(nullptr);
-                m_contexts.append(nullptr);
-            }
+    } else if (auto* model = qobject_cast<QAbstractItemModel*>(m_model.value<QObject*>())) {
+        DelegateUtils::warnIfNested(model, m_rootIndex, this, m_nestedWarned);
+        m_roleMap.clear();
+        const QHash<int, QByteArray> roles = model->roleNames();
+        for (auto it = roles.cbegin(); it != roles.cend(); ++it) {
+            m_roleMap.insert(it.key(), QString::fromUtf8(it.value()));
         }
-    } else if (m_model.canConvert<QObject*>()) {
-        QObject* modelObj = m_model.value<QObject*>();
-        if (modelObj && modelObj->inherits("QAbstractItemModel")) {
-            QAbstractItemModel* model = qobject_cast<QAbstractItemModel*>(modelObj);
-            if (model) {
-                DelegateUtils::warnIfNested(model, m_rootIndex, this, m_nestedWarned);
-                m_roleMap.clear();
-                const QHash<int, QByteArray> roles = model->roleNames();
-                for (auto it = roles.cbegin(); it != roles.cend(); ++it) {
-                    m_roleMap.insert(it.key(), QString::fromUtf8(it.value()));
+        m_claimedNames = NumericItemRoles::claimedNames(model);
+
+        ModelSignalConnections::connectGuardedFlatRowSignals(
+            m_modelConnections, model, this, m_objectModel, m_modelGeneration, m_rootIndex,
+            [this](QAbstractItemModel* liveModel, int firstRow, int lastRow,
+                   const QList<int>& changedRoles) {
+                for (int row = firstRow; row <= lastRow; ++row) {
+                    if (row < 0 || row >= m_createdItems.size()) continue;
+                    Item* item = m_createdItems.at(row);
+                    if (!item) continue;
+                    QQmlContext* ctx = (row < m_contexts.size()) ? m_contexts.at(row) : nullptr;
+                    ModelSignalConnections::updateDelegateRowData(
+                        item, m_delegate, ctx, liveModel, liveModel->index(row, 0, m_rootIndex),
+                        m_roleMap, changedRoles, m_delegateSchemaResolved, m_delegateNeedsModelMap,
+                        m_delegateProperties, m_claimedNames, m_delegateStandardMask);
                 }
-                m_claimedNames = NumericItemRoles::claimedNames(model);
+                markDirty();
+            },
+            [this](QAbstractItemModel* liveModel, int first, int last) {
+                onRowsInserted(liveModel, first, last);
+            },
+            [this](int first, int last) { onRowsRemoved(first, last); },
+            [this](int first, int last, int destination) { onRowsMoved(first, last, destination); },
+            [this]() { generateItems(); }, [this]() { generateItems(); });
 
-                ModelSignalConnections::connectGuardedFlatRowSignals(
-                    m_modelConnections, model, this, m_objectModel, m_modelGeneration, m_rootIndex,
-                    [this](QAbstractItemModel* liveModel, int firstRow, int lastRow,
-                           const QList<int>& changedRoles) {
-                        for (int row = firstRow; row <= lastRow; ++row) {
-                            if (row < 0 || row >= m_createdItems.size()) continue;
-                            Item* item = m_createdItems.at(row);
-                            if (!item) continue;
-                            QQmlContext* ctx =
-                                (row < m_contexts.size()) ? m_contexts.at(row) : nullptr;
-                            ModelSignalConnections::updateDelegateRowData(
-                                item, m_delegate, ctx, liveModel,
-                                liveModel->index(row, 0, m_rootIndex), m_roleMap, changedRoles,
-                                m_delegateSchemaResolved, m_delegateNeedsModelMap,
-                                m_delegateProperties, m_claimedNames, m_delegateStandardMask);
-                        }
-                        markDirty();
-                    },
-                    [this](QAbstractItemModel* liveModel, int first, int last) {
-                        onRowsInserted(liveModel, first, last);
-                    },
-                    [this](int first, int last) { onRowsRemoved(first, last); },
-                    [this](int first, int last, int destination) {
-                        onRowsMoved(first, last, destination);
-                    },
-                    [this]() { generateItems(); }, [this]() { generateItems(); });
-
-                int rowCount = (std::max)(0, model->rowCount(m_rootIndex));
-                for (int i = 0; i < rowCount; ++i)
-                    instantiateModelRow(model, i, parentVis, true);
-            }
-        }
+        const int rowCount = (std::max)(0, model->rowCount(m_rootIndex));
+        for (int i = 0; i < rowCount; ++i)
+            instantiateModelRow(model, i, parentVis, true);
     }
     parentVis->reorderChildItemsAfter(this, m_createdItems);
     maybeFetchMore();
@@ -266,76 +211,13 @@ void Repeater::instantiateModelRow(QAbstractItemModel* model, int row, Item* par
         return;
     }
 
-    const QHash<int, QString>& roleMap = m_roleMap;
-    const QModelIndex modelIndex = model->index(row, 0, m_rootIndex);
-    const bool isChooser = QQmlListReference(m_delegate, "choices").isValid();
-
-    if (m_delegate->isBound() && !isChooser) {
-        QQmlContext* context = DelegateUtils::createContext(m_delegate, this);
-        if (!context) {
-            recordRow(nullptr, nullptr);
-            return;
-        }
-        Item* item = DelegateUtils::createItemWithSchema(
-            m_delegate, context, parentVis, this, m_delegateSchemaResolved, m_delegateProperties,
-            m_delegateStandardMask, m_delegateNeedsModelMap, [&](QVariantMap& initialProps) {
-                if (m_delegateProperties.contains(QStringLiteral("index")))
-                    initialProps.insert(QStringLiteral("index"), row);
-                if (m_delegateNeedsModelMap) {
-                    QVariantMap rowValues;
-                    for (auto it = roleMap.cbegin(); it != roleMap.cend(); ++it)
-                        rowValues.insert(it.value(), model->data(modelIndex, it.key()));
-                    NumericItemRoles::apply(model, modelIndex, rowValues, true, m_claimedNames);
-                    initialProps.insert(QStringLiteral("model"), rowValues);
-                    initialProps.insert(QStringLiteral("modelData"), rowValues);
-                    for (auto it = rowValues.cbegin(); it != rowValues.cend(); ++it) {
-                        if (m_delegateProperties.contains(it.key()))
-                            initialProps.insert(it.key(), it.value());
-                    }
-                } else {
-                    for (auto it = roleMap.cbegin(); it != roleMap.cend(); ++it) {
-                        if (m_delegateProperties.contains(it.value()))
-                            initialProps.insert(it.value(), model->data(modelIndex, it.key()));
-                    }
-                    if (m_delegateStandardMask != 0) {
-                        NumericItemRoles::apply(model, modelIndex, initialProps, true,
-                                                m_claimedNames, m_delegateStandardMask);
-                    }
-                }
-            });
-        recordRow(item, nullptr);
-        return;
-    }
-
-    QVariantMap rowValues;
-    for (auto it = roleMap.cbegin(); it != roleMap.cend(); ++it)
-        rowValues.insert(it.value(), model->data(modelIndex, it.key()));
-    NumericItemRoles::apply(model, modelIndex, rowValues, true, m_claimedNames);
-
-    QQmlComponent* comp = DelegateUtils::resolveDelegate(m_delegate, row, 0, rowValues);
-    if (!DelegateUtils::isReady(comp, this)) {
-        recordRow(nullptr, nullptr);
-        return;
-    }
-
-    QVariantMap initialProps = rowValues;
-    initialProps.insert(QStringLiteral("index"), row);
-    initialProps.insert(QStringLiteral("model"), rowValues);
-    initialProps.insert(QStringLiteral("modelData"), rowValues);
-
-    QQmlContext* context = DelegateUtils::createContext(comp, this);
-    if (!context) {
-        recordRow(nullptr, nullptr);
-        return;
-    }
-    DelegateUtils::setContextProperty(comp, context, QStringLiteral("index"), row);
-    DelegateUtils::setContextProperty(comp, context, QStringLiteral("model"), rowValues);
-    DelegateUtils::setContextProperty(comp, context, QStringLiteral("modelData"), rowValues);
-    for (auto it = rowValues.cbegin(); it != rowValues.cend(); ++it)
-        DelegateUtils::setContextProperty(comp, context, it.key(), it.value());
-
-    Item* item = DelegateUtils::createItem(comp, initialProps, context, parentVis, this);
-    recordRow(item, item && !comp->isBound() ? context : nullptr);
+    const DelegateUtils::FlatRowSource source{nullptr, model, m_rootIndex, &m_roleMap,
+                                              m_claimedNames};
+    QQmlContext* unboundContext = nullptr;
+    Item* item = DelegateUtils::createFlatRowItem(
+        m_delegate, source, row, parentVis, this, m_delegateSchemaResolved, m_delegateProperties,
+        m_delegateStandardMask, m_delegateNeedsModelMap, &unboundContext);
+    recordRow(item, unboundContext);
 }
 
 void Repeater::maybeFetchMore() {
@@ -344,6 +226,14 @@ void Repeater::maybeFetchMore() {
     // A Repeater instantiates every row, so it also loads every row.
     DelegateUtils::fetchMoreIfNeeded(model, m_rootIndex, 0, m_fetching,
                                      [this] { return int(m_createdItems.size()) - 1; });
+}
+
+static void reindexRange(const QList<Item*>& items, const QList<QQmlContext*>& contexts,
+                         int startRow) {
+    for (int row = startRow; row < contexts.size(); ++row) {
+        if (contexts[row]) contexts[row]->setContextProperty(QStringLiteral("index"), row);
+        if (row < items.size() && items[row]) setPropertyIfExists(items[row], "index", row);
+    }
 }
 
 void Repeater::onRowsInserted(QAbstractItemModel* model, int first, int last) {
@@ -362,13 +252,7 @@ void Repeater::onRowsInserted(QAbstractItemModel* model, int first, int last) {
     for (int i = first; i <= last; ++i)
         instantiateModelRow(model, i, parentVis, false);
 
-    // Update indices for all contexts after the inserted range
-    for (int i = last + 1; i < m_contexts.size(); ++i) {
-        if (m_contexts[i]) m_contexts[i]->setContextProperty(QStringLiteral("index"), i);
-        if (i < m_createdItems.size() && m_createdItems[i])
-            setPropertyIfExists(m_createdItems[i], "index", i);
-    }
-
+    reindexRange(m_createdItems, m_contexts, last + 1);
     parentVis->reorderChildItemsAfter(this, m_createdItems);
     markDirty();
     maybeFetchMore();
@@ -387,13 +271,7 @@ void Repeater::onRowsRemoved(int first, int last) {
         }
     }
 
-    // Update indices for all contexts after the removed range
-    for (int i = first; i < m_contexts.size(); ++i) {
-        if (m_contexts[i]) m_contexts[i]->setContextProperty(QStringLiteral("index"), i);
-        if (i < m_createdItems.size() && m_createdItems[i])
-            setPropertyIfExists(m_createdItems[i], "index", i);
-    }
-
+    reindexRange(m_createdItems, m_contexts, first);
     markDirty();
 }
 
@@ -411,11 +289,7 @@ void Repeater::onRowsMoved(int first, int last, int destination) {
         m_createdItems.insert(insertion + index, movedItems[index]);
         m_contexts.insert(insertion + index, movedContexts[index]);
     }
-    for (int row = 0; row < m_contexts.size(); ++row) {
-        if (m_contexts[row]) m_contexts[row]->setContextProperty(QStringLiteral("index"), row);
-        if (row < m_createdItems.size() && m_createdItems[row])
-            setPropertyIfExists(m_createdItems[row], "index", row);
-    }
+    reindexRange(m_createdItems, m_contexts, 0);
     if (Item* parentVis = parentItem()) parentVis->reorderChildItemsAfter(this, m_createdItems);
     markDirty();
 }

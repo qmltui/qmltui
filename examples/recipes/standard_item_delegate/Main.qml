@@ -8,10 +8,6 @@ import QmlTui
 Terminal {
     id: root
 
-    ReleaseChecklistModel {
-        id: checklist
-    }
-
     Keys.onPressed: event => {
         if (event.key === Qt.Key_Q || event.key === Qt.Key_Escape) {
             Qt.quit();
@@ -19,9 +15,12 @@ Terminal {
         }
     }
 
+    ReleaseChecklistModel {
+        id: checklist
+    }
+
     Rectangle {
-        width: 80
-        height: 24
+        anchors.fill: parent
 
         Text {
             x: 1
@@ -43,8 +42,10 @@ Terminal {
             y: 3
             width: 36
             height: 9
-            border.style: Border.Single
-            border.color: "cyan"
+            border {
+                style: Border.Single
+                color: "cyan"
+            }
             Text {
                 x: 1
                 y: 0
@@ -69,8 +70,10 @@ Terminal {
             y: 3
             width: 42
             height: 9
-            border.style: Border.Single
-            border.color: "cyan"
+            border {
+                style: Border.Single
+                color: "cyan"
+            }
             Text {
                 x: 1
                 y: 0
@@ -93,8 +96,10 @@ Terminal {
             y: 13
             width: 78
             height: 8
-            border.style: Border.Single
-            border.color: "cyan"
+            border {
+                style: Border.Single
+                color: "cyan"
+            }
             Text {
                 x: 1
                 y: 0

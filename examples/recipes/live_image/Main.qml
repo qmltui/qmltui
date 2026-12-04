@@ -15,13 +15,6 @@ Terminal {
     property int tick: 0
     property bool running: true
 
-    Timer {
-        interval: 100
-        running: root.running
-        repeat: true
-        onTriggered: root.tick++
-    }
-
     Keys.onPressed: event => {
         if (event.key === Qt.Key_Q || event.key === Qt.Key_Escape) {
             Qt.quit();
@@ -33,12 +26,21 @@ Terminal {
         event.accepted = true;
     }
 
+    Timer {
+        interval: 100
+        running: root.running
+        repeat: true
+        onTriggered: root.tick++
+    }
+
     Column {
-        anchors.fill: parent
-        anchors.leftMargin: 2
-        anchors.rightMargin: 2
-        anchors.topMargin: 1
-        anchors.bottomMargin: 1
+        anchors {
+            fill: parent
+            leftMargin: 2
+            rightMargin: 2
+            topMargin: 1
+            bottomMargin: 1
+        }
         spacing: 1
 
         Text {

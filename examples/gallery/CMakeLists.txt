@@ -1,10 +1,11 @@
 # QmlTui Gallery: one self-contained Main.qml, so the wasm playground can load it
 # as a preset and the browser demo page can run it as an app.
 set(gallery_qml_files Main.qml)
-# The component demos: Item-rooted QML files loaded by Main.qml's Loader or run
-# standalone via `qmltui_gallery --example <Name>`. Mounted as plain resources
-# under /qt/qml/Gallery/examples (not QML_FILES) so their names (Button.qml, ...)
-# never register as QML types that would shadow QmlTui.Controls.
+# The component demos: Item-rooted QML files instantiated by Main.qml via
+# Qt.createComponent or run standalone via `qmltui_gallery --example <Name>`.
+# Mounted as plain resources under /qt/qml/Gallery/examples (not QML_FILES) so
+# their names (Button.qml, ...) never register as QML types that would shadow
+# QmlTui.Controls.
 file(GLOB gallery_example_files CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/examples/*.qml")
 # Behavior needs QMLTUI_ENABLE_PRIVATE_QT; without it the tile is left out and the
 # catalog hides the entry (Main.qml filters on the files it was given).
@@ -16,46 +17,42 @@ if(NOT QMLTUI_ENABLE_IMAGE)
 endif()
 set(gallery_asset_dir "${CMAKE_CURRENT_SOURCE_DIR}/assets")
 
-function(gallery_add_executable target uri main_source)
-    qt_add_executable(${target} ${main_source})
-    set(gallery_dependencies TARGET QmlTui::Core TARGET QmlTui::Controls)
-    set(gallery_link_libraries Qt6::Core Qt6::Qml QmlTui::Core QmlTui::Controls)
-    if(QMLTUI_ENABLE_IMAGE)
-        list(APPEND gallery_dependencies TARGET QmlTui::Image)
-        list(APPEND gallery_link_libraries QmlTui::Image)
-    endif()
-    qt_add_qml_module(${target}
-        URI ${uri}
-        RESOURCE_PREFIX "/qt/qml"
-        QML_FILES ${gallery_qml_files}
-        DEPENDENCIES ${gallery_dependencies}
+qt_add_executable(qmltui_gallery main.cpp)
+set(gallery_dependencies TARGET QmlTui::Core TARGET QmlTui::Controls)
+set(gallery_link_libraries Qt6::Core Qt6::Qml QmlTui::Core QmlTui::Controls)
+if(QMLTUI_ENABLE_IMAGE)
+    list(APPEND gallery_dependencies TARGET QmlTui::Image)
+    list(APPEND gallery_link_libraries QmlTui::Image)
+endif()
+qt_add_qml_module(qmltui_gallery
+    URI Gallery
+    RESOURCE_PREFIX "/qt/qml"
+    QML_FILES ${gallery_qml_files}
+    DEPENDENCIES ${gallery_dependencies}
+)
+qt_add_resources(qmltui_gallery "qmltui_gallery_examples"
+    PREFIX "/qt/qml/Gallery/examples"
+    BASE "${CMAKE_CURRENT_SOURCE_DIR}/examples"
+    FILES ${gallery_example_files}
+)
+if(QMLTUI_ENABLE_IMAGE)
+    qt_add_resources(qmltui_gallery "qmltui_gallery_assets"
+        PREFIX "/gallery/assets"
+        BASE "${gallery_asset_dir}"
+        FILES
+            "${gallery_asset_dir}/panda.png"
+            "${gallery_asset_dir}/loading.png"
+            "${gallery_asset_dir}/bike-picsum.jpg"
     )
-    qt_add_resources(${target} "${target}_examples"
-        PREFIX "/qt/qml/Gallery/examples"
-        BASE "${CMAKE_CURRENT_SOURCE_DIR}/examples"
-        FILES ${gallery_example_files}
-    )
-    if(QMLTUI_ENABLE_IMAGE)
-        qt_add_resources(${target} "${target}_assets"
-            PREFIX "/gallery/assets"
-            BASE "${gallery_asset_dir}"
-            FILES
-                "${gallery_asset_dir}/panda.png"
-                "${gallery_asset_dir}/loading.png"
-                "${gallery_asset_dir}/bike-picsum.jpg"
-        )
+endif()
+target_link_libraries(qmltui_gallery PRIVATE ${gallery_link_libraries})
+foreach(plugin_target IN ITEMS
+        QmlTuiCoreplugin QmlTuiControlsplugin QmlTuiImageplugin
+        QmlTui::CorePlugin QmlTui::ControlsPlugin QmlTui::ImagePlugin)
+    if(TARGET ${plugin_target})
+        add_dependencies(qmltui_gallery ${plugin_target})
     endif()
-    target_link_libraries(${target} PRIVATE ${gallery_link_libraries})
-    foreach(plugin_target IN ITEMS
-            QmlTuiCoreplugin QmlTuiControlsplugin QmlTuiImageplugin
-            QmlTui::CorePlugin QmlTui::ControlsPlugin QmlTui::ImagePlugin)
-        if(TARGET ${plugin_target})
-            add_dependencies(${target} ${plugin_target})
-        endif()
-    endforeach()
-endfunction()
-
-gallery_add_executable(qmltui_gallery Gallery main.cpp)
+endforeach()
 
 if(QMLTUI_INSTALL AND NOT EMSCRIPTEN)
     qmltui_set_install_rpath(qmltui_gallery "${CMAKE_INSTALL_BINDIR}")

@@ -3,6 +3,8 @@
 
 namespace qmltui {
 
+// Example custom C++ Item painting a bordered percentage progress bar directly
+// into TextGridBuffer.
 class ProgressBar : public Rectangle {
     Q_OBJECT
     QML_ELEMENT

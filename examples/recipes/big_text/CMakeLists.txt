@@ -9,10 +9,10 @@ qt_add_qml_module(qmltui_big_text_demo
         BigText.cpp
     QML_FILES
         Main.qml
-    DEPENDENCIES TARGET QmlTui::Core
+    DEPENDENCIES TARGET QmlTui::Core TARGET QmlTui::Controls
 )
 
-target_link_libraries(qmltui_big_text_demo PRIVATE Qt6::Core Qt6::Qml QmlTui::Core)
+target_link_libraries(qmltui_big_text_demo PRIVATE Qt6::Core Qt6::Qml QmlTui::Core QmlTui::Controls)
 
 if(COMMAND qmltui_wasm_app)
     qmltui_wasm_app(qmltui_big_text_demo)

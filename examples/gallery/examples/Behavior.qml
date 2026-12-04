@@ -1,6 +1,5 @@
 pragma ComponentBehavior: Bound
 import QmlTui
-import QmlTui.Controls
 
 // Behavior: Implicitly animates a property whenever its value changes.
 // Requires QMLTUI_ENABLE_PRIVATE_QT=ON.

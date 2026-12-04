@@ -88,15 +88,16 @@ Column {
             model: 8
 
             Rectangle {
+                id: swatch
                 required property int index
                 width: 6
                 height: 1
-                color: QmlTui.ansi(index)
+                color: QmlTui.ansi(swatch.index)
 
                 Text {
                     anchors.centerIn: parent
-                    text: "c" + parent.index
-                    color: parent.index === 0 ? "white" : "black"
+                    text: "c" + swatch.index
+                    color: swatch.index === 0 ? "white" : "black"
                     bold: true
                 }
             }

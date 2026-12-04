@@ -5,6 +5,7 @@
 #include <QtQml/qqmlregistration.h>
 #include <array>
 
+// Read-only sample process table backing ProcessProxy.
 class ProcessTableModel final : public QAbstractTableModel {
 public:
     explicit ProcessTableModel(QObject* parent = nullptr) : QAbstractTableModel(parent) {}

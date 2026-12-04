@@ -3,6 +3,10 @@ import QtQml
 import QmlTui
 
 Terminal {
+    id: terminal
+
+    property string statusMessage: qsTr("Select a process or service")
+
     Keys.onPressed: event => {
         if (event.key === Qt.Key_Escape) {
             if (filterInput.text.length > 0) {
@@ -24,14 +28,13 @@ Terminal {
 
     Rectangle {
         id: root
-        width: 80
-        height: 24
+        anchors.fill: parent
 
         ProcessProxy {
             id: processes
             filterText: filterInput.text
             onActivatedPid: pid => {
-                statusText.text = qsTr("Activated PID %1").arg(pid);
+                terminal.statusMessage = qsTr("Activated PID %1").arg(pid);
             }
         }
 
@@ -169,7 +172,7 @@ Terminal {
                     }
                     onRowActivated: row => {
                         const rowData = model[row];
-                        statusText.text = qsTr("Listening: %1 on port %2").arg(rowData[1]).arg(rowData[0]);
+                        terminal.statusMessage = qsTr("Listening: %1 on port %2").arg(rowData[1]).arg(rowData[0]);
                     }
                 }
             }
@@ -177,7 +180,7 @@ Terminal {
             Text {
                 id: statusText
                 width: 76
-                text: qsTr("Select a process or service")
+                text: terminal.statusMessage
                 color: "cyan"
             }
 

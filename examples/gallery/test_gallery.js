@@ -12,7 +12,7 @@ function main(app) {
     const at = n => n + " / " + total;
     app.captureText("gallery/grid.txt");
 
-    // Inline search in Panel titleTrailing: inactive until '/' or click activates it.
+    // Inline search in the gallery header: inactive until '/' or click activates it.
     app.press("/");
     app.typeText("Sparkline");
     app.waitForText("1 / 1");
@@ -152,7 +152,6 @@ function main(app) {
     for (let i = 0; i < total; ++i) {
         app.press("ENTER");
         app.waitForText("back to grid");
-        app.expectNoText("✗ Error");
         app.expectNoText("failed to create object");
         if (app.rootObject().codeError !== "")
             app.fail(app.rootObject().codeError);

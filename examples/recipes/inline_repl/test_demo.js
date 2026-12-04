@@ -2,7 +2,7 @@
 function main(app) {
     app.expectText("Inline mode");
     app.expectScrollbackText("QmlTui");
-    app.expectScrollbackText("Inline Agent CLI");
+    app.expectScrollbackText("Interactive REPL");
     app.sleep(700);
     app.typeText("deploy production --canary");
     app.sleep(600);

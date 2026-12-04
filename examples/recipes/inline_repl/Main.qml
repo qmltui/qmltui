@@ -9,7 +9,6 @@ Terminal {
     id: root
 
     property int printed: 0
-    property real load: 0
 
     mode: Terminal.Inline
     title: "Inline REPL"
@@ -105,20 +104,20 @@ Terminal {
                             text: " "
                         },
                         {
-                            text: " v0.6 ",
+                            text: " Inline ",
                             color: "black",
                             backgroundColor: "green",
                             bold: true
                         },
                         {
-                            text: " · Inline Agent CLI",
+                            text: " · Interactive REPL",
                             color: "cyan"
                         }
                     ]
                 }
 
                 Text {
-                    text: "✦ claude-sonnet-4 · ~/qml-tui · Terminal.Inline"
+                    text: "Terminal.Inline · native scrollback history"
                     color: "gray"
                 }
 
@@ -138,16 +137,6 @@ Terminal {
                 }
             }
         }
-    }
-
-    NumberAnimation {
-        target: root
-        property: "load"
-        from: 0
-        to: 100
-        duration: 4000
-        loops: -1
-        running: true
     }
 
     Column {
@@ -174,14 +163,14 @@ Terminal {
 
             Text {
                 width: 8
-                text: "load"
+                text: "history"
             }
 
             ProgressBar {
                 width: 30
                 from: 0
                 to: 100
-                value: root.load
+                value: Math.min(100, root.printed * 20)
                 style: "segmented"
                 color: "cyan"
                 showPercentage: true

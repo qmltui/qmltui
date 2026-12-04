@@ -6,20 +6,21 @@ import QmlTui.Controls
 Terminal {
     id: root
 
-    property int currentYear: 2026
+    readonly property int currentYear: cal.year
     property date todayDate: new Date()
-    property date selectedDate: new Date()
+    readonly property date selectedDate: cal.selectedDate
     property string statusMessage: "Select a day or type DD/MM/YYYY"
 
     property var notesMap: {
         const map = {};
         const now = new Date();
+        const year = now.getFullYear();
         const todayKey = root.formatDateKey(now);
-        const tomorrow = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1);
+        const tomorrow = new Date(year, now.getMonth(), now.getDate() + 1);
         map[todayKey] = ["Review release checklist", "Run test suite"];
         map[root.formatDateKey(tomorrow)] = ["Tag release candidate"];
-        map["2026-08-18"] = ["Milestone review"];
-        map["2026-12-25"] = ["Holiday release freeze"];
+        map[year + "-08-18"] = ["Milestone review"];
+        map[year + "-12-25"] = ["Holiday release freeze"];
         return map;
     }
 
@@ -70,22 +71,23 @@ Terminal {
         return (diffDays > 0 ? "+" : "") + diffDays + " DAYS";
     }
 
+    function updateSelectionStatus(d) {
+        const count = (root.notesMap[root.formatDateKey(d)] || []).length;
+        root.statusMessage = "Selected " + root.formatShortDate(d) + " (" + count + " notes)";
+    }
+
     function selectDate(d) {
         if (!d)
             return;
-        root.selectedDate = new Date(d.getTime());
-        cal.selectedDate = root.selectedDate;
-        root.currentYear = root.selectedDate.getFullYear();
-        const count = (root.notesMap[root.formatDateKey(root.selectedDate)] || []).length;
-        root.statusMessage = "Selected " + root.formatShortDate(root.selectedDate) + " (" + count + " notes)";
+        cal.selectDate(d);
     }
 
     function shiftYear(delta: int) {
-        root.currentYear += delta;
+        const targetYear = root.currentYear + delta;
         const m = root.selectedDate.getMonth();
-        const maxDay = new Date(root.currentYear, m + 1, 0).getDate();
-        selectDate(new Date(root.currentYear, m, Math.min(root.selectedDate.getDate(), maxDay)));
-        root.statusMessage = "Year " + root.currentYear;
+        const maxDay = new Date(targetYear, m + 1, 0).getDate();
+        selectDate(new Date(targetYear, m, Math.min(root.selectedDate.getDate(), maxDay)));
+        root.statusMessage = "Year " + targetYear;
     }
 
     function goToToday() {
@@ -274,9 +276,8 @@ Terminal {
                 width: 34
                 height: 13
                 focus: true
-                selectedDate: root.selectedDate
                 todayDate: root.todayDate
-                onDateSelected: d => root.selectDate(d)
+                onDateSelected: d => root.updateSelectionStatus(d)
             }
         }
 
@@ -466,6 +467,8 @@ Terminal {
                     Repeater {
                         model: root.currentNotesList
                         delegate: Row {
+                            id: noteRow
+
                             required property int index
                             required property string modelData
 
@@ -473,12 +476,12 @@ Terminal {
 
                             Text {
                                 width: 28
-                                text: "• " + modelData
+                                text: "• " + noteRow.modelData
                             }
 
                             CompactButton {
                                 text: "[x]"
-                                onClicked: root.deleteNote(root.formatDateKey(root.selectedDate), index)
+                                onClicked: root.deleteNote(root.formatDateKey(root.selectedDate), noteRow.index)
                             }
                         }
                     }

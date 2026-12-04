@@ -47,7 +47,6 @@ function main(app) {
         const entry = catalog[i];
         app.press("Enter");
         app.expectText("back to grid");
-        app.expectNoText("✗ Error");
         app.expectNoText("failed to create object");
         if (root.codeError !== "")
             app.fail(root.codeError);

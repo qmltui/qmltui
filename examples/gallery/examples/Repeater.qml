@@ -47,14 +47,15 @@ Column {
         Repeater {
             model: ["alpha", "beta", "gamma", "delta"]
             delegate: Rectangle {
+                id: pill
                 required property string modelData
-                width: modelData.length + 4
+                width: pill.modelData.length + 4
                 height: 1
                 color: "#122d24"
 
                 Text {
                     anchors.centerIn: parent
-                    text: modelData
+                    text: pill.modelData
                     color: "#2cde85"
                 }
             }

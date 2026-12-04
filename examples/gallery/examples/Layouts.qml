@@ -6,11 +6,9 @@ Column {
     anchors.centerIn: parent
     spacing: 1
 
-    ColumnLayout {
-        Text {
-            text: "RowLayout: Layout.preferredWidth and Layout.fillWidth"
-            color: "#8b949e"
-        }
+    Text {
+        text: "RowLayout: Layout.preferredWidth and Layout.fillWidth"
+        color: "#8b949e"
     }
 
     RowLayout {

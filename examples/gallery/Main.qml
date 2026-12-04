@@ -1,7 +1,6 @@
 pragma ComponentBehavior: Bound
 import QtQml
 import QmlTui
-import QmlTui.Controls
 
 // QmlTui Gallery: Searchable Component GridView & Interactive Example Stage.
 // Screen 1: Full-width GridView of component preview tiles with an on-demand
@@ -14,16 +13,16 @@ Terminal {
     color: (showingDemo && current && current.file === "TerminalCapabilities.qml") ? QmlTui.defaultColor : canvasColor
 
     // Palette aligned with docs/.vitepress/theme/custom.css (.dark)
-    readonly property string brandPrimary: "#2cde85"
-    readonly property string brandAccent: "#00ff66"
-    readonly property string brandDeep: "#00a651"
-    readonly property string canvasColor: "#0d1117"
-    readonly property string tileColor: "#161b22"
-    readonly property string tileHoverColor: "#1c2b26"
-    readonly property string tileCurrentColor: "#122d24"
-    readonly property string lineColor: "#30363d"
-    readonly property string textColor: "#c9d1d9"
-    readonly property string mutedColor: "#8b949e"
+    readonly property color brandPrimary: "#2cde85"
+    readonly property color brandAccent: "#00ff66"
+    readonly property color brandDeep: "#00a651"
+    readonly property color canvasColor: "#0d1117"
+    readonly property color tileColor: "#161b22"
+    readonly property color tileHoverColor: "#1c2b26"
+    readonly property color tileCurrentColor: "#122d24"
+    readonly property color lineColor: "#30363d"
+    readonly property color textColor: "#c9d1d9"
+    readonly property color mutedColor: "#8b949e"
 
     // Search & navigation state
     property bool searchActive: false
@@ -43,6 +42,7 @@ Terminal {
     readonly property string initialPageFile: typeof qmltuiGalleryPage === "string" ? qmltuiGalleryPage : ""
     readonly property var availableFiles: typeof qmltuiAvailableExamples !== "undefined" && qmltuiAvailableExamples !== null && typeof qmltuiAvailableExamples.length === "number" ? qmltuiAvailableExamples : null
     readonly property var exampleSources: typeof qmltuiExampleSources !== "undefined" && qmltuiExampleSources !== null ? qmltuiExampleSources : ({})
+    readonly property var scenarioSources: typeof qmltuiScenarioSources !== "undefined" && qmltuiScenarioSources !== null ? qmltuiScenarioSources : ({})
 
     readonly property var catalog: availableFiles ? allEntries.filter(entry => availableFiles.indexOf(entry.file) >= 0) : allEntries
     readonly property var filteredCatalog: {
@@ -65,7 +65,7 @@ Terminal {
             badge: "Core",
             accent: "#79c0ff",
             preview: "Bold · Italic · Underline · Wrap",
-            blurb: "Styled terminal text, alignment, wrapping, and eliding",
+            blurb: "Styled terminal text, alignment, and wrapping",
             file: "Text.qml"
         },
         {
@@ -276,6 +276,14 @@ Terminal {
             blurb: "Automatic property transitions when values change",
             file: "Behavior.qml"
         },
+        {
+            name: "TerminalCapabilities",
+            badge: "Core",
+            accent: "#58a6ff",
+            preview: "TrueColor · SyncOutput · Kitty · Sixel",
+            blurb: "Read-only inspection of host terminal capabilities",
+            file: "TerminalCapabilities.qml"
+        },
         // 2. Controls (14)
         {
             name: "Button",
@@ -405,14 +413,6 @@ Terminal {
             preview: "▸ [1/4] · 256x64 sprite sheet",
             blurb: "Frame-by-frame sprite sheet animation playback",
             file: "AnimatedSprite.qml"
-        },
-        {
-            name: "TerminalCapabilities",
-            badge: "Core",
-            accent: "#58a6ff",
-            preview: "TrueColor · SyncOutput · Kitty · Sixel",
-            blurb: "Read-only inspection of host terminal capabilities",
-            file: "TerminalCapabilities.qml"
         }
     ]
 
@@ -1076,6 +1076,7 @@ Terminal {
 
                 Item {
                     id: demoHost
+                    objectName: "demoHost"
                     anchors {
                         top: parent.top
                         left: parent.left

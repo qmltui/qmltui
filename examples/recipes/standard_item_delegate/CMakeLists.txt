@@ -7,7 +7,7 @@ if(NOT TARGET Qt6::Gui)
 endif()
 
 # The QML module is owned by each executable (not a shared static library) so
-# Qt records the build tree's QML import path for it and `import QmlTui.Controls`
+# Qt records the build tree's QML import path for it and `import QmlTui`
 # resolves when the binary is launched from Qt Creator or a shell.
 qt_add_executable(qmltui_standard_item_delegate_demo main.cpp)
 qt_add_qml_module(qmltui_standard_item_delegate_demo

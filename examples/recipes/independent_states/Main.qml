@@ -6,16 +6,7 @@ Terminal {
     id: root
 
     property string connectionState: "disconnected"
-    property bool isConnecting: connectionState === "connecting"
-
-    Timer {
-        id: connectTimer
-        interval: 200
-        repeat: false
-        onTriggered: {
-            root.connectionState = "connected";
-        }
-    }
+    readonly property bool isConnecting: connectionState === "connecting"
 
     Keys.onPressed: event => {
         if (event.key === Qt.Key_Q) {
@@ -43,12 +34,83 @@ Terminal {
             root.connectionState = "disconnected";
             event.accepted = true;
         } else if (event.key === Qt.Key_Tab || event.key === Qt.Key_Backtab) {
-            if (card1.activeFocus) {
+            if (card1.activeFocus)
                 card2.focus = true;
-            } else {
+            else
                 card1.focus = true;
-            }
             event.accepted = true;
+        }
+    }
+
+    component NodeCard: Rectangle {
+        id: card
+
+        required property string heading
+        required property string subtitle
+
+        width: 36
+        height: 7
+        focusPolicy: Qt.StrongFocus
+        color: "#1e1e1e"
+        border {
+            style: Border.Single
+            color: "#555555"
+        }
+
+        Column {
+            anchors.fill: parent
+            spacing: 1
+
+            Text {
+                id: cardHeader
+                text: card.heading
+                color: "gray"
+            }
+
+            Text {
+                text: card.subtitle
+                color: "silver"
+            }
+
+            Text {
+                id: cardStatus
+                text: "Mode: Standby"
+                color: "yellow"
+            }
+        }
+
+        states: [
+            State {
+                name: "focused"
+                when: card.activeFocus
+                PropertyChanges {
+                    target: card
+                    border.color: "#61afef"
+                    color: "#282c34"
+                }
+                PropertyChanges {
+                    cardHeader.color: "#61afef"
+                    cardHeader.bold: true
+                    cardStatus.text: "Mode: Active (Focused)"
+                }
+            }
+        ]
+
+        transitions: [
+            Transition {
+                ColorAnimation {
+                    duration: 100
+                }
+            }
+        ]
+    }
+
+    Timer {
+        id: connectTimer
+        interval: 200
+        repeat: false
+        onTriggered: {
+            root.connectionState = "connected";
         }
     }
 
@@ -58,17 +120,20 @@ Terminal {
         color: "black"
 
         Column {
-            anchors.fill: parent
-            anchors.margins: 1
+            anchors {
+                fill: parent
+                margins: 1
+            }
             spacing: 1
 
-            // Title banner
             Rectangle {
                 width: parent.width
                 height: 3
                 color: "#1a1a24"
-                border.style: Border.Single
-                border.color: "#3b4252"
+                border {
+                    style: Border.Single
+                    color: "#3b4252"
+                }
 
                 Text {
                     anchors.centerIn: parent
@@ -78,14 +143,16 @@ Terminal {
                 }
             }
 
-            // Connection status bar (driven by StateGroup)
             Rectangle {
                 id: statusBar
+                objectName: "statusBar"
                 width: parent.width
                 height: 3
                 color: "#201515"
-                border.style: Border.Single
-                border.color: "#e06c75"
+                border {
+                    style: Border.Single
+                    color: "#e06c75"
+                }
 
                 Row {
                     anchors.centerIn: parent
@@ -107,133 +174,35 @@ Terminal {
                 }
             }
 
-            // Interactive focus cards (driven by Item.states)
             Row {
                 width: parent.width
                 spacing: 2
 
-                Rectangle {
+                NodeCard {
                     id: card1
-                    width: 36
-                    height: 7
-                    focusPolicy: Qt.StrongFocus
+                    objectName: "card1"
                     focus: true
-                    color: "#1e1e1e"
-                    border.style: Border.Single
-                    border.color: "#555555"
-
-                    Column {
-                        anchors.fill: parent
-                        spacing: 1
-
-                        Text {
-                            id: card1Header
-                            text: "[Card 1: Primary Node]"
-                            color: "gray"
-                        }
-                        Text {
-                            id: card1Desc
-                            text: "Press Tab to switch focus"
-                            color: "silver"
-                        }
-                        Text {
-                            id: card1Status
-                            text: "Mode: Standby"
-                            color: "yellow"
-                        }
-                    }
-
-                    states: [
-                        State {
-                            name: "focused"
-                            when: card1.activeFocus
-                            PropertyChanges {
-                                target: card1
-                                border.color: "#61afef"
-                                color: "#282c34"
-                            }
-                            PropertyChanges {
-                                card1Header.color: "#61afef"
-                                card1Header.bold: true
-                                card1Status.text: "Mode: Active (Focused)"
-                            }
-                        }
-                    ]
-
-                    transitions: [
-                        Transition {
-                            ColorAnimation {
-                                duration: 100
-                            }
-                        }
-                    ]
+                    heading: "[Card 1: Primary Node]"
+                    subtitle: "Press Tab to switch focus"
                 }
 
-                Rectangle {
+                NodeCard {
                     id: card2
-                    width: 36
-                    height: 7
-                    focusPolicy: Qt.StrongFocus
+                    objectName: "card2"
                     focus: false
-                    color: "#1e1e1e"
-                    border.style: Border.Single
-                    border.color: "#555555"
-
-                    Column {
-                        anchors.fill: parent
-                        spacing: 1
-
-                        Text {
-                            id: card2Header
-                            text: "[Card 2: Secondary Node]"
-                            color: "gray"
-                        }
-                        Text {
-                            id: card2Desc
-                            text: "Independent focus states"
-                            color: "silver"
-                        }
-                        Text {
-                            id: card2Status
-                            text: "Mode: Standby"
-                            color: "yellow"
-                        }
-                    }
-
-                    states: [
-                        State {
-                            name: "focused"
-                            when: card2.activeFocus
-                            PropertyChanges {
-                                target: card2
-                                border.color: "#61afef"
-                                color: "#282c34"
-                            }
-                            PropertyChanges {
-                                card2Header.color: "#61afef"
-                                card2Header.bold: true
-                                card2Status.text: "Mode: Active (Focused)"
-                            }
-                        }
-                    ]
-
-                    transitions: [
-                        Transition {
-                            ColorAnimation {
-                                duration: 100
-                            }
-                        }
-                    ]
+                    heading: "[Card 2: Secondary Node]"
+                    subtitle: "Independent focus states"
                 }
             }
 
-            // Keyboard navigation legend
             Rectangle {
                 width: parent.width
                 height: 4
                 color: "#181818"
-                border.style: Border.Single
-                border.color: "#333333"
+                border {
+                    style: Border.Single
+                    color: "#333333"
+                }
 
                 Column {
                     anchors.fill: parent
@@ -243,7 +212,7 @@ Terminal {
                         color: "gray"
                     }
                     Text {
-                        text: "Escape contextually cancels in-flight connection before quitting."
+                        text: "Esc cancels an active connection, or quits when idle."
                         color: "darkgray"
                     }
                 }
@@ -278,19 +247,6 @@ Terminal {
 
         transitions: [
             Transition {
-                to: "connecting"
-                ColorAnimation {
-                    duration: 200
-                }
-            },
-            Transition {
-                to: "connected"
-                ColorAnimation {
-                    duration: 200
-                }
-            },
-            Transition {
-                to: "disconnected"
                 ColorAnimation {
                     duration: 200
                 }

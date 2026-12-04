@@ -1,7 +1,7 @@
 pragma ComponentBehavior: Bound
 import QmlTui
 
-// RichText: Word-wrapped rich text with HTML tags, ANSI SGR escapes, and clickable links.
+// RichText: Word-wrapped rich text with HTML tags and clickable links.
 Column {
     id: demo
 

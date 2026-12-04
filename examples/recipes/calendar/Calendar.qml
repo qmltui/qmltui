@@ -7,8 +7,8 @@ Rectangle {
     id: control
 
     property date selectedDate: new Date()
-    property int year: selectedDate ? selectedDate.getFullYear() : new Date().getFullYear()
-    property int month: selectedDate ? selectedDate.getMonth() : new Date().getMonth()
+    property int year: new Date().getFullYear()
+    property int month: new Date().getMonth()
     property int firstDayOfWeek: 0 // 0 = Sunday, 1 = Monday
     property date todayDate: new Date()
 
@@ -16,16 +16,16 @@ Rectangle {
     property bool showFooter: true
     property bool highlightToday: true
 
-    property string titleColor: "yellow"
-    property string dayHeaderColor: "cyan"
-    property string normalDayColor: "white"
-    property string otherMonthDayColor: "gray"
-    property string todayColor: "magenta"
-    property string selectedTextColor: "black"
-    property string selectedBackgroundColor: "cyan"
-    property string focusBorderColor: "yellow"
-    property string normalBorderColor: "white"
-    property string gridBorderColor: "gray"
+    property color titleColor: "yellow"
+    property color dayHeaderColor: "cyan"
+    property color normalDayColor: "white"
+    property color otherMonthDayColor: "gray"
+    property color todayColor: "magenta"
+    property color selectedTextColor: "black"
+    property color selectedBackgroundColor: "cyan"
+    property color focusBorderColor: "yellow"
+    property color normalBorderColor: "white"
+    property color gridBorderColor: "gray"
 
     readonly property list<string> monthNames: [qsTr("January"), qsTr("February"), qsTr("March"), qsTr("April"), qsTr("May"), qsTr("June"), qsTr("July"), qsTr("August"), qsTr("September"), qsTr("October"), qsTr("November"), qsTr("December")]
     readonly property list<string> dayNamesSun: [qsTr("Su"), qsTr("Mo"), qsTr("Tu"), qsTr("We"), qsTr("Th"), qsTr("Fr"), qsTr("Sa")]
@@ -33,10 +33,6 @@ Rectangle {
     readonly property list<string> currentDayNames: firstDayOfWeek === 1 ? dayNamesMon : dayNamesSun
 
     signal dateSelected(date selectedDate)
-
-    function daysInMonth(y, m) {
-        return new Date(y, m + 1, 0).getDate();
-    }
 
     function firstDayOffset(y, m) {
         const dayOfWeek = new Date(y, m, 1).getDay();
@@ -161,6 +157,17 @@ Rectangle {
         }
     }
 
+    component NavButton: Button {
+        implicitHeight: 1
+        background: Rectangle {
+            color: "default"
+            border {
+                color: "default"
+                style: Border.None
+            }
+        }
+    }
+
     Column {
         id: mainColumn
 
@@ -176,31 +183,15 @@ Rectangle {
             anchors.horizontalCenter: parent.horizontalCenter
             spacing: 1
 
-            Button {
+            NavButton {
                 implicitWidth: 4
-                implicitHeight: 1
                 text: "<<"
-                background: Rectangle {
-                    color: "default"
-                    border {
-                        color: "default"
-                        style: Border.None
-                    }
-                }
                 onClicked: control.prevYear()
             }
 
-            Button {
+            NavButton {
                 implicitWidth: 3
-                implicitHeight: 1
                 text: "<"
-                background: Rectangle {
-                    color: "default"
-                    border {
-                        color: "default"
-                        style: Border.None
-                    }
-                }
                 onClicked: control.prevMonth()
             }
 
@@ -212,31 +203,15 @@ Rectangle {
                 bold: true
             }
 
-            Button {
+            NavButton {
                 implicitWidth: 3
-                implicitHeight: 1
                 text: ">"
-                background: Rectangle {
-                    color: "default"
-                    border {
-                        color: "default"
-                        style: Border.None
-                    }
-                }
                 onClicked: control.nextMonth()
             }
 
-            Button {
+            NavButton {
                 implicitWidth: 4
-                implicitHeight: 1
                 text: ">>"
-                background: Rectangle {
-                    color: "default"
-                    border {
-                        color: "default"
-                        style: Border.None
-                    }
-                }
                 onClicked: control.nextYear()
             }
         }

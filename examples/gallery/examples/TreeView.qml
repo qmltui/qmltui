@@ -1,6 +1,5 @@
 pragma ComponentBehavior: Bound
 import QmlTui
-import QmlTui.Controls
 
 // TreeView: Expandable hierarchical tree navigated with Up/Down and Left/Right.
 Column {

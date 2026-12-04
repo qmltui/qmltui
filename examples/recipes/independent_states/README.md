@@ -1,30 +1,18 @@
-# Independent States and Transitions Demo
+# Independent States and Transitions
 
-Demonstrates independent focus and connection states in a keyboard-driven terminal
-interface, showcasing `StateGroup`, `Item.states`, direct `PropertyChanges` assignments,
-and predictable transition interpolation.
+Shows how a `StateGroup` and per-item `Item.states` drive independent parts of a
+screen at the same time: a connection status bar animates across `disconnected`,
+`connecting`, and `connected` while `Tab` moves animated focus states between
+two node cards.
 
-## Features Illustrated
-
-- **Independent State Controllers**: `StateGroup` manages system connection lifecycle
-  (`disconnected`, `connecting`, `connected`) independently from the `Item.states` managing
-  keyboard focus on individual node cards.
-- **Direct Assignment Syntax**: Uses both `target: card; border.color: ...` and ID-qualified
-  property assignments `card1Header.color: ...`.
-- **Precedence and No-Overlap Isolation**: Each controller operates on its own properties
-  without colliding with other controllers.
-- **Contextual Quit Path**: `Escape` contextually cancels an in-flight connection before
-  reverting to standard exit behavior.
-- **Virtual-Clock Validation**: Verified using QmlTui Runner with deterministic time advancement
-  across entry, midpoint, completion, interruption, resize, and restoration phases.
+Requires `QMLTUI_ENABLE_PRIVATE_QT=ON` for direct `PropertyChanges` assignment
+syntax (`statusBar.border.color: ...`).
 
 ## Running
 
 ```bash
-# Direct run
 ./build/examples/recipes/independent_states/qmltui_independent_states_demo
 
-# Runner scenario test
 ctest --test-dir build -R independent_states_scenario --output-on-failure
 ```
 
@@ -32,8 +20,8 @@ ctest --test-dir build -R independent_states_scenario --output-on-failure
 
 | Key | Action |
 | :--- | :--- |
-| `Tab` / `Shift+Tab` | Toggle focus between Primary and Secondary Node cards |
-| `C` | Connect or disconnect cluster session |
-| `R` | Reset back to base disconnected state |
-| `Escape` | Contextually cancel active connection, or quit if idle |
-| `Q` | Quit application |
+| `Tab` / `Shift+Tab` | Move focus between Primary and Secondary node cards |
+| `C` | Connect or disconnect |
+| `R` | Reset to the disconnected state |
+| `Escape` | Cancel an in-progress connection, or quit when idle |
+| `Q` | Quit |

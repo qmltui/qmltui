@@ -59,8 +59,10 @@ Rectangle {
         return badgeBackgroundColor !== "" ? badgeBackgroundColor : "transparent";
     }
 
-    border.style: variant === "outlined" ? Border.Single : Border.None
-    border.color: variant === "outlined" ? activeColor : "transparent"
+    border {
+        style: variant === "outlined" ? Border.Single : Border.None
+        color: variant === "outlined" ? activeColor : "transparent"
+    }
 
     implicitWidth: {
         if (variant === "outlined") {

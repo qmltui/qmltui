@@ -5,10 +5,10 @@ qt_add_qml_module(qmltui_table_view_demo
     QML_FILES
         Main.qml
     SOURCES ProcessProxy.h ProcessProxy.cpp
-    DEPENDENCIES TARGET QmlTui::Core TARGET QmlTui::Controls
+    DEPENDENCIES TARGET QmlTui::Core
 )
 
-target_link_libraries(qmltui_table_view_demo PRIVATE Qt6::Core Qt6::Qml QmlTui::Core QmlTui::Controls)
+target_link_libraries(qmltui_table_view_demo PRIVATE Qt6::Core Qt6::Qml QmlTui::Core)
 
 if(COMMAND qmltui_wasm_app)
     qmltui_wasm_app(qmltui_table_view_demo)

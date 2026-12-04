@@ -11,6 +11,8 @@
 
 namespace qmltui::demo {
 
+// Syntax and search-match highlighter attaching HighlightRange spans to a
+// QmlTui TextArea for JSON documents.
 class JsonHighlighter : public QObject {
     Q_OBJECT
     QML_ELEMENT

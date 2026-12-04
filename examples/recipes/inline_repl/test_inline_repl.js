@@ -2,7 +2,7 @@
 function main(app) {
     app.expectText("Inline mode");
     app.expectScrollbackText("QmlTui");
-    app.expectScrollbackText("Inline Agent CLI");
+    app.expectScrollbackText("Interactive REPL");
     app.expectText("Enter a message.");
     app.typeText("hello inline");
     app.expectText("hello inline");

@@ -56,16 +56,17 @@ Item {
         id: stackPage
 
         Column {
+            id: page
             property int level: 0
 
             Text {
-                text: "Page " + level
+                text: "Page " + page.level
                 bold: true
                 color: "#00ff66"
             }
 
             Text {
-                text: level === 1 ? "Root page; Pop does nothing here." : "Pushed with { level: " + level + " }"
+                text: page.level === 1 ? "Root page; Pop does nothing here." : "Pushed with { level: " + page.level + " }"
                 color: "#c9d1d9"
             }
         }

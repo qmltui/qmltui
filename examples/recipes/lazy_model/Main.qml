@@ -7,6 +7,13 @@ import QmlTui
 Terminal {
     id: root
 
+    Keys.onPressed: event => {
+        if (event.key === Qt.Key_Q || event.key === Qt.Key_Escape) {
+            Qt.quit();
+            event.accepted = true;
+        }
+    }
+
     LazyDirectoryModel {
         id: files
     }
@@ -49,13 +56,6 @@ Terminal {
             width: parent.width
             text: "fetchMore calls: " + files.fetchCount + "   rows loaded: " + files.loadedCount
             color: "gray"
-        }
-    }
-
-    Keys.onPressed: event => {
-        if (event.key === Qt.Key_Q || event.key === Qt.Key_Escape) {
-            Qt.quit();
-            event.accepted = true;
         }
     }
 }

@@ -4,7 +4,7 @@ import QmlTui
 
 Terminal {
     Keys.onPressed: event => {
-        if (event.key === Qt.Key_Escape || (event.modifiers & Qt.ControlModifier && event.key === Qt.Key_Q) || event.key === Qt.Key_Q) {
+        if (event.key === Qt.Key_Escape || event.key === Qt.Key_Q) {
             Qt.quit();
             event.accepted = true;
         }
@@ -13,7 +13,13 @@ Terminal {
     Rectangle {
         id: rootWindow
 
-        property Timer timer: Timer {
+        anchors {
+            fill: parent
+            margins: 1
+        }
+        color: "black"
+
+        Timer {
             interval: 2000
             running: true
             repeat: true
@@ -22,12 +28,6 @@ Terminal {
                 progBar.value = (progBar.value === 0.0) ? 1.0 : 0.0;
             }
         }
-
-        anchors {
-            fill: parent
-            margins: 1
-        }
-        color: "black"
 
         Column {
             anchors.centerIn: parent
@@ -46,8 +46,10 @@ Terminal {
                 id: progBar
                 width: parent.width
                 height: 3
-                border.style: Border.Single
-                border.color: "gray"
+                border {
+                    style: Border.Single
+                    color: "gray"
+                }
                 barColor: "green"
                 value: 0.0
             }

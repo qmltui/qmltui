@@ -32,13 +32,14 @@ Column {
         repeat: true
         onTriggered: {
             sparkDemo.tick++;
+            const sampleIndex = sparkDemo.tick + 39;
             let c = Array.from(sparkDemo.cpu);
             c.shift();
-            c.push(Math.min(100, Math.max(0, 45 + Math.sin(sparkDemo.tick * 0.25) * 25 + (Math.sin((sparkDemo.tick + 39) * 1.7) + 1) * 4)));
+            c.push(Math.min(100, Math.max(0, 45 + Math.sin(sampleIndex * 0.25) * 25 + (Math.sin(sampleIndex * 1.7) + 1) * 4)));
             sparkDemo.cpu = c;
             let n = Array.from(sparkDemo.net);
             n.shift();
-            n.push(Math.max(0, 20 + Math.cos(sparkDemo.tick * 0.4) * 15 + (Math.cos((sparkDemo.tick + 39) * 1.3) + 1) * 5));
+            n.push(Math.max(0, 20 + Math.cos(sampleIndex * 0.4) * 15 + (Math.cos(sampleIndex * 1.3) + 1) * 5));
             sparkDemo.net = n;
         }
     }

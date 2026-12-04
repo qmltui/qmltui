@@ -22,5 +22,6 @@ if(BUILD_TESTING AND TARGET QmlTui::Runner)
         SCRIPT "${CMAKE_CURRENT_SOURCE_DIR}/test_custom_item.js"
         COLUMNS 80
         ROWS 24
+        CLOCK VIRTUAL
     )
 endif()

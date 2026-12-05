@@ -182,6 +182,7 @@ private:
         m_layoutDirty = true;
     }
     void invalidateWrap() { m_layoutDirty = true; }
+    void ensureWrapConnections();
     void updateImplicitSize();
 
     QList<Span> m_spans;
@@ -195,6 +196,7 @@ private:
     mutable bool m_parseDirty = true;
     mutable bool m_layoutDirty = true;
     bool m_updatingImplicitSize = false;
+    bool m_wrapConnected = false;
     Color m_color;
     uint32_t m_resolvedColor = Color::resolve(m_color, Color::DefaultTag);
     Color m_backgroundColor = Color::Transparent;

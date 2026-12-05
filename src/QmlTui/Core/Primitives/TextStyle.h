@@ -63,7 +63,9 @@ public:
     }
 
     // Applies specified attributes onto base, clearing bits explicitly set to false.
-    TextAttribute resolveAttributes(TextAttribute base) const;
+    TextAttribute resolveAttributes(TextAttribute base) const noexcept {
+        return static_cast<TextAttribute>((bit(base) & ~m_specified) | m_values);
+    }
     uint32_t resolveForeground(uint32_t baseFg) const {
         return m_color.isValid() && !m_color.isTransparent() ? m_color.argb32() : baseFg;
     }

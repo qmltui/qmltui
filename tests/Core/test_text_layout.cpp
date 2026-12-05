@@ -62,6 +62,8 @@ private slots:
     void testLinkActivated();
     void testGraphemeAcrossMarkupBoundaries();
     void testBaseStyleAndSgrReset();
+    void testDeferredWrapConnections();
+    void testPartialClipAndTrailingZeroWidth();
 };
 
 void TestTextLayout::testRepaintMatchesFreshItem() {
@@ -353,6 +355,112 @@ void TestTextLayout::testBaseStyleAndSgrReset() {
     QCOMPARE(buffer.cellAt(2, 0).bgColor, 0xFFFEDCBAu);
     QCOMPARE(buffer.cellAt(3, 0).attributes,
              TextAttribute::Bold | TextAttribute::Dim | TextAttribute::Italic);
+}
+
+void TestTextLayout::testDeferredWrapConnections() {
+    // Width and padding configured before enabling wrapMode must take effect once
+    // wrapping turns on, and subsequent resizes must keep reflowing.
+    Text text;
+    text.setWidth(12);
+    text.setLeftPadding(1);
+    text.setRightPadding(1);
+    text.setText(QStringLiteral("Hello world this is wrapped"));
+    QCOMPARE(text.implicitWidth(), 27);
+    QCOMPARE(text.implicitHeight(), 1);
+
+    text.setWrapMode(Text::WordWrap);
+    QCOMPARE(text.implicitHeight(), 3);
+    TextGridBuffer wrapped = paintToBuffer(text, 12, 5);
+    QCOMPARE(rowText(wrapped, 0).trimmed(), QStringLiteral("Hello"));
+    QCOMPARE(rowText(wrapped, 1).trimmed(), QStringLiteral("world this"));
+    QCOMPARE(rowText(wrapped, 2).trimmed(), QStringLiteral("is wrapped"));
+
+    text.setWidth(17); // availW = 15
+    QCOMPARE(text.implicitHeight(), 2);
+
+    text.setLeftPadding(3);
+    text.setRightPadding(3); // availW = 11
+    QCOMPARE(text.implicitHeight(), 3);
+
+    // Switching back to NoWrap stops width-driven rewrapping; re-enabling resumes it.
+    text.setWrapMode(Text::NoWrap);
+    QCOMPARE(text.implicitHeight(), 1);
+    text.setWidth(10);
+    text.setLeftPadding(0);
+    text.setRightPadding(0);
+    QCOMPARE(text.implicitHeight(), 1);
+
+    text.setWrapMode(Text::WordWrap);
+    QCOMPARE(text.implicitHeight(), 3);
+
+    // Uniform padding changes also reflow wrapped text when side paddings are unset.
+    Text padded;
+    padded.setWidth(14);
+    padded.setText(QStringLiteral("Hello world this is wrapped"));
+    padded.setWrapMode(Text::WordWrap);
+    QCOMPARE(padded.implicitHeight(), 3);
+    padded.setPadding(2); // availW = 10
+    QCOMPARE(padded.implicitHeight(), 3);
+    padded.setWidth(20); // availW = 16
+    QCOMPARE(padded.implicitHeight(), 2);
+}
+
+void TestTextLayout::testPartialClipAndTrailingZeroWidth() {
+    Text text;
+    text.setWidth(12);
+    text.setHeight(5);
+    text.setBackgroundColor(Color("#112233"));
+    text.setTextFormat(Text::RichText);
+    text.setText(QStringLiteral("0123456789ABCDEF\n"
+                                "ab中<a href=\"https://example.com\">cd</a>efghij\n"
+                                "ab  中文 trailing\n"
+                                "Line three overflow\n"
+                                "Line four"));
+
+    TextGridBuffer full;
+    full.resize(14, 6);
+    paintItem(text, full, 0, 0);
+
+    const ClipRect subClip{2, 1, 6, 2};
+    TextGridBuffer clipped;
+    clipped.resize(14, 6);
+    paintItem(text, clipped, 0, 0, subClip);
+
+    const Cell blank;
+    for (int y = 0; y < 6; ++y) {
+        for (int x = 0; x < 14; ++x) {
+            if (subClip.contains(x, y)) {
+                QCOMPARE(clipped.cellAt(x, y), full.cellAt(x, y));
+            } else {
+                QCOMPARE(clipped.cellAt(x, y), blank);
+            }
+        }
+    }
+    QVERIFY(clipped.cellAt(4, 1).linkId != 0);
+    QCOMPARE(clipped.linkUrl(clipped.cellAt(4, 1).linkId), QStringLiteral("https://example.com"));
+
+    // A trailing zero-width cluster at cx == rightLimit still attaches to rightLimit - 1
+    // when clipRect extends past rightLimit.
+    Text trailing;
+    trailing.setWidth(4);
+    trailing.setHeight(1);
+    trailing.setText(QStringLiteral("abcd\u200B"));
+    TextGridBuffer trailingBuf = paintToBuffer(trailing, 8, 1);
+    QCOMPARE(trailingBuf.cellAt(3, 0).character(), QByteArrayView("d\xe2\x80\x8b"));
+    QCOMPARE(trailingBuf.cellAt(4, 0), blank);
+
+    // Zero or negative available width writes nothing, even with background fill and zero-width
+    // marks.
+    Text emptyAvail;
+    emptyAvail.setWidth(2);
+    emptyAvail.setLeftPadding(1);
+    emptyAvail.setRightPadding(1);
+    emptyAvail.setHeight(1);
+    emptyAvail.setBackgroundColor(Color("#112233"));
+    emptyAvail.setText(QStringLiteral("abcd\u200B"));
+    TextGridBuffer emptyBuf = paintToBuffer(emptyAvail, 4, 1);
+    for (int x = 0; x < 4; ++x)
+        QCOMPARE(emptyBuf.cellAt(x, 0), blank);
 }
 
 QTEST_MAIN(TestTextLayout)

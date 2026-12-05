@@ -178,6 +178,13 @@ bool hasMarkupTrigger(QStringView line, bool parseAnsi, bool parseHtml) {
 
 Text::Text(QObject* parent) : Item(parent) {
     setItemFlag(ItemFlag::BoundedSelfPaint);
+}
+
+Text::~Text() = default;
+
+void Text::ensureWrapConnections() {
+    if (m_wrapConnected) return;
+    m_wrapConnected = true;
     auto rewrap = [this]() {
         if (!m_updatingImplicitSize && m_wrapMode != NoWrap) {
             invalidateWrap();
@@ -189,8 +196,6 @@ Text::Text(QObject* parent) : Item(parent) {
     connect(this, &Item::leftPaddingChanged, this, rewrap);
     connect(this, &Item::rightPaddingChanged, this, rewrap);
 }
-
-Text::~Text() = default;
 
 void Text::setSpans(const QList<Span>& spans) {
     if (m_spans == spans) return;
@@ -204,8 +209,10 @@ void Text::setSpans(const QList<Span>& spans) {
 void Text::setText(const QString& text) {
     if (m_text == text) return;
     m_text = text;
-    invalidateParse();
-    updateImplicitSize();
+    if (m_spans.isEmpty()) {
+        invalidateParse();
+        updateImplicitSize();
+    }
     emit textChanged();
     markDirty();
 }
@@ -294,6 +301,7 @@ void Text::setTextFormat(TextFormat format) {
 void Text::setWrapMode(WrapMode mode) {
     if (m_wrapMode == mode) return;
     m_wrapMode = mode;
+    if (m_wrapMode != NoWrap) ensureWrapConnections();
     invalidateWrap();
     updateImplicitSize();
     emit wrapModeChanged();
@@ -669,6 +677,11 @@ void Text::parseSpans() const {
     // Segment the whole logical line so a style boundary never breaks a grapheme.
     if (m_spans.size() == 1) {
         const QStringView view(m_spans[0].text());
+        if (!view.isEmpty()) {
+            m_glyphs.reserve(static_cast<size_t>(view.size()));
+            m_glyphBytes.reserve(view.size());
+        }
+        m_unwrappedLines.reserve(static_cast<size_t>(view.count(u'\n') + 1));
         const StyleRun singleRun{view.size(), m_spans[0].style(), registerLink(m_spans[0].link())};
         qsizetype lineStart = 0;
         do {
@@ -686,7 +699,16 @@ void Text::parseSpans() const {
         return;
     }
 
+    qsizetype totalLength = 0;
+    for (const Span& span : m_spans)
+        totalLength += span.text().size();
+
     QString content;
+    if (totalLength > 0) {
+        content.reserve(totalLength);
+        m_glyphs.reserve(static_cast<size_t>(totalLength));
+        m_glyphBytes.reserve(totalLength);
+    }
     QVarLengthArray<StyleRun, 8> runs;
     runs.reserve(m_spans.size());
     for (const Span& span : m_spans) {
@@ -694,6 +716,7 @@ void Text::parseSpans() const {
         runs.push_back(StyleRun{content.size(), span.style(), registerLink(span.link())});
     }
     const QStringView view(content);
+    m_unwrappedLines.reserve(static_cast<size_t>(view.count(u'\n') + 1));
     qsizetype lineStart = 0;
     do {
         qsizetype lineEnd = view.indexOf(u'\n', lineStart);
@@ -720,6 +743,10 @@ void Text::ensureParsed() const {
     if (!m_spans.isEmpty()) {
         parseSpans();
     } else {
+        if (!m_text.isEmpty()) {
+            m_glyphs.reserve(static_cast<size_t>(m_text.size()));
+            m_glyphBytes.reserve(m_text.size());
+        }
         m_unwrappedLines.reserve(static_cast<size_t>(m_text.count(u'\n') + 1));
         for (QStringView line : QStringTokenizer{m_text, u'\n'}) {
             if (line.endsWith(u'\r')) line.chop(1);
@@ -757,27 +784,34 @@ void Text::paint(TextGridBuffer& buffer, int absX, int absY, const ClipRect& cli
 
     const int availW = width() - lp - rp;
     const int availH = height() - tp - bp;
+    if (availW <= 0 || availH <= 0 || clipRect.isEmpty()) return;
+
     const int lineCount = static_cast<int>(m_lines.size());
 
     int currentY = absY + contentStartY(availH, lineCount);
 
     const bool useGradient = (m_gradient && !m_gradient->stopsList().isEmpty());
+    const bool hasLinks = !m_links.empty();
     const int rightLimit = absX + width() - rp;
     const int leftLimit = absX + lp;
+    const int clipBottom = clipRect.y + clipRect.height;
+    const int clipRight = clipRect.x + clipRect.width;
     const char* glyphBytes = m_glyphBytes.constData();
     const TextAttribute baseAttr = baseAttributes();
     const TextAttribute disabledAttr =
         !isEffectivelyEnabled() ? TextAttribute::Dim : TextAttribute::None;
     const bool fillLineSpan = m_reversed || ((m_resolvedBackgroundColor >> 24) != 0);
+    if (buffer.activeLinkId() != 0) buffer.setActiveLinkId(0);
 
     for (int lineIdx = 0; lineIdx < lineCount && lineIdx < availH; ++lineIdx) {
         const LineLayout& line = m_lines[lineIdx];
         if ((line.glyphCount > 0 || fillLineSpan) && currentY >= absY + tp &&
-            currentY < absY + height() - bp && currentY >= 0 && currentY < buffer.height()) {
-            if (fillLineSpan && clipRect.y <= currentY && currentY < clipRect.y + clipRect.height) {
+            currentY < absY + height() - bp && currentY >= 0 && currentY < buffer.height() &&
+            currentY >= clipRect.y && currentY < clipBottom) {
+            if (fillLineSpan) {
                 const TextAttribute fillAttr = baseAttr | disabledAttr;
                 const int fillStart = (std::max)(leftLimit, clipRect.x);
-                const int fillEnd = (std::min)(rightLimit, clipRect.x + clipRect.width);
+                const int fillEnd = (std::min)(rightLimit, clipRight);
                 for (int fillX = fillStart; fillX < fillEnd; ++fillX) {
                     buffer.setGrapheme(fillX, currentY, QByteArrayView(" ", 1), 1, m_resolvedColor,
                                        m_resolvedBackgroundColor, fillAttr);
@@ -789,6 +823,7 @@ void Text::paint(TextGridBuffer& buffer, int absX, int absY, const ClipRect& cli
             const GlyphEntry* entry = m_glyphs.data() + line.firstGlyph;
             const GlyphEntry* end = entry + line.glyphCount;
             for (; entry != end; ++entry) {
+                if (cx > rightLimit || cx >= clipRight) break;
                 uint32_t charFgColor = entry->style.resolveForeground(m_resolvedColor);
                 if (useGradient) {
                     const qreal t =
@@ -799,11 +834,13 @@ void Text::paint(TextGridBuffer& buffer, int absX, int absY, const ClipRect& cli
                 if (cx >= leftLimit && cx + entry->advance <= rightLimit &&
                     clipRect.contains(cx, currentY) &&
                     clipRect.contains(cx + (std::max)(1, int(entry->cellWidth)) - 1, currentY)) {
-                    const uint8_t linkId =
-                        (entry->linkIndex > 0 && entry->linkIndex <= m_links.size())
-                            ? buffer.registerLink(m_links[entry->linkIndex - 1])
-                            : 0;
-                    buffer.setActiveLinkId(linkId);
+                    if (hasLinks) {
+                        const uint8_t linkId =
+                            (entry->linkIndex > 0 && entry->linkIndex <= m_links.size())
+                                ? buffer.registerLink(m_links[entry->linkIndex - 1])
+                                : 0;
+                        buffer.setActiveLinkId(linkId);
+                    }
                     buffer.setGrapheme(
                         cx, currentY,
                         QByteArrayView(glyphBytes + entry->glyphOffset, entry->glyphLength),
@@ -815,7 +852,7 @@ void Text::paint(TextGridBuffer& buffer, int absX, int absY, const ClipRect& cli
                 cx += entry->advance;
                 charIndexInLine += entry->advance;
             }
-            buffer.setActiveLinkId(0);
+            if (hasLinks) buffer.setActiveLinkId(0);
         }
         currentY++;
     }

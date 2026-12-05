@@ -10,11 +10,11 @@ At 60 Hz, a terminal frame has a **16,667 µs** budget. Across standard (`80×24
 
 ## Summary Highlights
 
-- **Headless startup & memory**: A minimal headless QmlTui app starts in **11.6 ms** wall time (**4.4 ms** in-process, **29.4 MiB** VmRSS, **57** mapped `.so` libraries) versus **31.8 ms** / **50.9 MiB** / **78** `.so` libraries for an equivalent offscreen Qt Quick app (**2.7× faster launch**, **42% less RAM**).
-- **Sub-millisecond full-frame rendering**: Mutating scenes stay between **16.9 µs** and **166.6 µs** at `80×24` (≤ 1% of a 60 Hz frame) and **36.8 µs** to **308.2 µs** at `240×70` (16,800 cells, ≤ 1.9% of a 60 Hz frame), with **0 emitted bytes** on idle frames.
-- **100k-row virtualized views**: Bound QmlTui views scroll in **13.7–30.2 µs** (`23.3–40.9 µs` with ANSI diffing) using the theoretical minimum **1.0 model read per newly visible row** (`4.0` for 4-column `GridView`)—**3.7×–15.9× faster** than Qt Quick Software, **9.8×–20.2× faster** than Qt Widgets, and faster than Qt Quick's CPU-only `polishItems() + sync()` floor on `ListView`, `GridView`, and `TreeView`.
-- **1M-row multi-column `TableView` with zero delegate churn**: Scrolling a 4-column, 1,000,000-row table (direct or behind a descending `QSortFilterProxyModel`) stays flat at **66–89 µs** with **0 created / 0 destroyed** delegates.
-- **High-throughput `Terminal.Inline` & `InputDecoder`**: `Scrollback.print()` commits **~300k–1.9M rows/s**, live inline prompt edits (`diffRelative`) take **4.7 µs** (`76 B`), and `InputDecoder` parses Kitty keyboard / SGR mouse streams at **165–300 MB/s** and 64 KiB pastes at **> 7 GB/s**.
+- **Headless startup & memory**: A minimal headless QmlTui app starts in **13.5 ms** wall time (**5.5 ms** in-process, **30.0 MiB** VmRSS, **57** mapped `.so` libraries) versus **33.1 ms** / **51.4 MiB** / **78** `.so` libraries for an equivalent offscreen Qt Quick app (**2.5× faster launch**, **42% less RAM**), with **1,931 B** per bound `Text` delegate (**48% smaller** than Qt Quick's 3,734 B).
+- **Sub-millisecond full-frame rendering**: Mutating scenes stay between **15.9 µs** and **165.1 µs** at `80×24` (≤ 1% of a 60 Hz frame) and **37.3 µs** to **305.7 µs** at `240×70` (16,800 cells, ≤ 1.9% of a 60 Hz frame), with **0 emitted bytes** on idle frames.
+- **100k-row virtualized views**: Bound QmlTui views scroll in **13.7–29.8 µs** (`23.5–40.5 µs` with ANSI diffing) using the theoretical minimum **1.0 model read per newly visible row** (`4.0` for 4-column `GridView`)—**3.7×–16.1× faster** than Qt Quick Software, **9.9×–21.5× faster** than Qt Widgets, and faster than Qt Quick's CPU-only `polishItems() + sync()` floor on `ListView`, `GridView`, and `TreeView`.
+- **1M-row multi-column `TableView` with zero delegate churn**: Scrolling a 4-column, 1,000,000-row table (direct or behind a descending `QSortFilterProxyModel`) stays flat at **67–100 µs** with **0 created / 0 destroyed** delegates.
+- **High-throughput `Terminal.Inline` & `InputDecoder`**: `Scrollback.print()` commits **~315k–2.0M rows/s**, live inline prompt edits (`diffRelative`) take **4.2 µs** (`76 B`), and `InputDecoder` parses Kitty keyboard / SGR mouse streams at **185–355 MB/s** and 64 KiB pastes at **> 8 GB/s**.
 
 ---
 
@@ -29,8 +29,8 @@ Measured across 15 independent subprocess launches (after 1 warm-cache run) of t
 <!-- BENCHMARK:startup:start -->
 | Framework | Dependencies | Wall Startup (med / p95) | In-Process Init + QML + Frame | VmRSS | Peak VmHWM | Mapped `.so` |
 | :--- | :--- | ---: | ---: | ---: | ---: | ---: |
-| **QmlTui** | `Qt6::Core`, `Qt6::Qml`, `QmlTui::Core` | **11.6 ms** / 13.8 ms | 4.4 ms (0.1 + 4.3 + 0.1) | **29.4 MiB** | 29.4 MiB | **57** |
-| **QtQuick** | `Qt6::Core`, `Qt6::Gui`, `Qt6::Qml`, `Qt6::Quick` (Software) | 31.8 ms / 34.2 ms | 18.0 ms (0.7 + 16.8 + 0.5) | 50.9 MiB | 50.9 MiB | 78 |
+| **QmlTui** | `Qt6::Core`, `Qt6::Qml`, `QmlTui::Core` | **13.5 ms** / 15.7 ms | 5.5 ms (0.1 + 5.3 + 0.1) | **30.0 MiB** | 30.0 MiB | **57** |
+| **QtQuick** | `Qt6::Core`, `Qt6::Gui`, `Qt6::Qml`, `Qt6::Quick` (Software) | 33.1 ms / 36.6 ms | 18.5 ms (0.7 + 17.2 + 0.5) | 51.4 MiB | 51.4 MiB | 78 |
 <!-- BENCHMARK:startup:end -->
 
 > [!NOTE]
@@ -43,8 +43,8 @@ Measured via glibc `mallinfo2().uordblks` around an eager 2,000-row `Repeater` i
 <!-- BENCHMARK:delegate_memory:start -->
 | Framework | Allocated Heap / `Text` Delegate | Notes |
 | :--- | ---: | :--- |
-| **QmlTui** | **2,816 B** | `qmltui::Text` + bound QML binding (no `QQuickItemPrivate` or `QSGNode`) |
-| QtQuick | 3,735 B | `QQuickText` + `QQuickTextPrivate` + `QTextLayout` |
+| **QmlTui** | **1,931 B** | `qmltui::Text` + bound QML binding (no `QQuickItemPrivate` or `QSGNode`) |
+| QtQuick | 3,734 B | `QQuickText` + `QQuickTextPrivate` + `QTextLayout` |
 | QtWidgets | 0 B | Shared `QStyledItemDelegate` flyweight painter (no per-row `QObject`) |
 <!-- BENCHMARK:delegate_memory:end -->
 
@@ -61,20 +61,20 @@ Each terminal cell is a trivially copyable 24-byte [`Cell`](../cpp-classes/cell.
 <!-- BENCHMARK:render:start -->
 | Scene | Viewport | Idle Paint (µs) | Idle Diff (B) | Mutating Update (µs) | Mutating Paint (µs) | Mutating Diff (µs) | End-to-End Med / p95 (µs) | Diff Bytes |
 | :--- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| Raw `TextGridBuffer` fill + diff | `80×24` | 11.1 | **0** | 0.0 | 10.3 | 13.6 | **23.9** / 29.4 | 2,116 B |
-| Raw `TextGridBuffer` fill + diff | `240×70` | 92.1 | **0** | 0.0 | 90.6 | 115.3 | **206.0** / 230.0 | 17,318 B |
-| Bordered `Rectangle` (color toggle) | `80×24` | 3.7 | **0** | 0.2 | 3.7 | 14.8 | **18.8** / 22.1 | 2,983 B |
-| Bordered `Rectangle` (color toggle) | `240×70` | 22.5 | **0** | 0.2 | 22.4 | 114.8 | **137.7** / 159.4 | 19,975 B |
-| 50 rich/ANSI `Text` rows (1 row edit) | `80×24` | 31.9 | **0** | 2.1 | 19.7 | 1.2 | **22.9** / 31.7 | 14 B |
-| 50 rich/ANSI `Text` rows (1 row edit) | `240×70` | 76.2 | **0** | 2.4 | 38.9 | 7.4 | **49.1** / 76.6 | 14 B |
-| 50 CJK / combining / ZWJ emoji rows | `80×24` | 13.5 | **0** | 1.4 | 14.3 | 1.2 | **16.9** / 19.8 | 14 B |
-| 50 CJK / combining / ZWJ emoji rows | `240×70` | 25.9 | **0** | 1.8 | 27.6 | 7.3 | **36.8** / 43.4 | 14 B |
-| `ColumnLayout` + `GridLayout` reflow | `80×24` | 6.9 | **0** | 3.6 | 14.2 | 13.0 | **31.5** / 40.1 | 2,424 B |
-| `ColumnLayout` + `GridLayout` reflow | `240×70` | 15.5 | **0** | 3.8 | 21.9 | 73.5 | **100.9** / 112.7 | 7,845 B |
-| `ListView` (10,000 rows, scroll 3) | `80×24` | 3.4 | **0** | 0.2 | 9.1 | 9.6 | **19.0** / 21.4 | 214 B |
-| `ListView` (10,000 rows, scroll 3) | `240×70` | 9.1 | **0** | 0.2 | 19.4 | 74.6 | **95.0** / 103.5 | 598 B |
-| `Sparkline` + Braille `Canvas` + `TableView` | `80×24` | 20.9 | **0** | 48.9 | 102.5 | 13.4 | **166.6** / 265.5 | 2,065 B |
-| `Sparkline` + Braille `Canvas` + `TableView` | `240×70` | 53.7 | **0** | 50.2 | 204.9 | 50.5 | **308.2** / 393.8 | 2,317 B |
+| Raw `TextGridBuffer` fill + diff | `80×24` | 10.5 | **0** | 0.0 | 10.3 | 13.2 | **23.5** / 33.3 | 2,116 B |
+| Raw `TextGridBuffer` fill + diff | `240×70` | 89.2 | **0** | 0.0 | 92.8 | 111.9 | **205.0** / 216.7 | 17,318 B |
+| Bordered `Rectangle` (color toggle) | `80×24` | 3.5 | **0** | 0.2 | 3.6 | 15.3 | **19.1** / 21.7 | 2,983 B |
+| Bordered `Rectangle` (color toggle) | `240×70` | 22.2 | **0** | 0.2 | 23.5 | 127.5 | **151.0** / 163.3 | 19,975 B |
+| 50 rich/ANSI `Text` rows (1 row edit) | `80×24` | 29.1 | **0** | 1.9 | 18.1 | 1.2 | **21.2** / 26.4 | 14 B |
+| 50 rich/ANSI `Text` rows (1 row edit) | `240×70` | 74.5 | **0** | 2.3 | 37.8 | 7.8 | **48.1** / 73.3 | 14 B |
+| 50 CJK / combining / ZWJ emoji rows | `80×24` | 12.4 | **0** | 1.4 | 13.2 | 1.2 | **15.9** / 20.1 | 14 B |
+| 50 CJK / combining / ZWJ emoji rows | `240×70` | 24.3 | **0** | 2.0 | 27.1 | 8.1 | **37.3** / 46.7 | 14 B |
+| `ColumnLayout` + `GridLayout` reflow | `80×24` | 6.6 | **0** | 3.5 | 13.3 | 13.2 | **30.7** / 33.5 | 2,424 B |
+| `ColumnLayout` + `GridLayout` reflow | `240×70` | 14.8 | **0** | 4.4 | 22.7 | 78.3 | **106.9** / 128.2 | 7,845 B |
+| `ListView` (10,000 rows, scroll 3) | `80×24` | 3.7 | **0** | 0.1 | 8.9 | 9.9 | **19.0** / 20.4 | 214 B |
+| `ListView` (10,000 rows, scroll 3) | `240×70` | 8.9 | **0** | 0.2 | 20.7 | 75.5 | **97.5** / 127.8 | 598 B |
+| `Sparkline` + Braille `Canvas` + `TableView` | `80×24` | 20.4 | **0** | 49.1 | 101.4 | 13.6 | **165.1** / 264.6 | 2,065 B |
+| `Sparkline` + Braille `Canvas` + `TableView` | `240×70` | 56.6 | **0** | 50.3 | 206.5 | 51.0 | **305.7** / 392.7 | 2,317 B |
 <!-- BENCHMARK:render:end -->
 
 > [!TIP]
@@ -87,14 +87,14 @@ Each terminal cell is a trivially copyable 24-byte [`Cell`](../cpp-classes/cell.
 <!-- BENCHMARK:color_depth:start -->
 | Color Depth | Viewport | Diff Median (µs) | Diff p95 (µs) | Emitted ANSI Bytes |
 | :--- | ---: | ---: | ---: | ---: |
-| `TrueColor` | `80×24` | **27.0** | 29.4 | 15,820 B |
-| `Indexed256` | `80×24` | **21.0** | 22.9 | 4,418 B |
-| `Basic16` | `80×24` | **13.7** | 15.3 | 1,521 B |
-| `Mono` | `80×24` | **5.6** | 6.4 | 1,063 B |
-| `TrueColor` | `240×70` | **243.7** | 278.9 | 142,112 B |
-| `Indexed256` | `240×70` | **182.1** | 197.3 | 39,206 B |
-| `Basic16` | `240×70` | **115.0** | 125.8 | 13,305 B |
-| `Mono` | `240×70` | **49.4** | 53.9 | 9,307 B |
+| `TrueColor` | `80×24` | **28.4** | 30.2 | 15,820 B |
+| `Indexed256` | `80×24` | **21.4** | 22.2 | 4,418 B |
+| `Basic16` | `80×24` | **13.5** | 13.8 | 1,521 B |
+| `Mono` | `80×24` | **6.2** | 8.9 | 1,063 B |
+| `TrueColor` | `240×70` | **255.7** | 265.9 | 142,112 B |
+| `Indexed256` | `240×70` | **191.7** | 197.2 | 39,206 B |
+| `Basic16` | `240×70` | **119.7** | 126.4 | 13,305 B |
+| `Mono` | `240×70` | **55.4** | 58.8 | 9,307 B |
 <!-- BENCHMARK:color_depth:end -->
 
 Lowering color depth (for example over slow SSH links via `QMLTUI_COLOR_DEPTH=256` or `16`) shrinks SGR wire output by **72%–91%** while cutting diff encoding CPU time by **25%–53%**.
@@ -121,30 +121,30 @@ All step timings below are **medians** over 500 measured steps after per-view wa
 <!-- BENCHMARK:view_compare:start -->
 | Framework | View | Mode | Delegates | Create (µs) | Scroll Sync (µs) | Scroll Total (µs) | Scroll + Diff (µs) | Change Total (µs) | Idle Paint (µs) | Reads/Step |
 | :--- | :--- | :--- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| **QmlTui** | `ListView` | `bound` | 26 | 199.6 | 2.7 | **13.7** | **23.3** | 11.7 | 3.1 | 1.0 |
-| QtQuick | `ListView` | `default` | 28 | 983.2 | 32.5 | 110.2 | — | 11.1 | 2.0 | 1.0 |
-| QtQuick | `ListView` | `reused` | 28 | 758.0 | 19.0 | 93.6 | — | 11.4 | 2.1 | 1.0 |
-| QtWidgets | `ListView` | `styled` | 0 | 2,297.2 | 2.1 | 219.3 | — | 1,797.5 | 228.2 | 169.0 |
-| **QmlTui** | `GridView` | `bound` | 100 | 869.0 | 8.4 | **30.2** | **40.9** | 22.5 | 13.9 | 4.0 |
-| QtQuick | `GridView` | `default` | 109 | 1,810.2 | 112.0 | 522.1 | — | 15.7 | 7.5 | 4.0 |
-| QtQuick | `GridView` | `reused` | 109 | 1,525.6 | 70.5 | 478.7 | — | 15.9 | 7.1 | 4.0 |
-| QtWidgets | `GridView` | `styled` | 0 | 6,303.4 | 1.9 | 610.4 | — | 10.5 | 622.2 | 505.0 |
-| **QmlTui** | `TableView` | `bound` | 24 | 507.9 | 8.6 | **25.1** | **34.4** | 21.2 | 8.1 | 1.0 |
-| **QmlTui** | `TableView` | `builtin` | 0 | 139.0 | 0.4 | **20.8** | **30.1** | 22.5 | 11.6 | 46.0 |
-| QtQuick | `TableView` | `reused` | 25 | 828.3 | 19.6 | 94.1 | — | 11.6 | 1.7 | 1.0 |
-| QtWidgets | `TableView` | `styled` | 0 | 697.0 | 1.6 | 246.3 | — | 2.3 | 254.4 | 167.7 |
-| **QmlTui** | `TreeView` | `bound` | 26 | 2,295.4 | 8.9 | **20.1** | **29.9** | 15.7 | 3.2 | 1.0 |
-| **QmlTui** | `TreeView` | `builtin` | 0 | 1,448.6 | 0.2 | **14.1** | **23.8** | 13.5 | 4.7 | 6.0 |
-| QtQuick | `TreeView` | `reused` | 25 | 18,037.6 | 21.1 | 94.3 | — | 14.1 | 1.3 | 1.0 |
-| QtWidgets | `TreeView` | `styled` | 0 | 2,353.0 | 1.4 | 220.5 | — | 11.9 | 231.6 | 169.0 |
+| **QmlTui** | `ListView` | `bound` | 26 | 225.8 | 2.7 | **13.7** | **23.5** | 11.9 | 3.1 | 1.0 |
+| QtQuick | `ListView` | `default` | 28 | 878.4 | 34.8 | 116.9 | — | 11.5 | 2.1 | 1.0 |
+| QtQuick | `ListView` | `reused` | 28 | 801.3 | 20.9 | 102.5 | — | 11.9 | 2.3 | 1.0 |
+| QtWidgets | `ListView` | `styled` | 0 | 2,666.3 | 2.5 | 237.4 | — | 1,804.5 | 229.6 | 169.0 |
+| **QmlTui** | `GridView` | `bound` | 100 | 825.0 | 8.3 | **29.8** | **40.5** | 22.4 | 13.4 | 4.0 |
+| QtQuick | `GridView` | `default` | 109 | 1,813.9 | 110.4 | 497.8 | — | 14.8 | 6.7 | 4.0 |
+| QtQuick | `GridView` | `reused` | 109 | 1,694.5 | 75.6 | 479.8 | — | 16.8 | 7.7 | 4.0 |
+| QtWidgets | `GridView` | `styled` | 0 | 7,597.5 | 2.3 | 639.4 | — | 10.8 | 635.3 | 505.0 |
+| **QmlTui** | `TableView` | `bound` | 24 | 435.0 | 8.8 | **25.2** | **34.4** | 20.3 | 7.9 | 1.0 |
+| **QmlTui** | `TableView` | `builtin` | 0 | 122.9 | 0.3 | **19.9** | **28.8** | 21.4 | 11.4 | 46.0 |
+| QtQuick | `TableView` | `reused` | 25 | 934.0 | 19.4 | 93.4 | — | 11.3 | 1.7 | 1.0 |
+| QtWidgets | `TableView` | `styled` | 0 | 622.8 | 1.7 | 250.3 | — | 2.2 | 259.9 | 167.7 |
+| **QmlTui** | `TreeView` | `bound` | 26 | 2,375.3 | 7.9 | **19.0** | **28.8** | 16.0 | 3.0 | 1.0 |
+| **QmlTui** | `TreeView` | `builtin` | 0 | 1,510.6 | 0.2 | **14.3** | **24.0** | 13.8 | 4.7 | 6.0 |
+| QtQuick | `TreeView` | `reused` | 25 | 18,622.6 | 21.4 | 95.6 | — | 14.1 | 1.3 | 1.0 |
+| QtWidgets | `TreeView` | `styled` | 0 | 2,474.8 | 1.5 | 228.0 | — | 12.2 | 237.7 | 169.0 |
 <!-- BENCHMARK:view_compare:end -->
 
 **Key observations:**
 
-1. **Creation (100k rows)**: QmlTui initializes all four views in **139–2,295 µs** (`bound` or `builtin`)—**1.6×–12.5× faster** than Qt Quick and **5.0×–11.5× faster** than Qt Widgets on `ListView`, `GridView`, and `TableView`.
-2. **Scrolling**: QmlTui's `Scroll Total` (layout + paint) beats Qt Quick's **CPU-only `Scroll Sync`** on `ListView` (`13.7` vs. `19.0 µs`), `GridView` (`30.2` vs. `70.5 µs`), and `TreeView` (`14.1–20.1` vs. `21.1 µs`), and stays **3.7×–15.9× faster** end-to-end than Qt Quick Software (`9.8×–20.2×` faster than Qt Widgets). Even with full ANSI diffing included (`Scroll + Diff`), every view scrolls in **23–41 µs**.
+1. **Creation (100k rows)**: QmlTui initializes all four views in **123–2,375 µs** (`bound` or `builtin`)—**2.1×–12.3× faster** than Qt Quick and **5.1×–11.8× faster** than Qt Widgets on `ListView`, `GridView`, and `TableView`.
+2. **Scrolling**: QmlTui's `Scroll Total` (layout + paint) beats Qt Quick's **CPU-only `Scroll Sync`** on `ListView` (`13.7` vs. `20.9 µs`), `GridView` (`29.8` vs. `75.6 µs`), and `TreeView` (`14.3–19.0` vs. `21.4 µs`), and stays **3.7×–16.1× faster** end-to-end than Qt Quick Software (`9.9×–21.5×` faster than Qt Widgets). Even with full ANSI diffing included (`Scroll + Diff`), every view scrolls in **24–41 µs**.
 3. **Minimal model traffic**: Bound delegates achieve the theoretical minimum **1.0 `data()` read per scroll step** (`4.0` for 4-column `GridView`).
-4. **Honest tradeoffs**: On single-row `dataChanged`, Qt Widgets `QTableView` (`2.3 µs`) and Qt Quick (`11.1–15.9 µs`) repaint only the single mutated pixel rect, whereas `benchmark_view_compare` calls full `paintSubtree()` for QmlTui (`11.7–22.5 µs`). Under `ScrollPerPixel`, `QListView` incurs a `~1.8 ms` 100k-row invalidation penalty that QmlTui avoids completely.
+4. **Honest tradeoffs**: On single-row `dataChanged`, Qt Widgets `QTableView` (`2.2 µs`) and Qt Quick (`11.3–16.8 µs`) repaint only the single mutated pixel rect, whereas `benchmark_view_compare` calls full `paintSubtree()` for QmlTui (`11.9–22.4 µs`). Under `ScrollPerPixel`, `QListView` incurs a `~1.8 ms` 100k-row invalidation penalty that QmlTui avoids completely.
 
 ### Hierarchical `TreeView` (100,500 Nodes Across 3 Depths)
 
@@ -153,14 +153,14 @@ Flat list models only test top-level `TreeView` rows. `benchmark_view_compare` t
 <!-- BENCHMARK:tree_hierarchy:start -->
 | Framework | Mode | Init Collapsed (µs) | Expand/Collapse Toggle (µs) | Scroll Sync (µs) | Scroll Total (µs) | Leaf `dataChanged` (µs) | Reads/Step |
 | :--- | :--- | ---: | ---: | ---: | ---: | ---: | ---: |
-| **QmlTui** | `bound` | 691.7 | **442.7** | 9.5 | **23.9** | 19.8 | 2.6 |
-| **QmlTui** | `builtin` | 99.5 | **340.2** | 0.3 | **18.1** | 17.6 | 7.6 |
-| QtQuick | `reused` | 3,423.3 | 1,084.3 | 37.2 | 190.4 | 18.7 | 1.0 |
-| QtWidgets | `styled` | 714.2 | 326.8 | 1.8 | 317.7 | 17.2 | 169.0 |
+| **QmlTui** | `bound` | 665.1 | **425.6** | 9.2 | **23.3** | 19.5 | 2.6 |
+| **QmlTui** | `builtin` | 126.2 | **337.7** | 0.2 | **18.0** | 17.7 | 7.6 |
+| QtQuick | `reused` | 3,817.2 | 1,138.5 | 38.7 | 187.9 | 18.5 | 1.0 |
+| QtWidgets | `styled` | 707.2 | 333.9 | 1.8 | 325.0 | 17.6 | 169.0 |
 <!-- BENCHMARK:tree_hierarchy:end -->
 
-- **Built-in `TreeView` painter (`builtin`)** initializes a 100k-node collapsed tree in **~100 µs** (**34× faster** than Qt Quick), toggles a multi-level branch in **340 µs** (**3.2× faster** than Qt Quick, matching `QTreeView`), and scrolls in **18.1 µs** (**10.5× faster** than Qt Quick, **17.6× faster** than `QTreeView`).
-- **Bound QML delegate (`bound`)** scrolls in **23.9 µs** (**8.0× faster** than Qt Quick) and toggles branches in **443 µs** (**2.4× faster** than Qt Quick).
+- **Built-in `TreeView` painter (`builtin`)** initializes a 100k-node collapsed tree in **~126 µs** (**30× faster** than Qt Quick), toggles a multi-level branch in **338 µs** (**3.4× faster** than Qt Quick, matching `QTreeView`), and scrolls in **18.0 µs** (**10.4× faster** than Qt Quick, **18.1× faster** than `QTreeView`).
+- **Bound QML delegate (`bound`)** scrolls in **23.3 µs** (**8.1× faster** than Qt Quick) and toggles branches in **426 µs** (**2.7× faster** than Qt Quick).
 
 ---
 
@@ -171,22 +171,22 @@ Flat list models only test top-level `TreeView` rows. `benchmark_view_compare` t
 <!-- BENCHMARK:table_scale:start -->
 | Rows | Delegate | `QSortFilterProxyModel` | Delegates | Single `dataChanged` (µs) | Broad `dataChanged` (Signal / Render µs) | Scroll 1 Row (µs) | Churn (Created / Destroyed) |
 | ---: | :--- | :---: | ---: | ---: | ---: | ---: | :---: |
-| 1,000 | `text` | no | 96 | 39.7 | 6.3 / 194.6 | **66.4** | **0 / 0** |
-| 1,000 | `text` | yes | 96 | 48.1 | 119.4 / 190.8 | **72.2** | **0 / 0** |
-| 1,000 | `complex` | no | 96 | 50.6 | 6.3 / 191.8 | **75.6** | **0 / 0** |
-| 1,000 | `complex` | yes | 96 | 56.3 | 120.1 / 205.5 | **84.9** | **0 / 0** |
-| 10,000 | `text` | no | 96 | 43.5 | 6.4 / 185.0 | **66.5** | **0 / 0** |
-| 10,000 | `text` | yes | 96 | 50.4 | 1,096.2 / 201.5 | **74.0** | **0 / 0** |
-| 10,000 | `complex` | no | 96 | 50.2 | 6.2 / 194.0 | **75.7** | **0 / 0** |
-| 10,000 | `complex` | yes | 96 | 58.6 | 1,117.2 / 215.7 | **85.7** | **0 / 0** |
-| 1,000,000 | `text` | no | 96 | 42.3 | 6.3 / 183.2 | **66.3** | **0 / 0** |
-| 1,000,000 | `text` | yes | 96 | 53.4 | 117,914.7 / 431.1 | **80.4** | **0 / 0** |
-| 1,000,000 | `complex` | no | 96 | 53.3 | 6.5 / 204.8 | **78.1** | **0 / 0** |
-| 1,000,000 | `complex` | yes | 96 | 61.8 | 123,666.0 / 498.5 | **89.2** | **0 / 0** |
+| 1,000 | `text` | no | 96 | 39.7 | 6.8 / 188.0 | **64.6** | **0 / 0** |
+| 1,000 | `text` | yes | 96 | 48.5 | 118.3 / 195.3 | **72.8** | **0 / 0** |
+| 1,000 | `complex` | no | 96 | 50.2 | 6.8 / 197.3 | **76.5** | **0 / 0** |
+| 1,000 | `complex` | yes | 96 | 56.3 | 122.5 / 210.2 | **81.7** | **0 / 0** |
+| 10,000 | `text` | no | 96 | 42.0 | 7.0 / 184.9 | **66.5** | **0 / 0** |
+| 10,000 | `text` | yes | 96 | 49.8 | 1,115.7 / 202.8 | **73.3** | **0 / 0** |
+| 10,000 | `complex` | no | 96 | 49.8 | 7.0 / 195.1 | **77.3** | **0 / 0** |
+| 10,000 | `complex` | yes | 96 | 58.0 | 1,160.1 / 220.7 | **83.7** | **0 / 0** |
+| 1,000,000 | `text` | no | 96 | 44.2 | 7.0 / 185.9 | **66.8** | **0 / 0** |
+| 1,000,000 | `text` | yes | 96 | 52.3 | 115,186.4 / 430.0 | **99.9** | **0 / 0** |
+| 1,000,000 | `complex` | no | 96 | 57.4 | 8.2 / 236.6 | **83.2** | **0 / 0** |
+| 1,000,000 | `complex` | yes | 96 | 66.1 | 131,181.9 / 518.2 | **87.0** | **0 / 0** |
 <!-- BENCHMARK:table_scale:end -->
 
-- **O(1) viewport virtualization**: Single-row `dataChanged` (**40–62 µs**) and 1-row scrolling (**66–89 µs**) remain virtually flat from 1k to 1M rows, with **0 delegates created and 0 destroyed** after initial viewport fill.
-- **Broad `dataChanged` with `QSortFilterProxyModel`**: On a direct model, emitting `dataChanged(0, rows - 1)` updates only the 96 visible cells (`~190–211 µs` even at 1M rows). Behind `QSortFilterProxyModel`, Qt's proxy re-evaluates all 1,000,000 rows during the signal (`~118–124 ms`), while QmlTui's render pass stays at **~0.43–0.50 ms**. Emit tight `dataChanged` row ranges when pairing large models with `QSortFilterProxyModel`.
+- **O(1) viewport virtualization**: Single-row `dataChanged` (**40–66 µs**) and 1-row scrolling (**65–100 µs**) remain virtually flat from 1k to 1M rows, with **0 delegates created and 0 destroyed** after initial viewport fill.
+- **Broad `dataChanged` with `QSortFilterProxyModel`**: On a direct model, emitting `dataChanged(0, rows - 1)` updates only the 96 visible cells (`~185–237 µs` even at 1M rows). Behind `QSortFilterProxyModel`, Qt's proxy re-evaluates all 1,000,000 rows during the signal (`~115–131 ms`), while QmlTui's render pass stays at **~0.43–0.52 ms**. Emit tight `dataChanged` row ranges when pairing large models with `QSortFilterProxyModel`.
 
 ---
 
@@ -199,30 +199,30 @@ Flat list models only test top-level `TreeView` rows. `benchmark_view_compare` t
 <!-- BENCHMARK:inline_scrollback:start -->
 | Scenario | Rows/Frame | Median (µs) | p95 (µs) | Throughput (rows/s) | Emitted ANSI |
 | :--- | ---: | ---: | ---: | ---: | ---: |
-| `Scrollback.print(QString)` (1 row / frame) | 1 | **3.3** | 4.2 | 299,312 | 145 B |
-| `Scrollback.print(QString)` (20-row burst / frame) | 20 | **10.4** | 14.2 | 1,922,522 | 1,131 B |
-| `Scrollback.print(QList<Span>)` (20 styled rows / frame) | 20 | **54.2** | 60.9 | 368,684 | 2,241 B |
-| Model-backed `Scrollback` delegate (`reuseItems: true`, 10 rows) | 10 | **44.6** | 51.4 | 224,301 | 929 B |
-| Model-backed `Scrollback` delegate (`reuseItems: false`, 10 rows) | 10 | **146.4** | 165.9 | 68,292 | 929 B |
-| Live `Terminal.Inline` prompt edit (`diffRelative`) | 1 | **4.7** | 5.2 | 213,904 | 76 B |
+| `Scrollback.print(QString)` (1 row / frame) | 1 | **3.2** | 3.2 | 315,259 | 145 B |
+| `Scrollback.print(QString)` (20-row burst / frame) | 20 | **9.8** | 10.7 | 2,048,970 | 1,131 B |
+| `Scrollback.print(QList<Span>)` (20 styled rows / frame) | 20 | **41.9** | 44.7 | 477,772 | 2,241 B |
+| Model-backed `Scrollback` delegate (`reuseItems: true`, 10 rows) | 10 | **43.8** | 50.6 | 228,384 | 929 B |
+| Model-backed `Scrollback` delegate (`reuseItems: false`, 10 rows) | 10 | **126.1** | 140.7 | 79,300 | 929 B |
+| Live `Terminal.Inline` prompt edit (`diffRelative`) | 1 | **4.2** | 4.4 | 235,516 | 76 B |
 <!-- BENCHMARK:inline_scrollback:end -->
 
-- Batching plain-text output via `Scrollback.print(QString)` reaches **~1.9M rows/sec** (`10.4 µs` per 20-row burst); styled `QList<Span>` batches reach **~369k rows/sec**.
-- For model-backed `Scrollback` delegates, keeping the default `reuseItems: true` is **3.3× faster** than disabling reuse (`44.6 µs` vs. `146.4 µs` per 10-row batch).
-- Updating a live bottom `TextInput` prompt redraws only the changed prompt cells via `diffRelative()` in **4.7 µs** (`76 B`).
+- Batching plain-text output via `Scrollback.print(QString)` reaches **~2.0M rows/sec** (`9.8 µs` per 20-row burst); styled `QList<Span>` batches reach **~478k rows/sec** (`41.9 µs`).
+- For model-backed `Scrollback` delegates, keeping the default `reuseItems: true` is **2.9× faster** than disabling reuse (`43.8 µs` vs. `126.1 µs` per 10-row batch).
+- Updating a live bottom `TextInput` prompt redraws only the changed prompt cells via `diffRelative()` in **4.2 µs** (`76 B`).
 
 ### `InputDecoder` Parsing
 
 <!-- BENCHMARK:input_decoder:start -->
 | Workload | Payload | Median (µs) | p95 (µs) | Throughput |
 | :--- | ---: | ---: | ---: | ---: |
-| Mixed ASCII + UTF-8 text (1,000 chars) | 1,320 B | **14.7** | 15.1 | **85.4 MB/s** |
-| Kitty keyboard protocol keys (1,000 events) | 9,883 B | **57.3** | 60.2 | **164.6 MB/s** |
-| SGR mouse motion reports (1,000 events) | 11,505 B | **36.6** | 38.5 | **299.8 MB/s** |
-| Bracketed paste block (64 KiB) | 65,604 B | **8.1** | 8.2 | **7,691.8 MB/s** |
+| Mixed ASCII + UTF-8 text (1,000 chars) | 1,320 B | **13.7** | 17.0 | **92.0 MB/s** |
+| Kitty keyboard protocol keys (1,000 events) | 9,883 B | **51.0** | 56.6 | **184.9 MB/s** |
+| SGR mouse motion reports (1,000 events) | 11,505 B | **30.9** | 41.1 | **355.3 MB/s** |
+| Bracketed paste block (64 KiB) | 65,604 B | **7.5** | 8.8 | **8,339.8 MB/s** |
 <!-- BENCHMARK:input_decoder:end -->
 
-Single keystrokes and mouse events decode in **~35–60 ns**, and 64 KiB bracketed pastes scan in **~8 µs**, keeping input handling invisible relative to frame budgets.
+Single keystrokes and mouse events decode in **~31–51 ns**, and 64 KiB bracketed pastes scan in **~7.5 µs**, keeping input handling invisible relative to frame budgets.
 
 ---
 
@@ -236,17 +236,17 @@ Single keystrokes and mouse events decode in **~35–60 ns**, and 64 KiB bracket
 | View | Pattern | Delegates | Scroll Med (µs) | `dataChanged` Med (µs) | Reads/Step |
 | :--- | :--- | ---: | ---: | ---: | ---: |
 | `ListView` | `pragma ComponentBehavior: Bound` + `required property` | 26 | **14.0** | 12.1 | 1.0 |
-| `ListView` | Unbound `Text` delegate (context properties) | 26 | **17.6** | 15.1 | 6.0 |
-| `ListView` | Unbound `Rectangle { Text {} }` delegate | 26 | **17.5** | 15.3 | 6.0 |
-| `ListView` | Unbound `required property var model` map | 26 | **21.3** | 18.1 | 6.0 |
-| `ListView` | Bound `Text` building JS `QmlTui.span(...)` list | 26 | **18.0** | 16.0 | 1.0 |
-| `TableView` | Built-in C++ painter (`columns`, no delegates) | 0 | **20.8** | 22.6 | 46.0 |
-| `TableView` | Built-in C++ painter + C++ `QList<Span>` model | 0 | **21.8** | 23.4 | 46.0 |
-| `TableView` | Built-in painter + JS `cellFormat` callback | 0 | **25.6** | 27.3 | 46.0 |
-| `TableView` | Bound `Text` cell delegate | 24 | **25.1** | 21.2 | 1.0 |
+| `ListView` | Unbound `Text` delegate (context properties) | 26 | **17.9** | 14.9 | 6.0 |
+| `ListView` | Unbound `Rectangle { Text {} }` delegate | 26 | **17.3** | 15.2 | 6.0 |
+| `ListView` | Unbound `required property var model` map | 26 | **20.3** | 18.0 | 6.0 |
+| `ListView` | Bound `Text` building JS `QmlTui.span(...)` list | 26 | **17.7** | 15.7 | 1.0 |
+| `TableView` | Built-in C++ painter (`columns`, no delegates) | 0 | **21.9** | 23.6 | 46.0 |
+| `TableView` | Built-in C++ painter + C++ `QList<Span>` model | 0 | **21.1** | 22.4 | 46.0 |
+| `TableView` | Built-in painter + JS `cellFormat` callback | 0 | **25.5** | 26.3 | 46.0 |
+| `TableView` | Bound `Text` cell delegate | 24 | **25.4** | 20.3 | 1.0 |
 <!-- BENCHMARK:delegate_patterns:end -->
 
-When a QML file starts with `pragma ComponentBehavior: Bound` and its delegate declares explicit `required property` roles, QmlTui's `DelegateUtils` schema resolver caches property indexes once per component and skips unused standard roles and per-row `model` map construction—dropping model queries from **6 reads/step down to 1.0 read/step** and cutting scroll latency by **20%–35%** and heap usage per delegate by up to **4×** compared to `model.*` map delegates:
+When a QML file starts with `pragma ComponentBehavior: Bound` and its delegate declares explicit `required property` roles, QmlTui's `DelegateUtils` schema resolver caches property indexes once per component and skips unused standard roles and per-row `model` map construction—dropping model queries from **6 reads/step down to 1.0 read/step** and cutting scroll latency by **20%–35%** and heap usage per delegate by up to **6×** compared to `model.*` map delegates:
 
 ```qml
 pragma ComponentBehavior: Bound
@@ -307,10 +307,10 @@ All tables and SVG charts on this page were generated directly from a Release (`
 <!-- BENCHMARK:specs:start -->
 | Component | Specification |
 | :--- | :--- |
-| **Date / QmlTui** | 2026-11-29 · QmlTui `0.6.0` (`0b3950c`) |
+| **Date / QmlTui** | 2026-12-05 · QmlTui `0.6.0` (`292abb5`) |
 | **CPU** | Intel(R) Core(TM) Ultra 9 185H (22 logical cores) |
 | **Caches** | L1d: 544 KiB (14 instances), L1i: 896 KiB (14 instances), L2: 18 MiB (9 instances), L3: 24 MiB (1 instance) |
-| **Memory** | 62.2 GiB (`65,269,912 KiB`) |
+| **Memory** | 62.2 GiB (`65,269,904 KiB`) |
 | **OS / Kernel** | `Linux 7.3.6-1-cachyos (x86_64)` |
 | **Compiler / Flags** | `c++ (GCC) 16.2.1 20261122` (`Release`, `-O3 -DNDEBUG`) |
 | **Qt Version** | Qt `6.12.1` (`QT_QPA_PLATFORM=offscreen` for Qt Quick / Qt Widgets comparisons) |

@@ -16,27 +16,27 @@
   <text class="ptitle" x="24" y="86">Cold Startup to First Frame</text>
   <text class="psub" x="24" y="102">Median process launch wall time (ms)</text>
   <text class="lbl" x="172" y="126" text-anchor="end">QmlTui (Core + Qml)</text>
-  <rect x="186" y="112" width="167.4" height="20" rx="4" fill="#2cde85" />
-  <text class="val-win" x="363.4" y="126">11.6 ms (2.7× faster)</text>
+  <rect x="186" y="112" width="187.0" height="20" rx="4" fill="#2cde85" />
+  <text class="val-win" x="383.0" y="126">13.5 ms (2.5× faster)</text>
   <text class="lbl" x="172" y="154" text-anchor="end">Qt Quick (offscreen)</text>
   <rect x="186" y="140" width="459.0" height="20" rx="4" fill="#58a6ff" />
-  <text class="val" x="655.0" y="154">31.8 ms</text>
+  <text class="val" x="655.0" y="154">33.1 ms</text>
   <line class="sep" x1="24" y1="174" x2="836" y2="174" />
   <text class="ptitle" x="24" y="200">Resident Process Memory (VmRSS)</text>
   <text class="psub" x="24" y="216">Headless minimal bordered Text app</text>
   <text class="lbl" x="172" y="240" text-anchor="end">QmlTui (Core + Qml)</text>
-  <rect x="186" y="226" width="264.9" height="20" rx="4" fill="#2cde85" />
-  <text class="val-win" x="460.9" y="240">29.4 MiB · 57 .so (-42%)</text>
+  <rect x="186" y="226" width="268.0" height="20" rx="4" fill="#2cde85" />
+  <text class="val-win" x="464.0" y="240">30.0 MiB · 57 .so (-42%)</text>
   <text class="lbl" x="172" y="268" text-anchor="end">Qt Quick (offscreen)</text>
   <rect x="186" y="254" width="459.0" height="20" rx="4" fill="#58a6ff" />
-  <text class="val" x="655.0" y="268">50.9 MiB · 78 .so</text>
+  <text class="val" x="655.0" y="268">51.4 MiB · 78 .so</text>
   <line class="sep" x1="24" y1="288" x2="836" y2="288" />
   <text class="ptitle" x="24" y="314">Heap Memory per Bound Text Delegate</text>
   <text class="psub" x="24" y="330">mallinfo2() over 2,000-row Repeater</text>
   <text class="lbl" x="172" y="354" text-anchor="end">QmlTui Text delegate</text>
-  <rect x="186" y="340" width="346.1" height="20" rx="4" fill="#2cde85" />
-  <text class="val-win" x="542.1" y="354">2,816 B (-25%)</text>
+  <rect x="186" y="340" width="237.4" height="20" rx="4" fill="#2cde85" />
+  <text class="val-win" x="433.4" y="354">1,931 B (-48%)</text>
   <text class="lbl" x="172" y="382" text-anchor="end">Qt Quick Text delegate</text>
   <rect x="186" y="368" width="459.0" height="20" rx="4" fill="#58a6ff" />
-  <text class="val" x="655.0" y="382">3,735 B</text>
+  <text class="val" x="655.0" y="382">3,734 B</text>
 </svg>

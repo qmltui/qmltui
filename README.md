@@ -10,11 +10,11 @@
   <a href="https://github.com/qmltui/qmltui/blob/badges/summary.md"><img alt="Coverage" src="https://github.com/qmltui/qmltui/raw/badges/coverage.svg"></a>
 </p>
 
-<h3 align="center">Retained-Mode QML for the Terminal</h3>
+<h3 align="center">Declarative Terminal UIs on Headless Qt</h3>
 
 <p align="center">
-  Build reactive terminal UIs with QML property bindings and C++17 models on <code>QCoreApplication</code>.<br>
-  <strong>Depends only on <code>Qt6::Core</code> and <code>Qt6::Qml</code></strong> — no <code>QtGui</code>, no <code>QtQuick</code>, and no display server.
+  A retained-mode QML scene graph with layouts, animations, and C++/Python models —<br>
+  <strong>powered only by <code>Qt6::Core</code> and <code>Qt6::Qml</code></strong>, with no GUI stack or display server.
 </p>
 
 <p align="center">
@@ -34,7 +34,7 @@
   <a href="https://github.com/qmltui/apps/tree/main/apps/file_manager">file_manager</a> ·
   <a href="https://github.com/qmltui/apps/tree/main/apps/industrial_plc_hmi">industrial_plc_hmi</a> ·
   <a href="https://github.com/qmltui/apps/tree/main/apps/turbo_hex">turbo_hex</a> ·
-  <a href="https://github.com/qmltui/apps/tree/main/apps/audio_player">audio_player</a> ·
+  <a href="https://github.com/qmltui/apps/tree/main/apps/qtape">qtape</a> ·
   <a href="docs/examples.md#showcase-applications-qmltuiapps">all 13 apps →</a></sub>
 </p>
 

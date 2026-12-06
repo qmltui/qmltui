@@ -3,18 +3,16 @@
 // Internal: process-wide real and virtual time source for QmlTui timers and
 // animations.
 
+#include <QmlTui/Core/Engine/ClockTimer.h>
 #include <QmlTui/Core/Primitives/QmlTuiExport.h>
 
 #include <QList>
 #include <QObject>
-#include <QTimer>
 #include <atomic>
 
 class QVariantAnimation;
 
 namespace qmltui {
-
-class ClockTimer;
 
 // Process-wide time source for QmlTui's own timers and animations. Real mode
 // (the default) delegates to the system clock and adds no idle cost. Virtual
@@ -60,40 +58,6 @@ private:
     QList<ClockTimer*> m_timers;
     class VirtualAnimationDriver* m_driver = nullptr;
     QVariantAnimation* m_driverKeepalive = nullptr;
-};
-
-// The subset of QTimer QmlTui uses, on the Clock's timeline. In real mode it
-// wraps a QTimer, so behaviour and idle cost are unchanged; in virtual mode
-// it fires only when advanceTo() crosses its deadline. Main-thread only.
-class QMLTUI_CORE_EXPORT ClockTimer : public QObject {
-    Q_OBJECT
-
-public:
-    explicit ClockTimer(QObject* parent = nullptr);
-    ~ClockTimer() override;
-
-    void setInterval(int intervalMs);
-    int interval() const { return m_interval; }
-    void setSingleShot(bool singleShot);
-    bool isSingleShot() const { return m_singleShot; }
-    void setTimerType(Qt::TimerType type) { m_timer.setTimerType(type); }
-    bool isActive() const;
-    void start();
-    void start(int intervalMs);
-    void stop();
-
-signals:
-    void timeout();
-
-private:
-    friend class Clock;
-    void fire();
-
-    QTimer m_timer;
-    int m_interval = 0;
-    qint64 m_deadline = 0;
-    bool m_singleShot = false;
-    bool m_active = false;
 };
 
 } // namespace qmltui

@@ -64,6 +64,7 @@ qt_add_qml_module(QmlTuiCore
         Primitives/TerminalDevice.cpp
         Engine/Clipboard.h
         Engine/Clipboard.cpp
+        Engine/ClockTimer.h
         Engine/Clock_p.h
         Engine/Clock.cpp
         Engine/TerminalEngine.h
@@ -273,7 +274,7 @@ qmltui_install_headers(QmlTui/Core/Primitives FILES
     Primitives/TerminalBackend.h
 )
 qmltui_install_headers(QmlTui/Core/Engine FILES
-    Engine/Animation.h Engine/Clipboard.h
+    Engine/Animation.h Engine/Clipboard.h Engine/ClockTimer.h
     Engine/KeyEvent.h Engine/Keys.h Engine/MouseEvent.h
     # Popup implements this interface.
     Engine/InputScope.h

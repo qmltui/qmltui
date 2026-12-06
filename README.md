@@ -44,7 +44,7 @@
 - **Retained-Mode Cell Scene Graph**: Declare layouts, box-drawing borders, focus chains, `State`s, `Transition`s, and `Behavior` animations in QML. Property changes mark only affected subtrees dirty, paint into a double-buffered 24-byte [`Cell`](docs/cpp-classes/cell.md) grid, and emit minimal synchronized ANSI/SGR diffs.
 - **Full-Screen (`AltScreen`) & Scrollback (`Inline`) Modes**: Build full-viewport applications (`Terminal.AltScreen`) or interactive CLI and coding-agent sessions (`Terminal.Inline` + [`Scrollback`](docs/qml-types/scrollback.md)) that commit output directly to native terminal scrollback.
 - **Shared C++ & Python Models**: Drive virtualized `ListView`, `TableView`, `TreeView`, and `GridView` components from `QAbstractItemModel` and `QSortFilterProxyModel` in C++, or host QmlTui from Python via [`PySide6`](examples/recipes/pyside6/) without custom C++ bindings.
-- **Controls, Sub-Cell Plotting & Terminal Graphics**: Includes [`QmlTui.Controls`](docs/qml-types/index.md) (`Button`, `Panel`, `Dialog`, `TabBar`, `Slider`, `Sparkline`, and more), sub-cell Braille/block [`Canvas`](docs/qml-types/canvas.md) drawing, plus opt-in Kitty/Sixel/half-block [`Image`](docs/qml-types/image.md) rendering (and official add-ons for embedded PTY shells, Markdown, charting, and Turbo Vision MDI).
+- **Controls, Sub-Cell Plotting & Official Add-ons**: Includes [`QmlTui.Controls`](docs/qml-types/index.md) (`Button`, `Panel`, `Dialog`, `TabBar`, `Slider`, `Sparkline`, and more), sub-cell Braille/block [`Canvas`](docs/qml-types/canvas.md) drawing, plus standalone [official add-ons](docs/addons.md) for Kitty/Sixel/half-block [`Image`](docs/addons.md#qmltui-image) rendering, embedded PTY shells, Markdown, charting, and Turbo Vision MDI.
 - **Headless Testing & Agentic Loop**: Link [`QmlTui::Runner`](docs/cpp-classes/runner.md) under `BUILD_TESTING` to drive input deterministically on a virtual clock, assert UTF-8 frames and SGR styles in CTest, audit idle repaint budgets, and record `.cast` demos without a PTY.
 
 ## Hello, World!
@@ -161,13 +161,12 @@ Pass `-DCMAKE_PREFIX_PATH=/path/to/Qt/6.x/<kit>` if Qt 6.8+ is not on `PATH` (se
 
 ## QML Modules and CMake Targets
 
-`QmlTui::Core` and `QmlTui::Controls` require only **`Qt6::Core`** and **`Qt6::Qml`** (pinned `utf8proc` is fetched automatically via `FetchContent`, or linked from the system with `-DQMLTUI_USE_SYSTEM_UTF8PROC=ON`). **`Qt6::Gui` is never linked** unless you explicitly opt into `QmlTui::Image`:
+`QmlTui::Core` and `QmlTui::Controls` require only **`Qt6::Core`** and **`Qt6::Qml`** (pinned `utf8proc` is fetched automatically via `FetchContent`, or linked from the system with `-DQMLTUI_USE_SYSTEM_UTF8PROC=ON`). **`Qt6::Gui` is never linked** by `qmltui`:
 
 | QML Import | CMake Target | Default | Dependencies | Summary |
 | :--- | :--- | :--- | :--- | :--- |
 | `import QmlTui` | `QmlTui::Core` | `ON` | `Qt6::Core`, `Qt6::Qml`, `utf8proc` | `Terminal` (`AltScreen`/`Inline`), `Scrollback`, `Item`, `Popup`, `Rectangle`, `Text`, `TextInput`, `TextArea`, layouts, virtualized views, `Canvas`, input, states, animations |
 | `import QmlTui.Controls` | `QmlTui::Controls` | `ON` | `QmlTui::Core` | `Button`, `CheckBox`, `RadioButton`, `ComboBox`, `SpinBox`, `Slider`, `ProgressBar`, `BusyIndicator`, `Sparkline`, `TabBar`, `StackView`, `Panel`, `Dialog`, `ToolTip` |
-| `import QmlTui.Image` | `QmlTui::Image` | `OFF` | `QmlTui::Core`, `Qt6::Gui`, `Qt6::Network` | `Image` and `AnimatedSprite` via Kitty, Sixel, or Unicode half-blocks (`-DQMLTUI_ENABLE_IMAGE=ON`) |
 | *(C++ / CLI)* | `QmlTui::Runner` | `BUILD_TESTING` | `QmlTui::Core` | Headless scenario driver ([`qmltui::Runner`](docs/cpp-classes/runner.md) and `qmltui-runner`) with virtual clock, snapshots, style/paint audits, and `.cast` recording |
 
 See [Build Configuration and Installation](docs/build-configuration.md) for `FetchContent`, `find_package(QmlTui)`, CMake options, and environment variables.
@@ -182,6 +181,7 @@ See [Official Add-on Modules](docs/addons.md) for CMake `FetchContent` / `find_p
 | `import QmlTui.Markdown` | [`qmltui/markdown`](https://github.com/qmltui/markdown) (`QmlTui::Markdown`) | `BSD-3-Clause` | CommonMark/GFM via `md4qt` (`MdDoc`, `MdView`, inline `MdBlock`, OSC 8 links, 13-language `SyntaxHighlighter`) |
 | `import QmlTui.Charts` | [`qmltui/charts`](https://github.com/qmltui/charts) (`QmlTui::Charts`) | `BSD-3-Clause` | Zero-dependency charting (`ChartView`, line/area/scatter/bar series, `TimeSeriesModel`, `Heatmap`, `Gauge`) |
 | `import QmlTui.PtyView` | [`qmltui/ptyview`](https://github.com/qmltui/ptyview) (`QmlTui::PtyView`) | `BSD-3-Clause` | Embedded Unix PTY viewport (`PtyView`) backed by POSIX `openpty` and `libvterm` on Linux and macOS |
+| `import QmlTui.Image` | [`qmltui/image`](https://github.com/qmltui/image) (`QmlTui::Image`) | `BSD-3-Clause` | Raster `Image`, `AnimatedSprite`, and `ImageProvider` via Kitty, Sixel, or Unicode half-block/Braille (`Qt6::Gui`, `Qt6::Network`) |
 
 ## Headless Testing
 

@@ -61,8 +61,7 @@ endif()
 
 # When no COMPONENTS are specified, load every installed module for backwards
 # compatibility. When COMPONENTS (or OPTIONAL_COMPONENTS) are specified, load
-# only the requested optional modules so Core/Controls consumers never pull
-# Qt6::Gui or QmlTui::Image unnecessarily (Qt6::Qml itself depends on Qt6::Network).
+# only the requested optional modules (Qt6::Qml itself depends on Qt6::Network).
 set(_qmltui_load_all FALSE)
 if(NOT QmlTui_FIND_COMPONENTS)
     set(_qmltui_load_all TRUE)
@@ -73,35 +72,6 @@ if((_qmltui_load_all OR "Controls" IN_LIST QmlTui_FIND_COMPONENTS)
     if(NOT TARGET QmlTui::Controls)
         include("${CMAKE_CURRENT_LIST_DIR}/QmlTuiControlsTargets.cmake")
     endif()
-endif()
-
-if((_qmltui_load_all OR "Image" IN_LIST QmlTui_FIND_COMPONENTS)
-   AND EXISTS "${CMAKE_CURRENT_LIST_DIR}/QmlTuiImageTargets.cmake")
-    # Gui is in QmlTui::Image's public interface; Network is private on shared
-    # builds and transitive only on static builds.
-    set(_qmltui_image_qt_components Gui)
-    if("@QMLTUI_STATIC_QML_MODULE@" STREQUAL "STATIC")
-        list(APPEND _qmltui_image_qt_components Network)
-    endif()
-    set(_qmltui_image_required FALSE)
-    if((_qmltui_load_all AND QmlTui_FIND_REQUIRED) OR QmlTui_FIND_REQUIRED_Image)
-        set(_qmltui_image_required TRUE)
-    endif()
-    set(_qmltui_image_deps_ok TRUE)
-    if(_qmltui_image_required)
-        find_dependency(Qt6 6.8 COMPONENTS ${_qmltui_image_qt_components})
-    else()
-        find_package(Qt6 6.8 QUIET OPTIONAL_COMPONENTS ${_qmltui_image_qt_components})
-        if(NOT TARGET Qt6::Gui OR ("@QMLTUI_STATIC_QML_MODULE@" STREQUAL "STATIC" AND NOT TARGET Qt6::Network))
-            set(_qmltui_image_deps_ok FALSE)
-        endif()
-    endif()
-    if(_qmltui_image_deps_ok AND NOT TARGET QmlTui::Image)
-        include("${CMAKE_CURRENT_LIST_DIR}/QmlTuiImageTargets.cmake")
-    endif()
-    unset(_qmltui_image_qt_components)
-    unset(_qmltui_image_required)
-    unset(_qmltui_image_deps_ok)
 endif()
 
 if((_qmltui_load_all OR "Runner" IN_LIST QmlTui_FIND_COMPONENTS OR "qmltui-runner" IN_LIST QmlTui_FIND_COMPONENTS)
@@ -129,7 +99,7 @@ unset(_qmltui_includedir)
 
 # Unnamespaced backing and plugin names referenced by installed qmldir files
 # (`linktarget QmlTui<Module>plugin`) and Qt's static QML plugin metadata.
-foreach(_mod Core Controls Runner Image)
+foreach(_mod Core Controls Runner)
     if(TARGET QmlTui::${_mod} AND NOT TARGET QmlTui${_mod})
         add_library(QmlTui${_mod} ALIAS QmlTui::${_mod})
     endif()

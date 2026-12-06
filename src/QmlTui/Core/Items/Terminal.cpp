@@ -79,6 +79,10 @@ TerminalCapabilities Terminal::capabilities() const {
     return m_d->engine ? m_d->engine->capabilities() : TerminalCapabilities{};
 }
 
+void Terminal::setCapabilities(const TerminalCapabilities& capabilities) {
+    if (auto* outputEngine = engine()) outputEngine->setCapabilities(capabilities);
+}
+
 bool Terminal::enqueueControlSequence(QByteArray bytes) {
     auto* outputEngine = engine();
     return outputEngine && outputEngine->enqueueControlSequence(std::move(bytes));
@@ -97,6 +101,42 @@ QByteArray Terminal::takePostControlSequences() {
     return m_d->engine ? m_d->engine->takePostControlSequences() : QByteArray{};
 }
 
+void Terminal::invalidateCommittedRect(const QRect& rect) {
+    if (auto* outputEngine = engine()) outputEngine->invalidateCommittedRect(rect);
+}
+
+quint64 Terminal::outputSessionGeneration() const {
+    return m_d->engine ? m_d->engine->outputSessionGeneration() : 0;
+}
+
+quint64 Terminal::frameSequence() const {
+    return m_d->engine ? m_d->engine->frameSequence() : 0;
+}
+
+std::optional<TextGridBuffer> Terminal::currentFrame() const {
+    return m_d->engine ? m_d->engine->currentFrame() : std::nullopt;
+}
+
+void Terminal::setTestViewportSize(const QSize& size) {
+    if (auto* outputEngine = engine()) outputEngine->setTestViewportSize(size);
+}
+
+void Terminal::requestRender() {
+    if (auto* outputEngine = engine()) outputEngine->requestRender();
+}
+
+void Terminal::setTerminalOutputEnabled(bool enabled) {
+    if (auto* outputEngine = engine()) outputEngine->setTerminalOutputEnabled(enabled);
+}
+
+bool Terminal::terminalOutputEnabled() const {
+    return m_d->engine ? m_d->engine->terminalOutputEnabled() : true;
+}
+
+void Terminal::stop() {
+    if (m_d->engine) m_d->engine->stop();
+}
+
 void Terminal::initializeEngine() {
     if (m_d->engine) return;
     for (QObject* ancestor = parent(); ancestor; ancestor = ancestor->parent()) {
@@ -108,6 +148,7 @@ void Terminal::initializeEngine() {
     m_d->engine = new TerminalEngine(this, this);
     connect(m_d->engine, &TerminalEngine::capabilitiesChanged, this,
             &Terminal::capabilitiesChanged);
+    connect(m_d->engine, &TerminalEngine::framePainted, this, &Terminal::framePainted);
     if (m_d->mode == Mode::Inline) m_d->engine->setRenderer(new InlineRenderer());
     connect(this, &Item::dirty, m_d->engine, &TerminalEngine::requestRender);
     if (auto* qml = qmlEngine(this)) {

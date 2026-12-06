@@ -133,10 +133,10 @@ int main(int argc, char* argv[]) {
   1. `build` (`-DQMLTUI_ENABLE_PRIVATE_QT=ON`)
   2. `build-no-private` (`-DQMLTUI_ENABLE_PRIVATE_QT=OFF` — note `qmltui_independent_states_demo` is intentionally omitted here).
 
-### `QmlTui.Image` (`-DQMLTUI_ENABLE_IMAGE=ON`)
+### `QmlTui.Image` (official addon [`qmltui/image`](https://github.com/qmltui/image))
 - Requires `Qt6::Gui` and `Qt6::Network`.
-- Headless `TextGridBuffer` captures verify fallback cell rendering and layout geometry; Kitty graphics protocol transmission is covered by unit tests (`test_kitty_graphics` in-repo) and `QMLTUI_KITTY_GRAPHICS`.
-- `AnimatedSprite` frame stepping honors `CLOCK VIRTUAL` (`advanceTime()`), whereas asynchronous `ImageProvider` / network loads run on worker threads and require `CLOCK REAL` + `waitForCondition()` / `waitForText()`.
+- Headless `TextGridBuffer` captures verify fallback cell rendering and layout geometry; Kitty graphics protocol transmission is covered by unit tests (`test_kitty_graphics` in `qmltui/image`) and `QMLTUI_KITTY_GRAPHICS`.
+- `AnimatedSprite` frame stepping honors `CLOCK VIRTUAL` (`advanceTime()` via `ClockTimer`), whereas asynchronous `ImageProvider` / network loads run on worker threads and require `CLOCK REAL` + `waitForCondition()` / `waitForText()`.
 
 ### `QmlTui.PtyView` (official addon [`qmltui/ptyview`](https://github.com/qmltui/ptyview))
 - Supported on **Linux and macOS only** (never add unguarded Unix PTY dependencies to cross-platform targets).

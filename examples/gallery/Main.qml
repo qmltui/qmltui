@@ -56,7 +56,7 @@ Terminal {
 
     readonly property int gridCols: Math.max(1, Math.floor(componentGrid.width / 36))
 
-    // Ordered by module: Core (28) -> Controls (14) -> Optional: Image (2),
+    // Ordered by module: Core (28) -> Controls (14)
     // and within each module from fundamental/most frequently used items to specialized ones.
     readonly property var allEntries: [
         // 1. Core (28)
@@ -396,31 +396,12 @@ Terminal {
             preview: "▁▂▄▆█▆▄▃▅▇█▆▄▂  cpu %",
             blurb: "Compact inline data trend chart using block glyphs",
             file: "Sparkline.qml"
-        },
-        // 3. Optional Items: Image (2)
-        {
-            name: "Image",
-            badge: "Image",
-            accent: "#f2cc60",
-            preview: "⣿ ▀▄ # · Braille · HalfBlock · ASCII",
-            blurb: "Terminal image rendering with cell and protocol modes",
-            file: "Image.qml"
-        },
-        {
-            name: "AnimatedSprite",
-            badge: "Image",
-            accent: "#ffa657",
-            preview: "▸ [1/4] · 256x64 sprite sheet",
-            blurb: "Frame-by-frame sprite sheet animation playback",
-            file: "AnimatedSprite.qml"
         }
     ]
 
     function badgeColor(badge) {
         if (badge === "Controls")
             return root.brandPrimary;
-        if (badge === "Image")
-            return "#f2cc60";
         return "#58a6ff";
     }
 

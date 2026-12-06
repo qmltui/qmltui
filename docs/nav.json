@@ -161,14 +161,6 @@
             { "text": "Point", "link": "/qml-types/point" },
             { "text": "Polygon", "link": "/qml-types/polygon" }
           ]
-        },
-        {
-          "text": "QmlTui.Image",
-          "collapsed": true,
-          "items": [
-            { "text": "Image", "link": "/qml-types/image" },
-            { "text": "AnimatedSprite", "link": "/qml-types/animatedsprite" }
-          ]
         }
       ]
     },
@@ -195,8 +187,7 @@
         { "text": "Subpixel Helpers", "link": "/cpp-classes/subpixel" },
         { "text": "Input Events & Shortcut", "link": "/cpp-classes/input-events" },
         { "text": "InputDecoder", "link": "/cpp-classes/inputdecoder" },
-        { "text": "Image, AnimatedSprite & Items", "link": "/cpp-classes/image-items" },
-        { "text": "ImageProvider", "link": "/cpp-classes/imageprovider" },
+        { "text": "Core & Controls Headers", "link": "/cpp-classes/core-items" },
         { "text": "QtMessageRouting", "link": "/cpp-classes/qtmessagerouting" },
         { "text": "Runner", "link": "/cpp-classes/runner" }
       ]

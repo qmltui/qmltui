@@ -12,18 +12,10 @@ file(GLOB gallery_example_files CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/e
 if(NOT QMLTUI_ENABLE_PRIVATE_QT)
     list(FILTER gallery_example_files EXCLUDE REGEX "/Behavior\\.qml$")
 endif()
-if(NOT QMLTUI_ENABLE_IMAGE)
-    list(FILTER gallery_example_files EXCLUDE REGEX "/(Image|AnimatedSprite)\\.qml$")
-endif()
-set(gallery_asset_dir "${CMAKE_CURRENT_SOURCE_DIR}/assets")
 
 qt_add_executable(qmltui_gallery main.cpp)
 set(gallery_dependencies TARGET QmlTui::Core TARGET QmlTui::Controls)
 set(gallery_link_libraries Qt6::Core Qt6::Qml QmlTui::Core QmlTui::Controls)
-if(QMLTUI_ENABLE_IMAGE)
-    list(APPEND gallery_dependencies TARGET QmlTui::Image)
-    list(APPEND gallery_link_libraries QmlTui::Image)
-endif()
 qt_add_qml_module(qmltui_gallery
     URI Gallery
     RESOURCE_PREFIX "/qt/qml"
@@ -35,20 +27,10 @@ qt_add_resources(qmltui_gallery "qmltui_gallery_examples"
     BASE "${CMAKE_CURRENT_SOURCE_DIR}/examples"
     FILES ${gallery_example_files}
 )
-if(QMLTUI_ENABLE_IMAGE)
-    qt_add_resources(qmltui_gallery "qmltui_gallery_assets"
-        PREFIX "/gallery/assets"
-        BASE "${gallery_asset_dir}"
-        FILES
-            "${gallery_asset_dir}/panda.png"
-            "${gallery_asset_dir}/loading.png"
-            "${gallery_asset_dir}/bike-picsum.jpg"
-    )
-endif()
 target_link_libraries(qmltui_gallery PRIVATE ${gallery_link_libraries})
 foreach(plugin_target IN ITEMS
-        QmlTuiCoreplugin QmlTuiControlsplugin QmlTuiImageplugin
-        QmlTui::CorePlugin QmlTui::ControlsPlugin QmlTui::ImagePlugin)
+        QmlTuiCoreplugin QmlTuiControlsplugin
+        QmlTui::CorePlugin QmlTui::ControlsPlugin)
     if(TARGET ${plugin_target})
         add_dependencies(qmltui_gallery ${plugin_target})
     endif()

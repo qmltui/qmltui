@@ -33,11 +33,9 @@ locally:
 cmake -S . -B build \
   -DCMAKE_BUILD_TYPE=Release \
   -DQMLTUI_BUILD_TESTS=ON \
-  -DQMLTUI_BUILD_EXAMPLES=ON \
-  -DQMLTUI_ENABLE_IMAGE=ON
+  -DQMLTUI_BUILD_EXAMPLES=ON
 cmake --build build --parallel
-# On headless Linux/SSH/WSL with QMLTUI_ENABLE_IMAGE=ON, prefix with QT_QPA_PLATFORM=offscreen:
-QT_QPA_PLATFORM=offscreen ctest --test-dir build -LE Demo --output-on-failure
+ctest --test-dir build -LE Demo --output-on-failure
 ```
 
 Install the repository git hooks once to auto-check formatting before commits, and use `clang-format==23.1.3` (matching CI) to avoid formatter diffs:

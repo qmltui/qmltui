@@ -1,12 +1,11 @@
 # QML Types Reference
 
-QmlTui provides 74 QML types across three QML modules. Never import `QtQuick` in a QmlTui file; build interfaces from [`QtQml`](https://doc.qt.io/qt-6/qtqml-qmlmodule.html) (see [Qt QML](https://doc.qt.io/qt-6/qtqml-index.html) for standard types such as `Timer`, `Connections`, and `Component`) and the modules below:
+QmlTui provides 72 QML types across two QML modules. Never import `QtQuick` in a QmlTui file; build interfaces from [`QtQml`](https://doc.qt.io/qt-6/qtqml-qmlmodule.html) (see [Qt QML](https://doc.qt.io/qt-6/qtqml-index.html) for standard types such as `Timer`, `Connections`, and `Component`) and the modules below (for raster images, charts, Markdown, PTY shells, and Turbo Vision MDI, see [Official Add-on Modules](../addons.md)):
 
 | QML Import | CMake Target | Notes |
 | :--- | :--- | :--- |
 | `import QmlTui` | `QmlTui::Core` | Core session, item tree, layouts, text inputs, virtualized views, input events, states, animations, and sub-cell canvas. |
 | `import QmlTui.Controls` | `QmlTui::Controls` | Interactive buttons, selectors, indicators, panels, dialogs, tooltips, tabs, and page stacks. |
-| `import QmlTui.Image` | `QmlTui::Image` | Raster images and sprite sheets via Kitty, Sixel, or Unicode fallback (`-DQMLTUI_ENABLE_IMAGE=ON`). |
 
 ## `QmlTui`: Core and Terminal
 
@@ -103,8 +102,3 @@ QmlTui provides 74 QML types across three QML modules. Never import `QtQuick` in
 - [Line](line.md): Straight sub-cell line segment between two points on a `Canvas`.
 - [Point](point.md): Individual sub-cell dot plotted on a `Canvas`.
 - [Polygon](polygon.md): Connected polyline or closed polygon drawn through 2D sub-cell coordinates on a `Canvas`.
-
-## `QmlTui.Image`
-
-- [Image](image.md): Renders raster images (`qrc:/`, file, `http(s)`, or `ImageProvider`) via Kitty, Sixel, `HalfBlock`, `Braille`, or `ASCII`.
-- [AnimatedSprite](animatedsprite.md): Plays frame-grid animations sliced from a sprite sheet image.

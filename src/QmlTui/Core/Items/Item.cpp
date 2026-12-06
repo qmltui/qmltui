@@ -7,6 +7,7 @@
 #include <QmlTui/Core/Engine/TerminalEngine.h>
 #include <QmlTui/Core/Items/Terminal.h>
 #include <QmlTui/Core/Items/Popup.h>
+#include <QmlTui/Core/Engine/ItemPaintTraversal_p.h>
 #include <QmlTui/Core/Engine/RenderPhase_p.h>
 #include <QmlTui/Core/Engine/State.h>
 #include <QmlTui/Core/Engine/Transition.h>
@@ -1241,6 +1242,10 @@ void Item::setState(const QString& newState) {
 
 void Item::evaluateStateConditions() {
     if (m_d->stateController) m_d->stateController->evaluateStateConditions();
+}
+
+void Item::renderSubtree(TextGridBuffer& buffer, int absX, int absY, const ClipRect& clipRect) {
+    ItemPaintTraversal::renderSubtree(this, buffer, absX, absY, clipRect);
 }
 
 } // namespace qmltui

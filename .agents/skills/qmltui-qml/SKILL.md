@@ -13,7 +13,7 @@ for small edits and follow the rule for new files.
 
 The authoritative type list is the module registration in the source tree, not
 this document. Check `src/QmlTui/Core/Items`, `src/QmlTui/Core/Engine`, `src/QmlTui/Controls`,
-`src/QmlTui/Image`, and `docs/qml-types/index.md`
+and `docs/qml-types/index.md`
 before using a type or property you have not seen in a nearby file (in standalone
 `FetchContent` consumers, inspect `build/_deps/qmltui-src/docs/qml-types/` or the
 generated `build/qml/QmlTui*/*.qmltypes` metadata). For a quick cheat-sheet of
@@ -31,7 +31,8 @@ dependency. `AGENTS.md` forbids it.
 // QmlTui modules
 import QmlTui                 // Terminal, Item, Rectangle, Text, views, layouts, Canvas
 import QmlTui.Controls        // Button, Panel, CheckBox, Slider, Dialog, TabBar, ...
-import QmlTui.Image           // Image, AnimatedSprite (optional build)
+// Official add-on modules (fetched separately; see docs/addons.md):
+// import QmlTui.Image        // Image, AnimatedSprite (qmltui/image)
 
 // Qt foundational modules
 import QtQml                // Timer, Component, QtObject, Connections, Binding
@@ -280,8 +281,9 @@ toolkits. Status badges, calendars, and banner text are recipes under
 no framework palette singleton: colors are configured per item and shared across
 an application via QML bindings and reusable components.
 
-**`import QmlTui.Image`**
-`Image`, `AnimatedSprite`.
+Official add-ons (`QmlTui.Image`, `QmlTui.Charts`, `QmlTui.Markdown`,
+`QmlTui.PtyView`, `QmlTui.TVision`) live in separate repositories; see
+`docs/addons.md`.
 
 ## 7. Checklist
 

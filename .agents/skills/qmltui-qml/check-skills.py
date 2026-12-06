@@ -44,7 +44,6 @@ EXAMPLE_TARGETS = (
 QMLTYPE_FILES = {
     "QmlTui": "qml/QmlTui/QmlTuiCore.qmltypes",
     "QmlTui.Controls": "qml/QmlTui/Controls/QmlTuiControls.qmltypes",
-    "QmlTui.Image": "qml/QmlTui/Image/QmlTuiImage.qmltypes",
 }
 
 FENCE_OPEN_RE = re.compile(r"^(\s*)(`{3,}|~{3,})([^\n]*)$")
@@ -239,17 +238,6 @@ def cache_private_qt_enabled(build_dir: Path) -> bool | None:
     return enabled
 
 
-def cache_image_enabled(build_dir: Path) -> bool | None:
-    enabled = cache_bool(build_dir, "QMLTUI_ENABLE_IMAGE")
-    if not enabled:
-        return enabled
-    for pkg in ("Qt6Gui_DIR", "Qt6Network_DIR"):
-        val = cache_value(build_dir, pkg)
-        if not val or val.endswith("-NOTFOUND"):
-            return False
-    return True
-
-
 def check_qml_types(build_dir: Path, errors: list[str]) -> int:
     if not IS_QMLTUI_REPO:
         return 0
@@ -260,15 +248,12 @@ def check_qml_types(build_dir: Path, errors: list[str]) -> int:
         errors.append(f"unexpected Common Type Map modules; missing={missing}, extra={extra}")
 
     private_qt_enabled = cache_private_qt_enabled(build_dir)
-    image_enabled = cache_image_enabled(build_dir)
     checked = 0
     for module, types in modules.items():
         relative_qmltypes = QMLTYPE_FILES.get(module)
         if relative_qmltypes is None:
             continue
         qmltypes_path = build_dir / relative_qmltypes
-        if module == "QmlTui.Image" and image_enabled is False:
-            continue
         if not qmltypes_path.is_file():
             errors.append(f"missing generated metadata for {module}: {qmltypes_path}")
             continue
@@ -307,7 +292,7 @@ def check_playground_types(explicit_path: Path | None, errors: list[str]) -> Non
         types_json_path = in_repo
     data = json.loads(types_json_path.read_text(encoding="utf-8"))
     modules = common_type_map()
-    for module in ("QmlTui", "QmlTui.Controls", "QmlTui.Image"):
+    for module in ("QmlTui", "QmlTui.Controls"):
         expected = modules.get(module, set())
         actual_mod = set(data.get("modules", {}).get(module, []))
         actual_types = {

@@ -19,8 +19,9 @@
   `QtQuick` import or Qt Quick dependency to QmlTui applications or modules.
 - Keep optional subsystems gated. `QMLTUI_ENABLE_PRIVATE_QT=ON` (default) uses
   `Qt6::QmlPrivate` when available (enabling Behavior and advanced
-  states) and warns when falling back if not explicitly disabled;
-  `QMLTUI_ENABLE_IMAGE=ON` requires `Qt6::Gui` and `Qt6::Network`.
+  states) and warns when falling back if not explicitly disabled. Raster image
+  support (`QmlTui.Image`, requiring `Qt6::Gui` and `Qt6::Network`) lives in the
+  standalone `qmltui/image` official add-on repository.
 
 ## Build and Test Decisions
 

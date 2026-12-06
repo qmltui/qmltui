@@ -5,12 +5,12 @@ Build a standalone QmlTui terminal application with CMake, bind a C++ `QObject` 
 > [!TIP]
 > **Prefer a ready-to-run starter repo?** Create a project from **[`qmltui/template`](https://github.com/qmltui/template)** ([Use this template](https://github.com/qmltui/template/generate)) with `find_package` + `FetchContent`, `CMakePresets.json`, `QmlTui.Controls`, a C++ controller, `Runner` tests, editor configs, and CI.
 
-For `find_package(QmlTui)` installation, optional modules (`QmlTui.Image`, `Runner`), CMake options, and runtime environment variables, see [Build Configuration and Installation](build-configuration.md).
+For `find_package(QmlTui)` installation, optional tooling (`Runner`), CMake options, and runtime environment variables, see [Build Configuration and Installation](build-configuration.md). For raster images (`QmlTui.Image`) and other add-ons, see [Official Add-on Modules](addons.md).
 
 ## Prerequisites
 
 - **CMake 3.21+**, **Ninja** (recommended), and a **C++17** compiler
-- **Qt 6.8+** (tested through Qt 6.12) with **`Core`** and **`Qml`** — install Qt using the official [Get and Install Qt](https://doc.qt.io/qt-6/get-and-install-qt.html) documentation. Optional features require `QmlPrivate` (`Behavior`), `Test` (repository unit tests), or `Gui` + `Network` (`QmlTui.Image`).
+- **Qt 6.8+** (tested through Qt 6.12) with **`Core`** and **`Qml`** — install Qt using the official [Get and Install Qt](https://doc.qt.io/qt-6/get-and-install-qt.html) documentation. Optional features require `QmlPrivate` (`Behavior`) or `Test` (repository unit tests).
 
 Pass `-DCMAKE_PREFIX_PATH=/path/to/Qt/6.x/<kit>` to CMake if Qt is not on `PATH`. On Windows, run applications in **Windows Terminal** (legacy `conhost.exe` is not targeted).
 
@@ -21,7 +21,7 @@ QmlTui builds on **[Qt QML](https://doc.qt.io/qt-6/qtqml-index.html)** — refer
 - **Retained scene graph**: Declare your UI once in `.qml`. [Property bindings](https://doc.qt.io/qt-6/qtqml-syntax-propertybinding.html) (`text: "Count: " + controller.count`) mark only affected items dirty and emit minimal ANSI cell diffs.
 - **[`pragma ComponentBehavior: Bound`](https://doc.qt.io/qt-6/qtqml-documents-structure.html#componentbehavior)**: Recommended in modern Qt 6 QML (optional, not required) for strict lexical scoping, better `qmllint` diagnostics, and QmlTui's fast virtualized view delegate path.
 - **[`qt_add_qml_module(...)`](https://doc.qt.io/qt-6/qt-add-qml-module.html)**: Compiles `.qml` files and C++ [`QML_ELEMENT`](https://doc.qt.io/qt-6/qtqml-cppintegration-definetypes.html) types into your binary and generates a `<target>_qmllint` target.
-- **Headless Qt**: Runs on [`QCoreApplication`](https://doc.qt.io/qt-6/qcoreapplication.html) and [`QQmlApplicationEngine`](https://doc.qt.io/qt-6/qqmlapplicationengine.html) (`Qt6::Core` + `Qt6::Qml`) — never import `QtQuick`, and `Qt6::Gui` is not linked unless you opt into `QmlTui.Image`.
+- **Headless Qt**: Runs on [`QCoreApplication`](https://doc.qt.io/qt-6/qcoreapplication.html) and [`QQmlApplicationEngine`](https://doc.qt.io/qt-6/qqmlapplicationengine.html) (`Qt6::Core` + `Qt6::Qml`) — never import `QtQuick`, and `Qt6::Gui` is never linked by core `QmlTui`.
 
 Already familiar with Qt Quick? See [Migrating from Qt Quick](guides/migrating-from-qt-quick.md).
 
@@ -354,7 +354,7 @@ ctest --test-dir build --output-on-failure
 
 ## Explore the Component Gallery (Optional)
 
-Preview all 74 built-in types online in the [Component Gallery](https://qmltui.github.io/playground.html?mode=gallery) and [Live Playground](https://qmltui.github.io/playground.html), or build `qmltui_gallery` locally (42 default demos; 44 with `-DQMLTUI_ENABLE_IMAGE=ON`):
+Preview all 72 built-in types online in the [Component Gallery](https://qmltui.github.io/playground.html?mode=gallery) and [Live Playground](https://qmltui.github.io/playground.html), or build `qmltui_gallery` locally (42 interactive demos):
 
 ```sh
 git clone https://github.com/qmltui/qmltui.git

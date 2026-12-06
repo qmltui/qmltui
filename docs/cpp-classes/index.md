@@ -1,6 +1,6 @@
 # C++ Classes
 
-QmlTui exposes C++ classes for bootstrapping terminal sessions, writing custom visual items that paint directly into the character grid, supplying dynamic images, and automating headless tests.
+QmlTui exposes C++ classes for bootstrapping terminal sessions, writing custom visual items that paint directly into the character grid, and automating headless tests.
 
 ## Application & Engine Lifecycle
 
@@ -22,11 +22,7 @@ QmlTui exposes C++ classes for bootstrapping terminal sessions, writing custom v
 - [Subpixel Helpers](subpixel.md): Compile-time constants and UTF-8 glyph helpers for `2x4` Braille and `1x2` half-block sub-character rendering.
 - [KeyEvent, MouseEvent, Shortcut & InputScope](input-events.md): Keyboard, mouse, global shortcut, and modal overlay input-routing types.
 - [MouseArea](mousearea.md): Invisible interaction item that captures terminal mouse presses, releases, clicks, wheel events, and opt-in hover motion.
-- [Image, AnimatedSprite & Core Item Headers](image-items.md): C++ classes for `qmltui::Image`, `qmltui::AnimatedSprite`, and the full index of installed `<QmlTui/Core/Items/*.h>` headers.
-
-## Custom Image Providers
-
-- [ImageProvider](imageprovider.md): Engine-registered C++ interface that supplies `QImage` frames to QML `Image` items under custom `image://` URLs.
+- [Installed Core & Controls Headers](core-items.md): Full index of installed `<QmlTui/Core/Items/*.h>`, `<QmlTui/Core/Engine/*.h>`, and `<QmlTui/Controls/*.h>` headers (including `ClockTimer`).
 
 ## Headless Testing & Automation
 

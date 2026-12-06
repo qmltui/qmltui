@@ -12,6 +12,7 @@ All official add-ons are licensed under **`BSD-3-Clause`**, share the same `Fetc
 | **[QmlTui Markdown](#qmltui-markdown)** | `import QmlTui.Markdown` | `QmlTui::Markdown` | `QmlTuiMarkdown` | KDE `md4qt` (auto-fetched or system) | Linux, macOS, Windows |
 | **[QmlTui Charts](#qmltui-charts)** | `import QmlTui.Charts` | `QmlTui::Charts` | `QmlTuiCharts` | None | Linux, macOS, Windows |
 | **[QmlTui PtyView](#qmltui-ptyview)** | `import QmlTui.PtyView` | `QmlTui::PtyView` | `QmlTuiPtyView` | `libvterm >= 0.3` (auto-fetched or system) | Linux, macOS (POSIX `openpty`) |
+| **[QmlTui Image](#qmltui-image)** | `import QmlTui.Image` | `QmlTui::Image` | `QmlTuiImage` | `Qt6::Gui`, `Qt6::Network` | Linux, macOS, Windows |
 
 ## Consuming an Add-on in CMake
 
@@ -50,7 +51,7 @@ ctest --test-dir build -LE Demo --output-on-failure
 cmake --install build --prefix /path/to/qmltui-prefix
 ```
 
-Downstream projects can then consume the installed package with `find_package(QmlTuiCharts 0.6 REQUIRED)` (or `QmlTuiTVision`, `QmlTuiMarkdown`, `QmlTuiPtyView`) and link the corresponding `QmlTui::*` target.
+Downstream projects can then consume the installed package with `find_package(QmlTuiCharts 0.6 REQUIRED)` (or `QmlTuiTVision`, `QmlTuiMarkdown`, `QmlTuiPtyView`, `QmlTuiImage`) and link the corresponding `QmlTui::*` target.
 
 > **Packaging & License Notices**: When bundling applications that link official add-ons, include each add-on's `BSD-3-Clause` notice (and upstream third-party notices for `md4qt` or `libvterm` when applicable). See [Deployment and LGPL-3.0 Compliance](guides/deployment.md).
 
@@ -299,6 +300,51 @@ Terminal {
         }
 
         onFinished: exitCode => Qt.quit()
+    }
+}
+```
+
+---
+
+## QmlTui Image
+
+Raster image and sprite-sheet rendering for terminals via **Kitty graphics**, **Sixel**, **Unicode HalfBlock**, **Braille**, or **ASCII** fallback—kept as a standalone add-on so core `QmlTui` stays strictly `Qt6::Core` + `Qt6::Qml` with zero `Qt6::Gui` dependency.
+
+- **Repository**: [`qmltui/image`](https://github.com/qmltui/image) ([`Image`](https://github.com/qmltui/image/blob/main/docs/image.md) · [`AnimatedSprite`](https://github.com/qmltui/image/blob/main/docs/animatedsprite.md) · [`ImageProvider`](https://github.com/qmltui/image/blob/main/docs/imageprovider.md))
+- **Import / Target**: `import QmlTui.Image` · `QmlTui::Image` (`DEPENDENCIES TARGET QmlTuiImage`)
+- **Showcases**: [`file_manager`](https://github.com/qmltui/apps/tree/main/apps/file_manager), [`qtape`](https://github.com/qmltui/apps/tree/main/apps/qtape)
+- **Dependencies**: Qt 6.8+ (`Qt6::Core`, `Qt6::Qml`, `Qt6::Gui`, `Qt6::Network`) and `QmlTui::Core`
+
+### Key Types
+
+- **`Image`**: Renders `source` (`file:`, `qrc:`, `http(s):`, or `image://` providers) or an in-memory `QImage` (`image` property) with `renderMode` (`Auto`, `Kitty`, `Sixel`, `HalfBlock`, `Braille`, `ASCII`), `fillMode` (`Stretch`, `PreserveAspectFit`, `PreserveAspectCrop`, `Tile`, `Pad`), `sourceClipRect`, `smooth`, `alignment`, `retainWhileLoading`, and `renderSize`.
+- **`AnimatedSprite`**: Frame-grid sprite-sheet player inheriting `Image`, stepped deterministically on `qmltui::ClockTimer` (`Runner` virtual clock compatible) with `frameCount`, `frameRate` / `frameDuration`, `loops`, `reverse`, `finishBehavior`, `pause()`, `resume()`, and `advance()`.
+- **`qmltui::ImageProvider` & `qmltui::AsyncImageProvider`** (`<QmlTui/Image/ImageProvider.h>`): Register custom `image://<id>/...` providers on a `QQmlEngine` to serve synchronous or background-thread `QImage` frames without touching disk.
+
+### Quick Example
+
+```qml no-playground
+pragma ComponentBehavior: Bound
+
+import QtQml
+import QmlTui
+import QmlTui.Image
+
+Terminal {
+    id: root
+
+    Keys.onPressed: event => {
+        if (event.key === Qt.Key_Q || event.key === Qt.Key_Escape) {
+            Qt.quit();
+            event.accepted = true;
+        }
+    }
+
+    Image {
+        anchors.fill: parent
+        source: "qrc:/assets/cover.png"
+        fillMode: Image.PreserveAspectFit
+        renderMode: Image.Auto
     }
 }
 ```

@@ -235,6 +235,11 @@ public:
     void clearDirty(DirtyFlags flags);
     void clearDirty() { clearDirty(DirtyFlags(DirtyFlag::SelfDirty) | DirtyFlag::DescendantDirty); }
 
+    // Runs one layout pass followed by one paint pass into `buffer` for
+    // offscreen rendering or unit tests.
+    void renderSubtree(TextGridBuffer& buffer, int absX = 0, int absY = 0,
+                       const ClipRect& clipRect = ClipRect());
+
 signals:
     void childrenChanged();
     void xChanged();

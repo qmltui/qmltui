@@ -45,7 +45,6 @@ function(qmltui_register_coverage_targets)
     set(instrumented_targets
         QmlTuiCore
         QmlTuiControls
-        QmlTuiImage
         QmlTuiRunner
         qmltui-runner
     )

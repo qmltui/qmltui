@@ -58,7 +58,6 @@ jobs:
           -DQMLTUI_BUILD_EXAMPLES=ON
           -DQMLTUI_ENABLE_RUNNER=ON
           -DQMLTUI_ENABLE_PRIVATE_QT=${{ matrix.private_qt }}
-          -DQMLTUI_ENABLE_IMAGE=ON
 
       - name: Build
         run: cmake --build build --parallel 4
@@ -116,7 +115,6 @@ jobs:
           -DQMLTUI_BUILD_EXAMPLES=ON
           -DQMLTUI_ENABLE_RUNNER=ON
           -DQMLTUI_ENABLE_PRIVATE_QT=ON
-          -DQMLTUI_ENABLE_IMAGE=ON
 
       - name: Build
         run: cmake --build build-asan --parallel 4
@@ -166,7 +164,6 @@ jobs:
           -DQMLTUI_BUILD_EXAMPLES=ON
           -DQMLTUI_ENABLE_RUNNER=ON
           -DQMLTUI_ENABLE_PRIVATE_QT=ON
-          -DQMLTUI_ENABLE_IMAGE=ON
           -DQMLTUI_ENABLE_COVERAGE=ON
 
       - name: Build
@@ -256,8 +253,7 @@ jobs:
             -DQMLTUI_BUILD_TESTS=ON `
             -DQMLTUI_BUILD_EXAMPLES=ON `
             -DQMLTUI_ENABLE_RUNNER=ON `
-            -DQMLTUI_ENABLE_PRIVATE_QT=ON `
-            -DQMLTUI_ENABLE_IMAGE=ON
+            -DQMLTUI_ENABLE_PRIVATE_QT=ON
 
       - name: Build
         run: cmake --build build --parallel 4
@@ -300,7 +296,6 @@ jobs:
           -DQMLTUI_BUILD_EXAMPLES=ON
           -DQMLTUI_ENABLE_RUNNER=ON
           -DQMLTUI_ENABLE_PRIVATE_QT=ON
-          -DQMLTUI_ENABLE_IMAGE=ON
 
       - name: Build
         run: cmake --build build --parallel
@@ -487,7 +482,6 @@ jobs:
           -DQMLTUI_BUILD_EXAMPLES=OFF
           -DQMLTUI_BUILD_BENCHMARKS=OFF
           -DQMLTUI_ENABLE_PRIVATE_QT=OFF
-          -DQMLTUI_ENABLE_IMAGE=ON
           -DQMLTUI_ENABLE_RUNNER=ON
           -DQMLTUI_USE_SYSTEM_UTF8PROC=ON
 

@@ -15,7 +15,6 @@ option(QMLTUI_BUILD_TESTS      "Build tests" ${_qmltui_desktop_top_level})
 option(QMLTUI_BUILD_BENCHMARKS "Build performance benchmark executables" ${_qmltui_desktop_top_level})
 unset(_qmltui_desktop_top_level)
 option(QMLTUI_ENABLE_PRIVATE_QT "Enable features requiring private Qt modules (Behavior, advanced states)" ON)
-option(QMLTUI_ENABLE_IMAGE     "Build the optional QmlTui Image module (requires Qt Gui and Network)" OFF)
 set(_qmltui_runner_default OFF)
 if((PROJECT_IS_TOP_LEVEL OR BUILD_TESTING) AND NOT EMSCRIPTEN)
     set(_qmltui_runner_default ON)
@@ -85,23 +84,6 @@ if(QMLTUI_ENABLE_PRIVATE_QT)
         set(QMLTUI_ENABLE_PRIVATE_QT OFF)
         if(NOT PROJECT_IS_TOP_LEVEL)
             set(QMLTUI_ENABLE_PRIVATE_QT OFF PARENT_SCOPE)
-        endif()
-    endif()
-endif()
-
-if(QMLTUI_ENABLE_IMAGE)
-    # Network: QmlTui.Image fetches http(s) sources; Gui: QImage
-    if(NOT TARGET Qt6::Gui OR NOT TARGET Qt6::Network)
-        find_package(Qt6 6.8 QUIET OPTIONAL_COMPONENTS Gui Network)
-    endif()
-    if(NOT TARGET Qt6::Gui OR NOT TARGET Qt6::Network)
-        message(WARNING
-            "QmlTui: Qt6::Gui and/or Qt6::Network was not found; building without QmlTui.Image. "
-            "Install the Qt 6 Gui and Network development packages to enable it, or pass "
-            "-DQMLTUI_ENABLE_IMAGE=OFF to suppress this warning.")
-        set(QMLTUI_ENABLE_IMAGE OFF)
-        if(NOT PROJECT_IS_TOP_LEVEL)
-            set(QMLTUI_ENABLE_IMAGE OFF PARENT_SCOPE)
         endif()
     endif()
 endif()
@@ -229,13 +211,6 @@ if(QMLTUI_INSTALL)
         NAMESPACE QmlTui::
         DESTINATION "${CMAKE_INSTALL_LIBDIR}/cmake/QmlTui"
     )
-    if(QMLTUI_ENABLE_IMAGE)
-        install(EXPORT QmlTuiImageTargets
-            FILE QmlTuiImageTargets.cmake
-            NAMESPACE QmlTui::
-            DESTINATION "${CMAKE_INSTALL_LIBDIR}/cmake/QmlTui"
-        )
-    endif()
     if(QMLTUI_ENABLE_RUNNER AND NOT EMSCRIPTEN)
         install(EXPORT QmlTuiRunnerTargets
             FILE QmlTuiRunnerTargets.cmake

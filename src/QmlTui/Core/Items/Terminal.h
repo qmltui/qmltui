@@ -4,10 +4,12 @@
 
 #include <QmlTui/Core/Items/Item.h>
 #include <QmlTui/Core/Primitives/TerminalCapabilities.h>
+#include <QmlTui/Core/Primitives/TextGridBuffer.h>
 #include <QQmlEngine>
 #include <QQmlParserStatus>
 #include <cstdint>
 #include <memory>
+#include <optional>
 
 namespace qmltui {
 
@@ -76,11 +78,21 @@ public:
     TerminalEngine* engine() const;
     TerminalEngine* engineIfInitialized() const;
     TerminalCapabilities capabilities() const;
+    void setCapabilities(const TerminalCapabilities& capabilities);
     // Framework resource commands only: preserve cursor and rendition state.
     bool enqueueControlSequence(QByteArray bytes);
     QByteArray takeControlSequences();
     bool enqueuePostControlSequence(QByteArray bytes);
     QByteArray takePostControlSequences();
+    void invalidateCommittedRect(const QRect& rect);
+    quint64 outputSessionGeneration() const;
+    quint64 frameSequence() const;
+    std::optional<TextGridBuffer> currentFrame() const;
+    void setTestViewportSize(const QSize& size);
+    void requestRender();
+    void setTerminalOutputEnabled(bool enabled);
+    bool terminalOutputEnabled() const;
+    void stop();
 
     Q_INVOKABLE void copyToClipboard(const QString& text);
     Q_INVOKABLE void bell();
@@ -145,6 +157,7 @@ public:
 
 signals:
     void capabilitiesChanged();
+    void framePainted();
     void titleChanged();
     void colorChanged();
     void modeChanged();

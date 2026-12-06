@@ -10,10 +10,9 @@ This reference covers QmlTui module targets, consuming an installed package with
 | :--- | :--- | :--- | :--- | :--- |
 | `import QmlTui` | `QmlTui::Core` | Always built (`QMLTUI_ENABLE_PRIVATE_QT=ON` auto-enables `Behavior` when `Qt6::QmlPrivate` is present) | `Qt6::Core`, `Qt6::Qml`, `utf8proc` | [Architecture](guides/architecture.md), [Animation & States](guides/animation-and-states.md) |
 | `import QmlTui.Controls` | `QmlTui::Controls` | Always built | `QmlTui::Core` | [QML Types](qml-types/index.md) |
-| `import QmlTui.Image` | `QmlTui::Image` | `-DQMLTUI_ENABLE_IMAGE=ON` (default `OFF`) | `QmlTui::Core`, `Qt6::Gui`, `Qt6::Network` | [Image](qml-types/image.md), [AnimatedSprite](qml-types/animatedsprite.md) |
 | `Runner` & `qmltui-runner` | `QmlTui::Runner` | `-DQMLTUI_ENABLE_RUNNER=ON` (default `ON` top-level or when `BUILD_TESTING=ON`) | `QmlTui::Core` | [Testing with Runner](guides/testing.md), [Runner](cpp-classes/runner.md) |
 
-For standalone `BSD-3-Clause` add-on modules (`QmlTui.TVision`, `QmlTui.Markdown`, `QmlTui.Charts`, and `QmlTui.PtyView`), see [Official Add-on Modules](addons.md).
+For standalone `BSD-3-Clause` add-on modules (`QmlTui.TVision`, `QmlTui.Markdown`, `QmlTui.Charts`, `QmlTui.PtyView`, and `QmlTui.Image`), see [Official Add-on Modules](addons.md).
 
 ### Qt Version Compatibility and Private Qt ABI
 
@@ -25,7 +24,7 @@ QmlTui requires **CMake 3.21+**, a **C++17** compiler, and **[Qt 6.8+](https://d
 
 ## Using an Installed Build (`find_package(QmlTui)`)
 
-Build and install QmlTui from a source checkout (pass `-DCMAKE_PREFIX_PATH=/path/to/Qt/6.x/<kit>` when Qt 6.8+ is not on `PATH`, and add `-DQMLTUI_ENABLE_IMAGE=ON` or `-DQMLTUI_ENABLE_RUNNER=OFF` as needed):
+Build and install QmlTui from a source checkout (pass `-DCMAKE_PREFIX_PATH=/path/to/Qt/6.x/<kit>` when Qt 6.8+ is not on `PATH`, and add `-DQMLTUI_ENABLE_RUNNER=OFF` as needed):
 
 ```sh
 cmake -S . -B build -G Ninja \
@@ -80,7 +79,7 @@ QML_IMPORT_PATH=/your/prefix/lib/qml ./build/hello_qmltui
 
 ### In-Tree vs. Installed Builds
 
-- **`DEPENDENCIES TARGET` ordering**: In `FetchContent` / `add_subdirectory` builds, pass `DEPENDENCIES TARGET QmlTui::Core TARGET QmlTui::Controls` (plus `TARGET QmlTui::Image` when used) to [`qt_add_qml_module()`](https://doc.qt.io/qt-6/qt-add-qml-module.html) so QmlTui's `.qmltypes` and `qmldir` build before `qmlcachegen` and [`qmllint`](https://doc.qt.io/qt-6/qtqml-tooling-qmllint.html). Omit `DEPENDENCIES TARGET` in `find_package(QmlTui)` builds (Qt rejects `IMPORTED` targets there; `find_package(QmlTui)` updates `QT_QML_IMPORT_PATH` automatically). To support both in one `CMakeLists.txt` (as in [`examples/helloworld/`](../examples/helloworld/)), guard on `IMPORTED`:
+- **`DEPENDENCIES TARGET` ordering**: In `FetchContent` / `add_subdirectory` builds, pass `DEPENDENCIES TARGET QmlTui::Core TARGET QmlTui::Controls` to [`qt_add_qml_module()`](https://doc.qt.io/qt-6/qt-add-qml-module.html) so QmlTui's `.qmltypes` and `qmldir` build before `qmlcachegen` and [`qmllint`](https://doc.qt.io/qt-6/qtqml-tooling-qmllint.html). Omit `DEPENDENCIES TARGET` in `find_package(QmlTui)` builds (Qt rejects `IMPORTED` targets there; `find_package(QmlTui)` updates `QT_QML_IMPORT_PATH` automatically). To support both in one `CMakeLists.txt` (as in [`examples/helloworld/`](../examples/helloworld/)), guard on `IMPORTED`:
 
   ```cmake
   set(app_qml_dependencies)
@@ -100,7 +99,7 @@ QML_IMPORT_PATH=/your/prefix/lib/qml ./build/hello_qmltui
   )
   ```
 
-- **Exported targets and `COMPONENTS` isolation**: Source and installed builds expose `QmlTui::Core`, `QmlTui::Controls`, `QmlTui::Image`, `QmlTui::Runner`, and `QmlTui::qmltui-runner`. Installed packages split export sets per module, so `find_package(QmlTui 0.6 REQUIRED COMPONENTS Core Controls)` never pulls `Qt6::Gui` or `QmlTui::Image` even when `QmlTui.Image` is installed in the same prefix (omitting `COMPONENTS` loads all installed modules).
+- **Exported targets and `COMPONENTS` isolation**: Source and installed builds expose `QmlTui::Core`, `QmlTui::Controls`, `QmlTui::Runner`, and `QmlTui::qmltui-runner`. Installed packages split export sets per module and never link `Qt6::Gui` (omitting `COMPONENTS` loads all installed modules).
 - **Windows DLL lookup**: In `FetchContent` shared builds, set `CMAKE_RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/bin"` before `FetchContent_MakeAvailable(QmlTui)` so `QmlTui*.dll` land beside your `.exe`. For installed shared builds, add `<prefix>\bin` and your Qt `bin` directory to `PATH` (with `QML_IMPORT_PATH=<prefix>\lib\qml`), or deploy with [`qt_generate_deploy_qml_app_script()`](https://doc.qt.io/qt-6/qt-generate-deploy-qml-app-script.html) (see [Deployment and LGPL-3.0 Compliance](guides/deployment.md)).
 
 ### Static Builds (`BUILD_SHARED_LIBS=OFF`)
@@ -173,7 +172,6 @@ cmake --build build-release
 | `QMLTUI_BUILD_TESTS` | `ON` (top-level) | Build unit tests (`Qt6::Test`) and enable `Runner` scenarios (`OFF` under `FetchContent` or Emscripten) |
 | `QMLTUI_BUILD_BENCHMARKS` | `ON` (top-level) | Build performance benchmark executables (`OFF` under `FetchContent` or Emscripten) |
 | `QMLTUI_ENABLE_PRIVATE_QT` | `ON` (auto) | Enable `Behavior` and binding-aware `PropertyChanges` via `Qt6::QmlPrivate` (warns if missing unless `OFF`) |
-| `QMLTUI_ENABLE_IMAGE` | `OFF` | Build `QmlTui.Image` (`Qt6::Gui`, `Qt6::Network`) |
 | `QMLTUI_ENABLE_RUNNER` | `ON` (top-level or `BUILD_TESTING=ON`) | Build and install `QmlTui::Runner` and `qmltui-runner` (pass `-DQMLTUI_ENABLE_RUNNER=OFF` on top-level release installs if unneeded) |
 | `QMLTUI_ENABLE_COVERAGE` | `OFF` | Instrument targets for Clang source-based coverage |
 | `QMLTUI_INSTALL` | `ON` (top-level only) | Generate `cmake --install` rules for QmlTui (`OFF` automatically when consumed via `FetchContent` / `add_subdirectory` so app installs do not include QmlTui development headers) |

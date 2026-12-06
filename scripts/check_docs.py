@@ -21,7 +21,6 @@ REPO_ROOT = Path(__file__).resolve().parents[1]
 ALLOWED_SNIPPET_IMPORTS = {
     "QmlTui",
     "QmlTui.Controls",
-    "QmlTui.Image",
     "QtQml",
     "QtQml.Models",
     "Qt.labs.qmlmodels",
@@ -584,15 +583,11 @@ def check_qml_snippets(build_dir: Path, explicit_qmllint: Path | None, errors: l
         )
         return 0
 
-    has_image = (qml_import_dir / "QmlTui/Image/qmldir").is_file()
     has_private_qt = cache_private_qt_enabled(build_dir)
 
     pending: list[tuple[Path, int, str]] = []
     for md_path in iter_doc_files(include_historical=False):
         for start_line, code in extract_qml_snippets(md_path, errors):
-            imports = set(IMPORT_RE.findall(code))
-            if "QmlTui.Image" in imports and not has_image:
-                continue
             if not has_private_qt and uses_private_qt_syntax(code):
                 continue
             pending.append((md_path, start_line, code))

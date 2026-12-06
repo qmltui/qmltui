@@ -1,9 +1,9 @@
-# One directory per library, mirroring src/QmlTui: Core, Controls, Image,
+# One directory per library, mirroring src/QmlTui: Core, Controls,
 # and Runner each register their own tests. The installed
 # consumer below is a separate CMake project built against an install tree.
 
 # A Qt Test executable linking QmlTui::Core and QmlTui::Controls. Tests needing
-# Qt6::Gui (for QStandardItemModel/QColor) or QmlTui::Image link them explicitly.
+# Qt6::Gui (for QStandardItemModel/QColor) link it explicitly.
 function(add_qmltui_test test_name test_source)
     add_executable(${test_name} ${test_source})
     target_link_libraries(${test_name} PRIVATE Qt6::Core Qt6::Test QmlTui::Core QmlTui::Controls)
@@ -19,9 +19,6 @@ add_subdirectory(Core)
 
 if(QMLTUI_BUILD_TESTS)
     add_subdirectory(Controls)
-    if(QMLTUI_ENABLE_IMAGE)
-        add_subdirectory(Image)
-    endif()
     add_subdirectory(Runner)
 
     # Installs this build into a private prefix, then configures, builds and runs

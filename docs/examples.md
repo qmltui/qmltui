@@ -1,6 +1,6 @@
 # Examples and Recipes
 
-Configure QmlTui with `-DQMLTUI_BUILD_EXAMPLES=ON` to build the interactive component gallery and standalone recipe executables (pass `-DQMLTUI_BUILD_TESTS=OFF -DQMLTUI_BUILD_BENCHMARKS=OFF` if you do not have `Qt6::Test` installed; pass `-DQMLTUI_ENABLE_IMAGE=ON` to include the optional `Image` and `AnimatedSprite` tiles alongside the 42 default demos):
+Configure QmlTui with `-DQMLTUI_BUILD_EXAMPLES=ON` to build the interactive component gallery (42 demos) and standalone recipe executables (pass `-DQMLTUI_BUILD_TESTS=OFF -DQMLTUI_BUILD_BENCHMARKS=OFF` if you do not have `Qt6::Test` installed):
 
 ```sh
 cmake -S . -B build -G Ninja \
@@ -75,8 +75,6 @@ Each file in [`examples/gallery/examples/`](../examples/gallery/examples/) is a 
 | **BusyIndicator** | [`BusyIndicator.qml`](../examples/gallery/examples/BusyIndicator.qml) | `--example BusyIndicator` | [BusyIndicator](qml-types/busyindicator.md) | [GIF](assets/casts/components/busy_indicator.gif) |
 | **ToolTip** | [`ToolTip.qml`](../examples/gallery/examples/ToolTip.qml) | `--example ToolTip` | [ToolTip](qml-types/tooltip.md) | [GIF](assets/casts/components/tool_tip.gif) |
 | **Sparkline** | [`Sparkline.qml`](../examples/gallery/examples/Sparkline.qml) | `--example Sparkline` | [Sparkline](qml-types/sparkline.md) | [GIF](assets/casts/components/sparkline.gif) |
-| **Image** | [`Image.qml`](../examples/gallery/examples/Image.qml) | `--example Image` | [Image](qml-types/image.md) | [GIF](assets/casts/components/image.gif) |
-| **AnimatedSprite** | [`AnimatedSprite.qml`](../examples/gallery/examples/AnimatedSprite.qml) | `--example AnimatedSprite` | [AnimatedSprite](qml-types/animatedsprite.md) | [GIF](assets/casts/components/animated_sprite.gif) |
 | **TerminalCapabilities** | [`TerminalCapabilities.qml`](../examples/gallery/examples/TerminalCapabilities.qml) | `--example TerminalCapabilities` | [TerminalCapabilities](qml-types/terminalcapabilities.md) | [GIF](assets/casts/components/terminal_capabilities.gif) |
 
 ## Standalone Recipes and C++ Examples (`examples/recipes/`)
@@ -92,7 +90,6 @@ Each file in [`examples/gallery/examples/`](../examples/gallery/examples/) is a 
 | **Independent States** | [`examples/recipes/independent_states/`](../examples/recipes/independent_states/) | `qmltui_independent_states_demo` | [Animation & States](guides/animation-and-states.md) | Orthogonal state machines using `StateGroup`, `State`, and `Transition` (`QMLTUI_ENABLE_PRIVATE_QT=ON`). |
 | **Inline REPL** | [`examples/recipes/inline_repl/`](../examples/recipes/inline_repl/) | `qmltui_inline_repl_demo` | [Inline Mode](guides/inline-mode.md) · [GIF](assets/casts/components/inline_mode.gif) | Command-line REPL using `Terminal.Inline`, `Scrollback`, and `ProgressBar`. |
 | **Lazy Model** | [`examples/recipes/lazy_model/`](../examples/recipes/lazy_model/) | `qmltui_lazy_model_demo` | [Models & Views](guides/models.md) | C++ `LazyDirectoryModel` (`QAbstractItemModel`) populating a 4-level directory tree on demand in `TreeView`. |
-| **Live Image** | [`examples/recipes/live_image/`](../examples/recipes/live_image/) | `qmltui_live_image_demo` | [Architecture](guides/architecture.md) | Streaming procedural `QImage` frames from `qmltui::AsyncImageProvider` into `Image` (`QMLTUI_ENABLE_IMAGE=ON`). |
 | **PySide6** | [`examples/recipes/pyside6/`](../examples/recipes/pyside6/) | *(Python script)* | [Python (PySide6)](guides/python-pyside6.md) | Hosting `QmlTui` and `QmlTui.Controls` from Python with `PySide6`, a Python `QAbstractTableModel`, and `QSortFilterProxyModel`. |
 | **StandardItemDelegate** | [`examples/recipes/standard_item_delegate/`](../examples/recipes/standard_item_delegate/) | `qmltui_standard_item_delegate_demo` / `qmltui_standard_item_delegate_widgets` | [Models & Views](guides/models.md) · [GIF](assets/casts/components/standard_item_delegate.gif) | Shared C++ `ReleaseChecklistModel` (`QStandardItemModel`) rendered with `StandardItemDelegate` in `ListView` alongside `TableView`, `TreeView`, and an optional Qt Widgets window. |
 | **StatusBadge** | [`examples/recipes/status_badge/`](../examples/recipes/status_badge/) | `qmltui_status_badge_demo` | [Styling & Colors](guides/styling-and-colors.md) · [GIF](assets/casts/components/status_badge.gif) | Copyable `StatusBadge.qml` pill component (`[OK]`, `[WARN]`, `[ERR]`) with configurable icon, label, border, and color presets. |
@@ -114,6 +111,7 @@ Opinionated higher-level UI toolkits and third-party parser integrations built o
 - **[`QmlTui.Markdown`](addons.md#qmltui-markdown)** ([`qmltui/markdown`](https://github.com/qmltui/markdown)) — CommonMark/GFM parser, scrollable `MdView`, inline `MdBlock`, and 13-language syntax highlighter (showcased in [`markdown_viewer`](https://github.com/qmltui/apps/tree/main/apps/markdown_viewer), [`agent_stream`](https://github.com/qmltui/apps/tree/main/apps/agent_stream), and [`file_manager`](https://github.com/qmltui/apps/tree/main/apps/file_manager)).
 - **[`QmlTui.Charts`](addons.md#qmltui-charts)** ([`qmltui/charts`](https://github.com/qmltui/charts)) — Zero-dependency terminal charts, `BarChart`, `TimeSeriesModel`, `Heatmap`, and `Gauge` meters (showcased in [`plotting_dashboard`](https://github.com/qmltui/apps/tree/main/apps/plotting_dashboard) and [`industrial_plc_hmi`](https://github.com/qmltui/apps/tree/main/apps/industrial_plc_hmi)).
 - **[`QmlTui.PtyView`](addons.md#qmltui-ptyview)** ([`qmltui/ptyview`](https://github.com/qmltui/ptyview)) — Embedded Unix PTY viewport backed by `openpty` and `libvterm` on Linux and macOS (showcased in [`file_manager`](https://github.com/qmltui/apps/tree/main/apps/file_manager)).
+- **[`QmlTui.Image`](addons.md#qmltui-image)** ([`qmltui/image`](https://github.com/qmltui/image)) — Raster `Image`, `AnimatedSprite`, and `ImageProvider` via Kitty, Sixel, or Unicode half-block/Braille (`Qt6::Gui`, `Qt6::Network`; showcased in [`file_manager`](https://github.com/qmltui/apps/tree/main/apps/file_manager) and [`qtape`](https://github.com/qmltui/apps/tree/main/apps/qtape)).
 
 ## Showcase Applications (`qmltui/apps`)
 

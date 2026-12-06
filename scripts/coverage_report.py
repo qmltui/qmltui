@@ -15,7 +15,6 @@ import sys
 MODULES = [
     ("Core", "src/QmlTui/Core/"),
     ("Controls", "src/QmlTui/Controls/"),
-    ("Image", "src/QmlTui/Image/"),
     ("Runner", "src/QmlTui/Runner/"),
     ("qmltui-runner CLI", "tools/qmltui-runner/"),
 ]

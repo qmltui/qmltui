@@ -18,7 +18,7 @@ This guide explains how to package and ship QmlTui applications across desktop p
 
 ## LGPL-3.0-only Compliance Checklist
 
-QmlTui's library code (`src/`, `tests/`, `tools/`) is licensed under **`LGPL-3.0-only`**. Its core dependencies (`Qt6::Core`, `Qt6::Qml`, and `Qt6::Network` pulled by `Qt6::Qml`; plus `Qt6::Gui` if `QmlTui::Image` is enabled) are separately licensed by The Qt Company under `LGPL-3.0-only` / `GPL-3.0-only` or commercial Qt terms.
+QmlTui's library code (`src/`, `tests/`, `tools/`) is licensed under **`LGPL-3.0-only`**. Its core dependencies (`Qt6::Core`, `Qt6::Qml`, and `Qt6::Network` pulled by `Qt6::Qml`; plus `Qt6::Gui` if your app adds the [`QmlTui.Image`](../addons.md#qmltui-image) add-on) are separately licensed by The Qt Company under `LGPL-3.0-only` / `GPL-3.0-only` or commercial Qt terms.
 
 - **Internal-only tools (never distributed outside your organization):** LGPL-3.0 distribution obligations do not trigger until binaries are conveyed to external recipients.
 - **External distribution of proprietary apps under `LGPL-3.0-only`:**
@@ -152,7 +152,7 @@ cmake --install build-release --prefix "$PWD/dist"
 *(Always pass an absolute `--prefix` path such as `"$PWD/dist"` on POSIX or `"$PWD\dist"` in PowerShell; Qt 6.8's `qt_deploy_qt_conf()` rejects relative prefixes.)*
 
 Why those flags matter:
-- **`NO_PLUGINS` (Qt 6.10+, important for headless TUIs)**: Skips Qt's C++ plugin types while still deploying QmlTui and QtQml QML modules via `qt_deploy_qml_imports()`. Without `NO_PLUGINS` (or `EXCLUDE_PLUGIN_TYPES qmltooling`) on Qt 6.10+, Qt's QML debugger/profiler plugins (`libqmldbg_quickprofiler`, `libqmldbg_quick3dprofiler`) transitively drag `Qt6::Gui`, `Qt6::Quick`, and display-server plugins into a headless terminal bundle. Guarding it on `Qt6_VERSION >= 6.10.0` keeps compatibility with Qt 6.8–6.9. If your app enables `QmlTui::Image` or HTTPS TLS on Qt 6.10+, replace `NO_PLUGINS` with `EXCLUDE_PLUGIN_TYPES qmltooling`.
+- **`NO_PLUGINS` (Qt 6.10+, important for headless TUIs)**: Skips Qt's C++ plugin types while still deploying QmlTui and QtQml QML modules via `qt_deploy_qml_imports()`. Without `NO_PLUGINS` (or `EXCLUDE_PLUGIN_TYPES qmltooling`) on Qt 6.10+, Qt's QML debugger/profiler plugins (`libqmldbg_quickprofiler`, `libqmldbg_quick3dprofiler`) transitively drag `Qt6::Gui`, `Qt6::Quick`, and display-server plugins into a headless terminal bundle. Guarding it on `Qt6_VERSION >= 6.10.0` keeps compatibility with Qt 6.8–6.9. If your app links the `QmlTui::Image` add-on or HTTPS TLS on Qt 6.10+, replace `NO_PLUGINS` with `EXCLUDE_PLUGIN_TYPES qmltooling`.
 - **`PRE_EXCLUDE_REGEXES` (Linux)**: When deploying against distro-installed Qt under `/usr`, Qt's deploy script cannot ignore `/usr/lib`; excluding `ld-linux` and core glibc libraries (`libc`, `libm`, `libdl`, `libpthread`, `librt`, `libresolv`) prevents non-portable host C runtime libraries from being bundled into `dist/lib/`.
 - **`NO_TRANSLATIONS`**: Terminal apps rarely ship Qt's GUI widget translation catalogs; omitting them keeps bundles smaller.
 - **`NO_UNSUPPORTED_PLATFORM_ERROR`**: Prevents configure failures on non-bundle macOS CLI executables, static Qt builds, and cross-compiled targets (like Yocto).

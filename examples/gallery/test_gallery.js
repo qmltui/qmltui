@@ -6,7 +6,7 @@ function main(app) {
     app.expectText("Text");
     app.expectText("Rectangle");
     app.expectText("/ Search");
-    // The tile count depends on the build (Behavior, QmlTui.Image), so read it.
+    // The tile count depends on the build (Behavior), so read it.
     app.waitForRegex("1 / [0-9]+");
     const total = parseInt(/1 \/ ([0-9]+)/.exec(app.frameText())[1], 10);
     const at = n => n + " / " + total;
@@ -99,53 +99,6 @@ function main(app) {
     app.waitForText(at(total));
     app.captureText("gallery/grid_end.txt");
     app.press("HOME");
-    app.waitForText(at(1));
-
-    // The Image tile defaults to the embedded bike-picsum.jpg source and lets
-    // the user enter a custom URL or path in its source TextInput.
-    app.press("/");
-    app.typeText("Image");
-    if (!app.frameText().includes("0 / 0")) {
-        app.press("ENTER");
-        app.waitForText("qrc:/gallery/assets/bike-picsum.jpg");
-        app.expectText("Source 4912x3264 px");
-        app.press("TAB");
-        app.press("a", ["Ctrl"]);
-        app.press("BACKSPACE");
-        app.typeText("qrc:/gallery/assets/loading.png");
-        app.press("ENTER");
-        app.waitForText("Source 256x64 px");
-        app.press("TAB");
-        app.press("a", ["Ctrl"]);
-        app.press("BACKSPACE");
-        app.press("ENTER");
-        app.waitForText("qrc:/gallery/assets/bike-picsum.jpg");
-        app.expectText("Source 4912x3264 px");
-        app.press("ESCAPE");
-        app.waitForText("QmlTui Gallery");
-    }
-    app.press("ESCAPE");
-    app.waitForText(at(1));
-
-    // The AnimatedSprite tile (in a QmlTui.Image build) plays a sprite sheet:
-    // Space pauses the frame clock, Right picks the next animation.
-    app.press("/");
-    app.typeText("AnimatedSprite");
-    if (!app.frameText().includes("0 / 0")) {
-        app.press("ENTER");
-        app.waitForRegex("loading: frame [0-9]+/4");
-        app.expectText("of 256x64 sheet");
-        app.press("SPACE");
-        app.waitForText("paused");
-        app.press("RIGHT");
-        app.waitForRegex("loading tail: frame [0-9]+/2");
-        app.typeText("r");
-        app.waitForText("reverse");
-        app.captureText("gallery/animated_sprite.txt");
-        app.press("ESCAPE");
-        app.waitForText("QmlTui Gallery");
-    }
-    app.press("ESCAPE");
     app.waitForText(at(1));
 
     // Every page must instantiate without error: open each one in turn.

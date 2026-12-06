@@ -1,5 +1,5 @@
 # Reusable QML recipes and C++ custom items/models.
-# Built-in QmlTui, QmlTui.Controls, and QmlTui.Image types
+# Built-in QmlTui and QmlTui.Controls types
 # live in examples/gallery/examples/*.qml and run via `qmltui_gallery --example <Name>`.
 add_subdirectory(big_text)
 add_subdirectory(calendar)
@@ -10,9 +10,6 @@ if(QMLTUI_ENABLE_PRIVATE_QT)
 endif()
 add_subdirectory(inline_repl)
 add_subdirectory(lazy_model)
-if(QMLTUI_ENABLE_IMAGE)
-    add_subdirectory(live_image)
-endif()
 add_subdirectory(standard_item_delegate)
 add_subdirectory(status_badge)
 add_subdirectory(table_view)

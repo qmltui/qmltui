@@ -26,11 +26,40 @@ function(qmltui_wasm_app target)
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>@QMLTUI_WASM_APP_NAME@</title>
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fira+Code:wght@400;700&family=JetBrains+Mono:ital,wght@0,400;0,700;1,400&display=swap">
+<link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@xterm/xterm@5.5.0/css/xterm.min.css">
 <style>
+  /* Full upstream JetBrains Mono webfonts (Google Fonts strips U+2500-U+25FF
+     box-drawing and geometric shapes like ◆/◀/▶, causing fallback fonts such
+     as Noto Sans Mono to draw 2-cell-wide glyphs inside 1-cell spans). */
+  @font-face {
+    font-family: "JetBrains Mono";
+    font-style: normal;
+    font-weight: 400;
+    font-display: swap;
+    src: url("https://cdn.jsdelivr.net/gh/JetBrains/JetBrainsMono@v2.304/fonts/webfonts/JetBrainsMono-Regular.woff2") format("woff2");
+  }
+  @font-face {
+    font-family: "JetBrains Mono";
+    font-style: normal;
+    font-weight: 700;
+    font-display: swap;
+    src: url("https://cdn.jsdelivr.net/gh/JetBrains/JetBrainsMono@v2.304/fonts/webfonts/JetBrainsMono-Bold.woff2") format("woff2");
+  }
+  @font-face {
+    font-family: "JetBrains Mono";
+    font-style: italic;
+    font-weight: 400;
+    font-display: swap;
+    src: url("https://cdn.jsdelivr.net/gh/JetBrains/JetBrainsMono@v2.304/fonts/webfonts/JetBrainsMono-Italic.woff2") format("woff2");
+  }
+  @font-face {
+    font-family: "JetBrains Mono";
+    font-style: italic;
+    font-weight: 700;
+    font-display: swap;
+    src: url("https://cdn.jsdelivr.net/gh/JetBrains/JetBrainsMono@v2.304/fonts/webfonts/JetBrainsMono-BoldItalic.woff2") format("woff2");
+  }
   :root {
     --bg: #0d1117;
     --surface: #161b22;
@@ -62,6 +91,7 @@ function(qmltui_wasm_app target)
 <script src="https://cdn.jsdelivr.net/npm/@xterm/xterm@5.5.0/lib/xterm.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/@xterm/addon-fit@0.10.0/lib/addon-fit.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/@xterm/addon-unicode-graphemes@0.4.0/lib/addon-unicode-graphemes.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@xterm/addon-webgl@0.18.0/lib/addon-webgl.min.js"></script>
 <script src="@QMLTUI_WASM_APP_NAME@.js"></script>
 <script>
 (() => {
@@ -95,7 +125,8 @@ function(qmltui_wasm_app target)
     scrollback: 1000,
     fontSize: 15,
     lineHeight: 1.0,
-    fontFamily: '"JetBrains Mono", "Fira Code", ui-monospace, monospace',
+    fontFamily: '"JetBrains Mono", ui-monospace, monospace',
+    rescaleOverlappingGlyphs: true,
     theme: THEME,
   });
   if (window.UnicodeGraphemesAddon) {
@@ -141,14 +172,23 @@ function(qmltui_wasm_app target)
   const fit = new FitAddon.FitAddon();
   term.loadAddon(fit);
   term.open(terminalEl);
+  if (window.WebglAddon) {
+    try {
+      const webgl = new WebglAddon.WebglAddon();
+      webgl.onContextLoss(() => webgl.dispose());
+      term.loadAddon(webgl);
+    } catch {}
+  }
   fit.fit();
   new ResizeObserver(() => fit.fit()).observe(terminalEl);
   terminalEl.addEventListener('mousedown', () => term.focus());
 
   if (document.fonts && document.fonts.load) {
     Promise.all([
-      document.fonts.load('400 15px "JetBrains Mono"'),
-      document.fonts.load('700 15px "JetBrains Mono"'),
+      document.fonts.load('400 15px "JetBrains Mono"', '◆'),
+      document.fonts.load('700 15px "JetBrains Mono"', '◆'),
+      document.fonts.load('italic 400 15px "JetBrains Mono"', '◆'),
+      document.fonts.load('italic 700 15px "JetBrains Mono"', '◆'),
     ]).then(() => {
       term.clearTextureAtlas?.();
       if (term.rows > 0) term.refresh(0, term.rows - 1);

@@ -17,6 +17,6 @@ endif()
 if(BUILD_TESTING AND TARGET QmlTui::Runner)
     target_link_libraries(qmltui_table_view_demo PRIVATE QmlTui::Runner)
     qmltui_add_scenario(NAME tableview_proxy_smoke TARGET qmltui_table_view_demo
-        SCRIPT "${CMAKE_CURRENT_SOURCE_DIR}/test_proxy.js"
+        SCRIPT test_proxy.js
         COLUMNS 80 ROWS 24)
 endif()

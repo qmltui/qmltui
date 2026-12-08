@@ -176,7 +176,7 @@ target_link_libraries(qmltui_span_fixture PRIVATE QmlTui::Core QmlTui::Runner)
 qmltui_add_scenario(
     NAME test_span_scenario
     TARGET qmltui_span_fixture
-    SCRIPT "${CMAKE_CURRENT_SOURCE_DIR}/span_scenario.js"
+    SCRIPT span_scenario.js
     COLUMNS 30 ROWS 5
 )
 
@@ -185,7 +185,7 @@ target_link_libraries(qmltui_table_grid_fixture PRIVATE QmlTui::Core QmlTui::Run
 qmltui_add_scenario(
     NAME tableview_box_grid
     TARGET qmltui_table_grid_fixture
-    SCRIPT "${CMAKE_CURRENT_SOURCE_DIR}/table_grid_scenario.js"
+    SCRIPT table_grid_scenario.js
     COLUMNS 164 ROWS 25
 )
 
@@ -194,7 +194,7 @@ target_link_libraries(qmltui_process_table_fixture PRIVATE QmlTui::Core QmlTui::
 qmltui_add_scenario(
     NAME process_table_scenario
     TARGET qmltui_process_table_fixture
-    SCRIPT "${CMAKE_CURRENT_SOURCE_DIR}/process_table_scenario.js"
+    SCRIPT process_table_scenario.js
     COLUMNS 80 ROWS 24
 )
 endif()

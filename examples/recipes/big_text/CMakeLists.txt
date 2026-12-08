@@ -21,9 +21,9 @@ endif()
 if(BUILD_TESTING AND TARGET QmlTui::Runner)
     target_link_libraries(qmltui_big_text_demo PRIVATE QmlTui::Runner)
     qmltui_add_scenario(NAME big_text_smoke TARGET qmltui_big_text_demo
-        SCRIPT "${CMAKE_CURRENT_SOURCE_DIR}/test_smoke.js"
+        SCRIPT test_smoke.js
         COLUMNS 120 ROWS 40 CLOCK VIRTUAL)
     qmltui_add_scenario(NAME big_text_demo TARGET qmltui_big_text_demo
-        SCRIPT "${CMAKE_CURRENT_SOURCE_DIR}/test_demo.js"
+        SCRIPT test_demo.js
         COLUMNS 120 ROWS 40 CLOCK REAL RECORD components/big_text.cast)
 endif()

@@ -19,7 +19,7 @@ target_compile_definitions(qmltui_terminal_colors_fixture PRIVATE
 qmltui_add_scenario(
     NAME test_terminal_colors_frames
     TARGET qmltui_terminal_colors_fixture
-    SCRIPT "${CMAKE_CURRENT_SOURCE_DIR}/test_terminal_colors_frames.js"
+    SCRIPT test_terminal_colors_frames.js
     COLUMNS 40
     ROWS 12
 )
@@ -33,7 +33,7 @@ target_compile_definitions(qmltui_tooltip_clock_fixture PRIVATE
 qmltui_add_scenario(
     NAME test_tooltip_clock
     TARGET qmltui_tooltip_clock_fixture
-    SCRIPT "${CMAKE_CURRENT_SOURCE_DIR}/test_tooltip_clock.js"
+    SCRIPT test_tooltip_clock.js
     COLUMNS 40
     ROWS 10
     CLOCK VIRTUAL
@@ -48,7 +48,7 @@ target_compile_definitions(qmltui_button_look_fixture PRIVATE
 qmltui_add_scenario(
     NAME test_button_look
     TARGET qmltui_button_look_fixture
-    SCRIPT "${CMAKE_CURRENT_SOURCE_DIR}/test_button_look.js"
+    SCRIPT test_button_look.js
     COLUMNS 60
     ROWS 12
 )
@@ -62,7 +62,7 @@ target_compile_definitions(qmltui_popup_frames_fixture PRIVATE
 qmltui_add_scenario(
     NAME test_popup_frames
     TARGET qmltui_popup_frames_fixture
-    SCRIPT "${CMAKE_CURRENT_SOURCE_DIR}/test_popup_frames.js"
+    SCRIPT test_popup_frames.js
     COLUMNS 50
     ROWS 16
 )

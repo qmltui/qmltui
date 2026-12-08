@@ -22,6 +22,6 @@ if(BUILD_TESTING AND TARGET QmlTui::Runner)
     qmltui_add_scenario(
         NAME cpp_only_dashboard
         TARGET qmltui_cpp_only_demo
-        SCRIPT "${CMAKE_CURRENT_SOURCE_DIR}/test_cpp_only.js"
+        SCRIPT test_cpp_only.js
     )
 endif()

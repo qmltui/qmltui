@@ -21,9 +21,9 @@ endif()
 if(BUILD_TESTING AND TARGET QmlTui::Runner)
     target_link_libraries(qmltui_text_area_highlighting_demo PRIVATE QmlTui::Runner)
     qmltui_add_scenario(NAME text_area_highlighting_smoke TARGET qmltui_text_area_highlighting_demo
-        SCRIPT "${CMAKE_CURRENT_SOURCE_DIR}/test_smoke.js"
+        SCRIPT test_smoke.js
         COLUMNS 120 ROWS 40 CLOCK VIRTUAL)
     qmltui_add_scenario(NAME text_area_highlighting_demo TARGET qmltui_text_area_highlighting_demo
-        SCRIPT "${CMAKE_CURRENT_SOURCE_DIR}/test_smoke.js"
+        SCRIPT test_smoke.js
         COLUMNS 120 ROWS 40 CLOCK REAL RECORD components/text_area_highlighting.cast)
 endif()

@@ -242,7 +242,7 @@ if(BUILD_TESTING AND TARGET QmlTui::Runner)
     qmltui_add_scenario(
         NAME my_app_smoke
         TARGET my_app
-        SCRIPT "${CMAKE_CURRENT_SOURCE_DIR}/test_smoke.js"
+        SCRIPT test_smoke.js
         COLUMNS 80
         ROWS 24
         CLOCK VIRTUAL
@@ -253,7 +253,7 @@ if(BUILD_TESTING AND TARGET QmlTui::Runner)
     qmltui_add_scenario(
         NAME my_app_demo_cast
         TARGET my_app
-        SCRIPT "${CMAKE_CURRENT_SOURCE_DIR}/test_record.js"
+        SCRIPT test_record.js
         COLUMNS 80
         ROWS 24
         CLOCK VIRTUAL

@@ -62,17 +62,17 @@ if(BUILD_TESTING AND TARGET QmlTui::Runner)
     qmltui_add_scenario(
         NAME gallery_smoke
         TARGET qmltui_gallery
-        SCRIPT "${CMAKE_CURRENT_SOURCE_DIR}/test_gallery.js"
+        SCRIPT test_gallery.js
         COLUMNS 100
         ROWS 30
         CLOCK VIRTUAL
     )
 
     qmltui_add_scenario(NAME gallery_idle_budget TARGET qmltui_gallery
-        SCRIPT "${CMAKE_CURRENT_SOURCE_DIR}/test_idle_budget.js"
+        SCRIPT test_idle_budget.js
         COLUMNS 100 ROWS 30)
     qmltui_add_scenario(NAME gallery_tour TARGET qmltui_gallery
-        SCRIPT "${CMAKE_CURRENT_SOURCE_DIR}/test_gallery_tour.js"
+        SCRIPT test_gallery_tour.js
         COLUMNS 100 ROWS 30 CLOCK VIRTUAL SCENARIO_TIMEOUT_MS 300000
         RECORD gallery-tour.cast)
 

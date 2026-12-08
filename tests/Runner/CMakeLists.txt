@@ -632,6 +632,35 @@ add_qmltui_environment_scenario(test_runner_expect_style_reverse_conflict qmltui
     FAILURE_PATTERN "conflicting \"reverse\" and \"reversed\""
 )
 
+# Public qmltui_add_scenario() SCRIPT path resolution: relative paths resolve
+# against CMAKE_CURRENT_SOURCE_DIR (including relative snapshot lookups), while
+# absolute paths, Qt resource paths, and generator expressions pass through.
+qmltui_add_scenario(
+    NAME test_runner_add_scenario_relative_script
+    TARGET qmltui_runner_fixture
+    SCRIPT scenarios/snapshot_success.js
+)
+qmltui_add_scenario(
+    NAME test_runner_add_scenario_parent_relative_script
+    TARGET qmltui_runner_fixture
+    SCRIPT ../Runner/scenarios/success.js
+)
+qmltui_add_scenario(
+    NAME test_runner_add_scenario_absolute_script
+    TARGET qmltui_runner_fixture
+    SCRIPT "${CMAKE_CURRENT_SOURCE_DIR}/scenarios/success.js"
+)
+qmltui_add_scenario(
+    NAME test_runner_add_scenario_resource_script
+    TARGET qmltui_runner_fixture
+    SCRIPT ":/qmltui-tests/module_main.mjs"
+)
+qmltui_add_scenario(
+    NAME test_runner_add_scenario_genex_script
+    TARGET qmltui_runner_fixture
+    SCRIPT "$<IF:1,${CMAKE_CURRENT_SOURCE_DIR}/scenarios/success.js,invalid.js>"
+)
+
 if(TARGET qmltui-runner)
     qt_add_executable(test_runner_launcher test_runner_launcher.cpp)
     target_link_libraries(test_runner_launcher PRIVATE Qt6::Core Qt6::Test)

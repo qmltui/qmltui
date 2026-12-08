@@ -86,6 +86,15 @@ function(qmltui_add_scenario)
     if(QMLTUI_SCENARIO_EMBEDDED)
         list(APPEND command "-DEMBEDDED_SCENARIO=ON")
     else()
+        # Resolve relative script paths against the caller's source directory,
+        # preserving absolute paths, Qt resource paths (:/..., qrc:/...), and
+        # generator expressions ($<...>).
+        if(NOT QMLTUI_SCENARIO_SCRIPT MATCHES "^(:|qrc:/|\\$<)"
+           AND NOT IS_ABSOLUTE "${QMLTUI_SCENARIO_SCRIPT}")
+            cmake_path(ABSOLUTE_PATH QMLTUI_SCENARIO_SCRIPT
+                BASE_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}"
+                NORMALIZE)
+        endif()
         list(APPEND command "-DSCENARIO_SCRIPT=${QMLTUI_SCENARIO_SCRIPT}")
     endif()
     if(QMLTUI_SCENARIO_LIVE)

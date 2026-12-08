@@ -18,9 +18,9 @@ endif()
 if(BUILD_TESTING AND TARGET QmlTui::Runner)
     target_link_libraries(qmltui_status_badge_demo PRIVATE QmlTui::Runner)
     qmltui_add_scenario(NAME status_badge_smoke TARGET qmltui_status_badge_demo
-        SCRIPT "${CMAKE_CURRENT_SOURCE_DIR}/test_smoke.js"
+        SCRIPT test_smoke.js
         COLUMNS 120 ROWS 40 CLOCK VIRTUAL)
     qmltui_add_scenario(NAME status_badge_demo TARGET qmltui_status_badge_demo
-        SCRIPT "${CMAKE_CURRENT_SOURCE_DIR}/test_demo.js"
+        SCRIPT test_demo.js
         COLUMNS 120 ROWS 40 CLOCK REAL RECORD components/status_badge.cast)
 endif()

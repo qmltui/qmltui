@@ -114,7 +114,7 @@ if(BUILD_TESTING AND TARGET QmlTui::Runner)
     qmltui_add_scenario(
         NAME my_app_smoke
         TARGET my_app
-        SCRIPT "${CMAKE_CURRENT_SOURCE_DIR}/test_smoke.js"
+        SCRIPT test_smoke.js
         CLOCK VIRTUAL
     )
 endif()

@@ -19,7 +19,7 @@ if(BUILD_TESTING AND TARGET QmlTui::Runner)
     qmltui_add_scenario(
         NAME lazy_model_smoke
         TARGET qmltui_lazy_model_demo
-        SCRIPT "${CMAKE_CURRENT_SOURCE_DIR}/test_lazy_model.js"
+        SCRIPT test_lazy_model.js
         COLUMNS 80
         ROWS 24
     )

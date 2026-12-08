@@ -17,6 +17,6 @@ endif()
 if(BUILD_TESTING AND TARGET QmlTui::Runner)
     target_link_libraries(qmltui_independent_states_demo PRIVATE QmlTui::Runner)
     qmltui_add_scenario(NAME independent_states_scenario TARGET qmltui_independent_states_demo
-        SCRIPT "${CMAKE_CURRENT_SOURCE_DIR}/test_independent_states.js"
+        SCRIPT test_independent_states.js
         COLUMNS 80 ROWS 24 CLOCK VIRTUAL)
 endif()

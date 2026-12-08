@@ -55,7 +55,7 @@ if(BUILD_TESTING AND TARGET QmlTui::Runner)
     qmltui_add_scenario(
         NAME my_app_smoke
         TARGET my_app
-        SCRIPT "${CMAKE_CURRENT_SOURCE_DIR}/test_smoke.js"
+        SCRIPT test_smoke.js
         COLUMNS 80
         ROWS 24
         CLOCK VIRTUAL
@@ -86,7 +86,7 @@ int main(int argc, char* argv[]) {
 | :--- | :--- | :--- |
 | `NAME <name>` | Required | CTest name (artifacts write to `<binary-dir>/RunnerArtifacts/<NAME>` unless `ARTIFACT_DIR` is set). |
 | `TARGET <target>` | Required | Executable target linked with `QmlTui::Runner`. |
-| `SCRIPT <path>` | Required unless `EMBEDDED` | `.js`, `.mjs`, or `:/...` scenario script. |
+| `SCRIPT <path>` | Required unless `EMBEDDED` | `.js`, `.mjs`, or `:/...` scenario script (relative paths resolve against `${CMAKE_CURRENT_SOURCE_DIR}`). |
 | `EMBEDDED` | Off | Target constructs `qmltui::Runner` directly in C++ (mutually exclusive with `SCRIPT`). |
 | `COLUMNS <n>`, `ROWS <n>` | `80`, `24` | Initial viewport size (`1..1000`). |
 | `CLOCK <REAL\|VIRTUAL>` | `REAL` | Prefer `VIRTUAL` for deterministic QML timers, animations, and `.cast` pacing. |

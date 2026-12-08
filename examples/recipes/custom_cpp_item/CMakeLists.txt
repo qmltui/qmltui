@@ -19,7 +19,7 @@ if(BUILD_TESTING AND TARGET QmlTui::Runner)
     qmltui_add_scenario(
         NAME custom_cpp_item_smoke
         TARGET qmltui_custom_cpp_item_demo
-        SCRIPT "${CMAKE_CURRENT_SOURCE_DIR}/test_custom_item.js"
+        SCRIPT test_custom_item.js
         COLUMNS 80
         ROWS 24
         CLOCK VIRTUAL

@@ -82,16 +82,15 @@ TerminalCapabilities TerminalCapabilities::detect(const QProcessEnvironment& env
     // so it is on unless output is non-interactive or a legacy monochrome terminal.
     capabilities.syncOutput = stdoutIsTty && !legacyMonoTerm;
 
-    // Terminals that implement the kitty graphics protocol, and therefore parse
-    // APC strings instead of printing them. Konsole and kitty do not set
-    // TERM_PROGRAM, so their own variables are checked as well.
+    // Terminals known to parse APC strings without echoing probe bytes and to
+    // implement Kitty Unicode virtual placements (U=1 / U+10EEEE). Konsole and
+    // WezTerm answer a=q with OK but ignore U=1, painting a direct placement at
+    // the cursor (scrolling the screen) and leaving literal U+10EEEE glyphs;
+    // skipping the Kitty probe lets them fall back to sixel via DA1 instead.
     capabilities.mayProbeGraphics =
         program == QLatin1String("kitty") || program == QLatin1String("ghostty") ||
-        program == QLatin1String("wezterm") || term == QLatin1String("xterm-kitty") ||
-        term == QLatin1String("xterm-ghostty") ||
+        term == QLatin1String("xterm-kitty") || term == QLatin1String("xterm-ghostty") ||
         environment.contains(QStringLiteral("KITTY_WINDOW_ID")) ||
-        environment.contains(QStringLiteral("KONSOLE_VERSION")) ||
-        environment.contains(QStringLiteral("WEZTERM_EXECUTABLE")) ||
         environment.contains(QStringLiteral("GHOSTTY_RESOURCES_DIR"));
 
     applyEnvironmentOverrides(capabilities, environment);

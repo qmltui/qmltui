@@ -1213,7 +1213,8 @@ void TerminalEngine::startQueries() {
     // terminal has proven. Replies still refine every field.
     m_pendingCapabilities = m_capabilities;
     // The graphics probe is an APC string; a terminal that does not parse APC
-    // prints it. Send it only to terminals known to implement the protocol.
+    // prints it. Send it only to terminals known to implement Kitty graphics
+    // with Unicode virtual placements.
     std::string queries = "\033[?u";
     if (m_capabilities.mayProbeGraphics) queries += "\033_Gi=31,s=1,v=1,a=q,t=d,f=24;AAAA\033\\";
     queries += "\033[16t\033[?2026$p\033[c";

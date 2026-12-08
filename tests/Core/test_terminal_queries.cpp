@@ -447,6 +447,31 @@ Terminal {
         QVERIFY(output.find("\033[?u") != std::string::npos);
         QVERIFY(output.find("\033_G") == std::string::npos);
     }
+    void nonPlaceholderTerminalsFallBackToSixel_data() {
+        QTest::addColumn<QByteArray>("envKey");
+        QTest::addColumn<QByteArray>("envValue");
+        QTest::newRow("konsole") << QByteArray("KONSOLE_VERSION") << QByteArray("260803");
+        QTest::newRow("wezterm-program") << QByteArray("TERM_PROGRAM") << QByteArray("WezTerm");
+        QTest::newRow("wezterm-exec")
+            << QByteArray("WEZTERM_EXECUTABLE") << QByteArray("/usr/bin/wezterm");
+    }
+    void nonPlaceholderTerminalsFallBackToSixel() {
+        QFETCH(QByteArray, envKey);
+        QFETCH(QByteArray, envValue);
+        qunsetenv("TERM_PROGRAM");
+        qputenv(envKey.constData(), envValue);
+        Terminal terminal;
+        auto* engine = terminal.engine();
+        QTRY_VERIFY(engine->frameSequence() > 0);
+        const auto& output = backend->output();
+        QVERIFY(output.find("\033[c") != std::string::npos);
+        QVERIFY(output.find("\033[16t") != std::string::npos);
+        QVERIFY(output.find("\033_G") == std::string::npos);
+        backend->feedInput("\033[6;20;10t\033[?62;4c");
+        QVERIFY(!engine->capabilities().kittyGraphics);
+        QVERIFY(engine->capabilities().sixelGraphics);
+        QCOMPARE(engine->capabilities().cellPixelSize, QSize(10, 20));
+    }
     void nonInteractiveInputDoesNotProbe() {
         TerminalBackend::setFactory([](int) {
             auto memory = std::make_unique<MemoryTerminalBackend>(QSize(30, 4));

@@ -30,6 +30,7 @@ private slots:
     void testMonoFromNoColorAndDumb();
     void testOverrideWins();
     void testSyncOutput();
+    void testKittyGraphicsProbeGate();
     void testDepthNames();
 };
 
@@ -174,6 +175,31 @@ void TestTerminalCapabilities::testSyncOutput() {
                  .syncOutput);
     QVERIFY(TerminalCapabilities::detect(environmentWith({{"QMLTUI_SYNC_OUTPUT", "1"}}), false)
                 .syncOutput);
+}
+
+void TestTerminalCapabilities::testKittyGraphicsProbeGate() {
+    for (const QList<QPair<QString, QString>>& env : {
+             QList<QPair<QString, QString>>{{"TERM_PROGRAM", "kitty"}},
+             QList<QPair<QString, QString>>{{"TERM_PROGRAM", "ghostty"}},
+             QList<QPair<QString, QString>>{{"TERM", "xterm-kitty"}},
+             QList<QPair<QString, QString>>{{"TERM", "xterm-ghostty"}},
+             QList<QPair<QString, QString>>{{"KITTY_WINDOW_ID", "1"}},
+             QList<QPair<QString, QString>>{{"GHOSTTY_RESOURCES_DIR", "/usr/share/ghostty"}},
+         }) {
+        QVERIFY(TerminalCapabilities::detect(environmentWith(env)).mayProbeGraphics);
+    }
+
+    // Konsole and WezTerm support basic Kitty graphics but not Unicode virtual
+    // placements (U=1 / U+10EEEE), so they must not probe Kitty graphics.
+    for (const QList<QPair<QString, QString>>& env : {
+             QList<QPair<QString, QString>>{},
+             QList<QPair<QString, QString>>{{"TERM", "xterm-256color"}},
+             QList<QPair<QString, QString>>{{"KONSOLE_VERSION", "260803"}},
+             QList<QPair<QString, QString>>{{"TERM_PROGRAM", "WezTerm"}},
+             QList<QPair<QString, QString>>{{"WEZTERM_EXECUTABLE", "/usr/bin/wezterm"}},
+         }) {
+        QVERIFY(!TerminalCapabilities::detect(environmentWith(env)).mayProbeGraphics);
+    }
 }
 
 void TestTerminalCapabilities::testDepthNames() {

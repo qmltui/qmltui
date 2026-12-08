@@ -24,7 +24,7 @@ enum class ColorDepth : uint8_t {
 | `colorDepth` | `ColorDepth` | `ColorDepth::TrueColor` | Color encoding depth used when serializing cells. |
 | `isTty` | `bool` | `true` | Whether standard output is an interactive terminal (`isatty`). |
 | `kittyKeyboard` | `bool` | `false` | Whether the terminal supports the Kitty keyboard protocol (`CSI ? u`). |
-| `kittyGraphics` | `bool` | `false` | Whether the terminal supports the Kitty graphics protocol. |
+| `kittyGraphics` | `bool` | `false` | Whether the terminal supports the Kitty graphics protocol with Unicode virtual placements. |
 | `sixelGraphics` | `bool` | `false` | Whether the terminal supports Sixel graphics (reported via DA1 attribute `4`). |
 | `syncOutput` | `bool` | `true` | Whether DEC private mode 2026 synchronized output is used to bracket frames. |
 | `termProgram` | `QString` | `""` | Value of `TERM_PROGRAM` when set (for example `"kitty"`, `"WezTerm"`, `"iTerm.app"`). |
@@ -32,12 +32,12 @@ enum class ColorDepth : uint8_t {
 | `defaultForegroundColor` | `Color` | `Color::Invalid` | Host terminal default foreground RGB color reported via `OSC 10`, or invalid if unreported. |
 | `defaultBackgroundColor` | `Color` | `Color::Invalid` | Host terminal default background RGB color reported via `OSC 11`, or invalid if unreported. |
 | `ansiPalette` | `std::array<Color, 16>` | 16 × `Color::Invalid` | Host terminal 16-color ANSI palette (`0`–`15`) reported via `OSC 4`, or invalid per unreported slot. |
-| `mayProbeGraphics` | `bool` | `false` | Internal hint indicating that the terminal parses APC strings without echoing probe bytes. |
+| `mayProbeGraphics` | `bool` | `false` | Internal hint indicating that the terminal parses APC strings without echoing probe bytes and supports Kitty Unicode virtual placements. |
 
 ## Public Methods
 
 #### `static TerminalCapabilities detect(const QProcessEnvironment &environment = QProcessEnvironment::systemEnvironment(), bool stdoutIsTty = true)`
-Inspects `NO_COLOR`, `TERM`, `COLORTERM`, `TERM_PROGRAM`, and terminal-specific environment variables (`WT_SESSION`, `WSL_DISTRO_NAME`, `KITTY_WINDOW_ID`, `KONSOLE_VERSION`, `WEZTERM_EXECUTABLE`, `GHOSTTY_RESOURCES_DIR`) to construct initial capability defaults, then calls `applyEnvironmentOverrides()`.
+Inspects `NO_COLOR`, `TERM`, `COLORTERM`, `TERM_PROGRAM`, and terminal-specific environment variables (`WT_SESSION`, `WSL_DISTRO_NAME`, `KITTY_WINDOW_ID`, `GHOSTTY_RESOURCES_DIR`) to construct initial capability defaults, then calls `applyEnvironmentOverrides()`.
 
 #### `static void applyEnvironmentOverrides(TerminalCapabilities &capabilities, const QProcessEnvironment &environment = QProcessEnvironment::systemEnvironment())`
 Applies explicit overrides from `QMLTUI_COLOR_DEPTH` (`mono`|`16`|`256`|`truecolor`), `QMLTUI_SYNC_OUTPUT` (`0`|`1`), `QMLTUI_KITTY_KEYBOARD`, and `QMLTUI_KITTY_GRAPHICS`. Re-applied by `TerminalEngine` after VT query replies so environment variables always take precedence.

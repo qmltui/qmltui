@@ -50,8 +50,9 @@ public:
         Color::Invalid, Color::Invalid, Color::Invalid, Color::Invalid,
         Color::Invalid, Color::Invalid, Color::Invalid, Color::Invalid,
     };
-    // The terminal is known to parse APC strings, so the kitty graphics probe
-    // cannot be printed onto the screen. Set from TERM and TERM_PROGRAM; not a
+    // The terminal is known to parse APC strings without echoing probe bytes
+    // and to implement Kitty Unicode virtual placements (U=1 / U+10EEEE). Set
+    // from TERM, TERM_PROGRAM, and terminal environment variables; not a
     // capability of its own and not exposed to QML.
     bool mayProbeGraphics = false;
     bool supportsKittyKeyboard() const { return kittyKeyboard; }

@@ -12,7 +12,7 @@ For `find_package(QmlTui)` installation, optional tooling (`Runner`), CMake opti
 - **CMake 3.21+**, **Ninja** (recommended), and a **C++17** compiler
 - **Qt 6.8+** (tested through Qt 6.12) with **`Core`** and **`Qml`** — install Qt using the official [Get and Install Qt](https://doc.qt.io/qt-6/get-and-install-qt.html) documentation. Optional features require `QmlPrivate` (`Behavior`) or `Test` (repository unit tests).
 
-Pass `-DCMAKE_PREFIX_PATH=/path/to/Qt/6.x/<kit>` to CMake if Qt is not on `PATH`. On Windows, run applications in **Windows Terminal** (legacy `conhost.exe` is not targeted).
+Pass `-DCMAKE_PREFIX_PATH=/path/to/Qt/6.8.x/<kit>` to CMake if CMake cannot find Qt 6.8+ automatically (for example, with a Qt Online Installer kit or to override an older system Qt). On Windows, run applications in **Windows Terminal** or another modern ConPTY terminal (standalone/legacy `conhost.exe` is not targeted).
 
 ## Key Concepts
 
@@ -145,11 +145,11 @@ Terminal {
 ### 4. Build and Run
 
 ```sh
-# System Qt 6.8+ on PATH:
+# When CMake finds Qt 6.8+ automatically (e.g. system Qt):
 cmake -S . -B build -G Ninja
 
 # Or point CMake at a specific Qt 6.8+ kit:
-cmake -S . -B build -G Ninja -DCMAKE_PREFIX_PATH=/path/to/Qt/6.x/<kit>
+cmake -S . -B build -G Ninja -DCMAKE_PREFIX_PATH=/path/to/Qt/6.8.x/<kit>
 
 cmake --build build --parallel
 ./build/bin/hello_qmltui
@@ -332,7 +332,7 @@ if(BUILD_TESTING AND TARGET QmlTui::Runner)
     qmltui_add_scenario(
         NAME hello_qmltui_smoke
         TARGET hello_qmltui
-        SCRIPT "${CMAKE_CURRENT_SOURCE_DIR}/test_hello.js"
+        SCRIPT test_hello.js
         COLUMNS 64
         ROWS 16
         CLOCK VIRTUAL
@@ -371,7 +371,7 @@ cmake --build build --target qmltui_gallery
 
 | Symptom | Cause and Fix |
 | :--- | :--- |
-| `Could not find a package configuration file provided by "Qt6" (requested version 6.8)` | Pass `-DCMAKE_PREFIX_PATH=/path/to/Qt/6.x/<kit>` when configuring CMake. |
+| `Could not find a package configuration file provided by "Qt6" (requested version 6.8)` | Pass `-DCMAKE_PREFIX_PATH=/path/to/Qt/6.8.x/<kit>` when configuring CMake. |
 | Type conflicts or `QQuickItem` errors when loading QML | Remove `import QtQuick`; use `import QmlTui` (which re-exports `QtQml`) and `import QmlTui.Controls`. |
 | Items clip off-screen (`width: 400`, `height: 300`) | Coordinates are integer character cells (`80x24`), not pixels. |
 | `Keys.onPressed` never fires on a custom `Item` or `Rectangle` | Plain `Item` and `Rectangle` default to `Qt.NoFocus`; set `focusPolicy: Qt.StrongFocus` and `focus: true`. |

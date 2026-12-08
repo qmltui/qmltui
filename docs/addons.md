@@ -61,9 +61,10 @@ Downstream projects can then consume the installed package with `find_package(Qm
 
 Borland Turbo Vision-inspired **Multi-Document Interface (MDI)** desktop windowing, pull-down menus, tilde-mnemonics (`~F~ile`), 3D beveled buttons, modal dialogs, built-in and custom palettes, and custom `TextGridBuffer` primitives built natively on QmlTui's retained-mode scene graph.
 
-- **Repository**: [`qmltui/tvision`](https://github.com/qmltui/tvision)
+- **Repository**: [`qmltui/tvision`](https://github.com/qmltui/tvision) ([Overview](https://github.com/qmltui/tvision/blob/main/docs/index.md) · [Custom Themes](https://github.com/qmltui/tvision/blob/main/docs/themes.md) · [API Reference](https://github.com/qmltui/tvision/blob/main/docs/reference.md))
 - **Import / Target**: `import QmlTui.TVision` · `QmlTui::TVision` (`DEPENDENCIES TARGET QmlTuiTVision`)
-- **Showcase**: [`turbo_hex`](https://github.com/qmltui/apps/tree/main/apps/turbo_hex)
+- **Example**: [`examples/hello_tvision/`](https://github.com/qmltui/tvision/tree/main/examples/hello_tvision) (`tvision_hello`)
+- **Used in showcase**: [`turbo_hex`](https://github.com/qmltui/apps/tree/main/apps/turbo_hex) (multi-window hex & binary inspector)
 - **Dependencies**: None beyond Qt 6.8+ (`Qt6::Core`, `Qt6::Qml`), `QmlTui::Core`, and `QmlTui::Controls`
 
 ### Key Types
@@ -149,9 +150,10 @@ Terminal {
 
 CommonMark and GitHub-Flavored Markdown (GFM) parsing, terminal layout, syntax highlighting, and declarative QML views built on QmlTui and KDE [`md4qt`](https://github.com/KDE/md4qt).
 
-- **Repository**: [`qmltui/markdown`](https://github.com/qmltui/markdown)
+- **Repository**: [`qmltui/markdown`](https://github.com/qmltui/markdown) ([Overview](https://github.com/qmltui/markdown/blob/main/docs/index.md) · [Styling & Highlighting](https://github.com/qmltui/markdown/blob/main/docs/styling.md) · [API Reference](https://github.com/qmltui/markdown/blob/main/docs/reference.md))
 - **Import / Target**: `import QmlTui.Markdown` · `QmlTui::Markdown` (`DEPENDENCIES TARGET QmlTuiMarkdown`)
-- **Showcase**: [`markdown_viewer`](https://github.com/qmltui/apps/tree/main/apps/markdown_viewer), [`agent_stream`](https://github.com/qmltui/apps/tree/main/apps/agent_stream), [`file_manager`](https://github.com/qmltui/apps/tree/main/apps/file_manager)
+- **Example**: [`examples/hello_markdown/`](https://github.com/qmltui/markdown/tree/main/examples/hello_markdown) (`markdown_hello`)
+- **Used in showcase**: [`markdown_viewer`](https://github.com/qmltui/apps/tree/main/apps/markdown_viewer) (document reader), [`agent_stream`](https://github.com/qmltui/apps/tree/main/apps/agent_stream) (streaming inline transcripts), and [`file_manager`](https://github.com/qmltui/apps/tree/main/apps/file_manager) (source & Markdown previews)
 - **Dependencies**: KDE `md4qt` (fetched automatically via `FetchContent`, or pass `-DQMLTUI_MARKDOWN_USE_SYSTEM_MD4QT=ON`), `QmlTui::Core`, and `QmlTui::Controls`
 
 ### Key Types
@@ -197,9 +199,10 @@ Terminal {
 
 Zero-dependency retained-mode terminal charting and telemetry visualization built directly on QmlTui's sub-cell rendering.
 
-- **Repository**: [`qmltui/charts`](https://github.com/qmltui/charts)
+- **Repository**: [`qmltui/charts`](https://github.com/qmltui/charts) ([Overview](https://github.com/qmltui/charts/blob/main/docs/index.md) · [Guides & Inspection](https://github.com/qmltui/charts/blob/main/docs/guide.md) · [API Reference](https://github.com/qmltui/charts/blob/main/docs/reference.md))
 - **Import / Target**: `import QmlTui.Charts` · `QmlTui::Charts` (`DEPENDENCIES TARGET QmlTuiCharts`)
-- **Showcase**: [`plotting_dashboard`](https://github.com/qmltui/apps/tree/main/apps/plotting_dashboard), [`industrial_plc_hmi`](https://github.com/qmltui/apps/tree/main/apps/industrial_plc_hmi)
+- **Example**: [`examples/hello_charts/`](https://github.com/qmltui/charts/tree/main/examples/hello_charts) (`charts_hello`)
+- **Used in showcase**: [`plotting_dashboard`](https://github.com/qmltui/apps/tree/main/apps/plotting_dashboard) (live oscilloscope & Lissajous orbits) and [`industrial_plc_hmi`](https://github.com/qmltui/apps/tree/main/apps/industrial_plc_hmi) (telemetry gauges & trend scopes)
 - **Dependencies**: Zero third-party dependencies beyond Qt 6.8+ (`Qt6::Core`, `Qt6::Qml`), `QmlTui::Core`, and `QmlTui::Controls`
 
 ### Key Types
@@ -258,9 +261,10 @@ Terminal {
 
 Embedded Unix pseudo-terminal (PTY) viewport backed by POSIX `openpty` and [`libvterm`](https://www.leonerd.org.uk/code/libvterm/), allowing QmlTui applications to host interactive subshells and terminal tools inside a scene-graph item.
 
-- **Repository**: [`qmltui/ptyview`](https://github.com/qmltui/ptyview) ([Usage Guide](https://github.com/qmltui/ptyview/blob/main/docs/guide.md) · [API Reference](https://github.com/qmltui/ptyview/blob/main/docs/reference.md))
+- **Repository**: [`qmltui/ptyview`](https://github.com/qmltui/ptyview) ([Overview](https://github.com/qmltui/ptyview/blob/main/docs/index.md) · [Usage Guide](https://github.com/qmltui/ptyview/blob/main/docs/guide.md) · [API Reference](https://github.com/qmltui/ptyview/blob/main/docs/reference.md))
 - **Import / Target**: `import QmlTui.PtyView` · `QmlTui::PtyView` (`DEPENDENCIES TARGET QmlTuiPtyView`)
-- **Showcase**: [`file_manager`](https://github.com/qmltui/apps/tree/main/apps/file_manager)
+- **Example**: [`examples/hello_ptyview/`](https://github.com/qmltui/ptyview/tree/main/examples/hello_ptyview) (`ptyview_hello`)
+- **Used in showcase**: [`file_manager`](https://github.com/qmltui/apps/tree/main/apps/file_manager) (integrated interactive shell drawer)
 - **Platforms**: **Linux and macOS only** (requires POSIX `openpty`; not supported on Windows)
 - **Dependencies**: `libvterm >= 0.3` (pinned 0.3.3 tarball fetched automatically via `FetchContent`, or pass `-DQMLTUI_PTYVIEW_USE_SYSTEM_LIBVTERM=ON` via `pkg-config`) and `QmlTui::Core`
 
@@ -310,9 +314,10 @@ Terminal {
 
 Raster image and sprite-sheet rendering for terminals via **Kitty graphics**, **Sixel**, **Unicode HalfBlock**, **Braille**, or **ASCII** fallback—kept as a standalone add-on so core `QmlTui` stays strictly `Qt6::Core` + `Qt6::Qml` with zero `Qt6::Gui` dependency.
 
-- **Repository**: [`qmltui/image`](https://github.com/qmltui/image) ([`Image`](https://github.com/qmltui/image/blob/main/docs/image.md) · [`AnimatedSprite`](https://github.com/qmltui/image/blob/main/docs/animatedsprite.md) · [`ImageProvider`](https://github.com/qmltui/image/blob/main/docs/imageprovider.md))
+- **Repository**: [`qmltui/image`](https://github.com/qmltui/image) ([Overview](https://github.com/qmltui/image/blob/main/docs/index.md) · [`Image`](https://github.com/qmltui/image/blob/main/docs/image.md) · [`AnimatedSprite`](https://github.com/qmltui/image/blob/main/docs/animatedsprite.md) · [`ImageProvider`](https://github.com/qmltui/image/blob/main/docs/imageprovider.md))
 - **Import / Target**: `import QmlTui.Image` · `QmlTui::Image` (`DEPENDENCIES TARGET QmlTuiImage`)
-- **Showcases**: [`file_manager`](https://github.com/qmltui/apps/tree/main/apps/file_manager), [`qtape`](https://github.com/qmltui/apps/tree/main/apps/qtape)
+- **Examples**: [`examples/hello_image/`](https://github.com/qmltui/image/tree/main/examples/hello_image) (`image_hello`), [`examples/live_image/`](https://github.com/qmltui/image/tree/main/examples/live_image) (`qmltui_live_image_demo`)
+- **Used in showcase**: [`file_manager`](https://github.com/qmltui/apps/tree/main/apps/file_manager) (image, SVG, and PDF previews) and [`qtape`](https://github.com/qmltui/apps/tree/main/apps/qtape) (album art display)
 - **Dependencies**: Qt 6.8+ (`Qt6::Core`, `Qt6::Qml`, `Qt6::Gui`, `Qt6::Network`) and `QmlTui::Core`
 
 ### Key Types

@@ -11,7 +11,7 @@
 | Implementation | Platform | Mechanism |
 | :--- | :--- | :--- |
 | `PosixTerminalBackend` | Linux, macOS, POSIX | `termios` raw mode on `stdin`, `write(2)` and `poll(2)` on the output descriptor, `QSocketNotifier` on `stdin`, a `SIGWINCH` / `SIGCONT` self-pipe bridge, and async-signal-safe terminal restoration on fatal/termination signals (`SIGINT`, `SIGTERM`, `SIGHUP`, `SIGQUIT`, `SIGABRT`, `SIGSEGV`, `SIGBUS`, `SIGFPE`, `SIGILL`) and `SIGTSTP`. |
-| `Win32ConsoleBackend` | Windows (Windows Terminal, VT-capable conhost) | `SetConsoleMode` (`ENABLE_VIRTUAL_TERMINAL_INPUT`, `ENABLE_WINDOW_INPUT`, `ENABLE_VIRTUAL_TERMINAL_PROCESSING`), UTF-8 code pages, `WriteFile`, and `ReadConsoleInputW` driven by `QWinEventNotifier`. |
+| `Win32ConsoleBackend` | Windows (Windows Terminal, modern ConPTY, VT-capable conhost) | `SetConsoleMode` (`ENABLE_VIRTUAL_TERMINAL_INPUT`, `ENABLE_WINDOW_INPUT`, `ENABLE_VIRTUAL_TERMINAL_PROCESSING`), UTF-8 code pages, `WriteFile`, and `ReadConsoleInputW` driven by `QWinEventNotifier`. |
 | `WasmTerminalBackend` | Qt for WebAssembly *(optional, browser demos)* | Emits output bytes via `Module.qmltuiOnOutput` (`EM_JS`) and receives input bytes and resize events through `qmltuiFeedInput` / `qmltuiResize`. |
 
 Input is always delivered as raw VT byte sequences so `InputDecoder` needs no platform-specific logic.
@@ -59,7 +59,7 @@ See [`MemoryTerminalBackend`](memoryterminalbackend.md) in `QmlTui::Runner` for 
 
 ## Windows Notes
 
-- Windows Terminal is the supported runtime target; legacy `conhost.exe` receives whatever its VT implementation supports.
+- Windows Terminal and modern ConPTY terminals are the supported runtime targets; standalone/legacy `conhost.exe` receives whatever its VT implementation supports.
 - Raw mode clears `ENABLE_QUICK_EDIT_MODE` and `ENABLE_MOUSE_INPUT` so the console does not intercept mouse clicks; mouse reporting requested through VT sequences arrives as SGR sequences.
 - `WINDOW_BUFFER_SIZE_EVENT` records emit `resized()`.
 - Console code pages are set to UTF-8 on entering raw mode and restored on exit.

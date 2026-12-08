@@ -24,7 +24,7 @@ QmlTui requires **CMake 3.21+**, a **C++17** compiler, and **[Qt 6.8+](https://d
 
 ## Using an Installed Build (`find_package(QmlTui)`)
 
-Build and install QmlTui from a source checkout (pass `-DCMAKE_PREFIX_PATH=/path/to/Qt/6.x/<kit>` when Qt 6.8+ is not on `PATH`, and add `-DQMLTUI_ENABLE_RUNNER=OFF` as needed):
+Build and install QmlTui from a source checkout (pass `-DCMAKE_PREFIX_PATH=/path/to/Qt/6.8.x/<kit>` if CMake cannot find Qt 6.8+ automatically, and add `-DQMLTUI_ENABLE_RUNNER=OFF` as needed):
 
 ```sh
 cmake -S . -B build -G Ninja \
@@ -67,7 +67,7 @@ target_link_libraries(hello_qmltui PRIVATE
 Configure with the installation prefix (and Qt prefix if needed):
 
 ```sh
-cmake -S . -B build -G Ninja -DCMAKE_PREFIX_PATH="/your/prefix;/path/to/Qt/6.x/gcc_64"
+cmake -S . -B build -G Ninja -DCMAKE_PREFIX_PATH="/your/prefix;/path/to/Qt/6.8.x/gcc_64"
 cmake --build build
 ```
 

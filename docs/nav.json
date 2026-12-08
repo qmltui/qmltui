@@ -9,7 +9,6 @@
         { "text": "Editor & IDE Setup", "link": "/guides/editor-setup" },
         { "text": "Build & CMake Configuration", "link": "/build-configuration" },
         { "text": "Examples & Recipes", "link": "/examples" },
-        { "text": "Official Add-ons", "link": "/addons" },
         { "text": "Application Showcase", "link": "/showcase", "websiteOnly": true },
         { "text": "Component Gallery", "link": "/playground?mode=gallery", "target": "_blank", "websiteOnly": true },
         { "text": "Try It Yourself Playground", "link": "/playground", "target": "_blank", "websiteOnly": true }
@@ -190,6 +189,13 @@
         { "text": "Core & Controls Headers", "link": "/cpp-classes/core-items" },
         { "text": "QtMessageRouting", "link": "/cpp-classes/qtmessagerouting" },
         { "text": "Runner", "link": "/cpp-classes/runner" }
+      ]
+    },
+    {
+      "text": "Official Add-ons",
+      "collapsed": false,
+      "items": [
+        { "text": "Overview", "link": "/addons" }
       ]
     },
     {

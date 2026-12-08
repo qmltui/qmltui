@@ -307,7 +307,7 @@ $env:PATH = (($env:PATH -split ';') | Where-Object { $_ -and $_ -notlike '*\Qt\*
 
 ## Embedded Linux and Yocto (`meta-qmltui`)
 
-For embedded Linux devices built with the Yocto Project and `meta-qt6` (Qt 6.8+), use the official **[`qmltui/meta-qmltui`](https://github.com/qmltui/meta-qmltui)** layer (compatible with **Scarthgap 5.0 LTS** and **Wrynose 6.0 LTS**):
+For embedded Linux devices built with the Yocto Project and `meta-qt6` (Qt 6.8+), use the official **[`qmltui/meta-qmltui`](https://github.com/qmltui/meta-qmltui)** layer (compatible with **Scarthgap 5.0 LTS** and **Wrynose 6.0 LTS**) — see the [Yocto Layer Overview](https://github.com/qmltui/meta-qmltui/blob/main/docs/index.md), [Local Display & Kiosks](https://github.com/qmltui/meta-qmltui/blob/main/docs/kiosks.md), and [Recipes & Packaging](https://github.com/qmltui/meta-qmltui/blob/main/docs/recipes.md):
 
 - Installs `libQmlTuiCore.so`, `libQmlTuiControls.so`, and `${QT6_INSTALL_QMLDIR}/QmlTui` directly into the target rootfs (no `QML_IMPORT_PATH` or `qt.conf` needed on the device).
 - Ships a standalone `utf8proc` recipe (`MIT & Unicode-DFS-2015`) and builds `qmltui` with `-DQMLTUI_USE_SYSTEM_UTF8PROC=ON` for offline BitBake builds and clean per-recipe SPDX tracking.

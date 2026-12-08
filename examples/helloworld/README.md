@@ -7,7 +7,7 @@ Minimal 3-file `QmlTui::Core`-only application (`CMakeLists.txt`, `main.cpp`, `M
 Copy `examples/helloworld/` into a new directory, then configure, build, and run:
 
 ```sh
-# System Qt 6.8+ on PATH:
+# When CMake finds Qt 6.8+ automatically (e.g. system Qt):
 cmake -S . -B build -G Ninja
 
 # Or point CMake at a specific Qt 6.8+ kit:

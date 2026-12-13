@@ -165,10 +165,17 @@ bool InlineRenderer::renderFrame(Terminal* rootWindow, TerminalDevice& device,
         }
     }
 
+    std::string backgroundUpdate;
+    if (outputEnabled()) {
+        if (TerminalEngine* bgEngine = rootWindow->engine()) {
+            bgEngine->appendBackgroundColorUpdate(backgroundUpdate);
+        }
+    }
+
     const bool synchronize = capabilities().syncOutput;
     m_ansi.clear();
     if (canDiffRows && firstChangedRow == m_lastPromptHeight && controls.isEmpty() &&
-        postControls.isEmpty()) {
+        postControls.isEmpty() && backgroundUpdate.empty()) {
         const qint64 encodedNs = timer.nsecsElapsed();
         stats.diffMicros = encodedNs / 1000 - stats.paintMicros;
         m_canQueryCursorPosition = canQueryCursorPosition(device);
@@ -180,6 +187,7 @@ bool InlineRenderer::renderFrame(Terminal* rootWindow, TerminalDevice& device,
     }
 
     if (synchronize) m_ansi += "\033[?2026h";
+    m_ansi += backgroundUpdate;
     m_ansi.append(controls.constData(), static_cast<size_t>(controls.size()));
     if (canDiffRows) {
         const int rowsUp = m_lastPromptHeight - firstChangedRow;
@@ -233,6 +241,7 @@ bool InlineRenderer::renderFrame(Terminal* rootWindow, TerminalDevice& device,
             if (m_canQueryCursorPosition && !m_mouseRowOffset) queryCursorPosition(device);
             stats.bytesWritten = stats.diffBytes;
         } else {
+            if (engine && !backgroundUpdate.empty()) engine->invalidateAppliedBackgroundColor();
             m_hasCommittedPrompt = false;
         }
     } else {

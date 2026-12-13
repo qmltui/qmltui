@@ -1555,15 +1555,30 @@ void TestTerminalFramework::terminalBackgroundColor() {
     QCOMPARE(engine->isBackgroundOsc11Active(), true);
     QCOMPARE(engine->appliedBackgroundColor(), Color("#112233"));
 
-    // Switching to Inline mode deactivates OSC 11 tracking
+    // Switching to Inline mode preserves OSC 11 tracking for opaque backgrounds
     terminal.setMode(Terminal::Mode::Inline);
+    QCOMPARE(engine->isBackgroundOsc11Active(), true);
+    QCOMPARE(engine->appliedBackgroundColor(), Color("#112233"));
+
+    // Updating color dynamically in Inline mode updates OSC 11 tracking
+    terminal.setColor(Color("#eff1f5"));
+    QCOMPARE(engine->isBackgroundOsc11Active(), true);
+    QCOMPARE(engine->appliedBackgroundColor(), Color("#eff1f5"));
+
+    // Setting default color in Inline mode resets OSC 11 tracking
+    terminal.setColor(Color("default"));
     QCOMPARE(engine->isBackgroundOsc11Active(), false);
     QCOMPARE(engine->appliedBackgroundColor(), Color(Color::Invalid));
 
-    // Switching back to AltScreen mode reactivates OSC 11 tracking
+    // Setting an opaque color again in Inline mode reactivates OSC 11 tracking
+    terminal.setColor(Color("#1a1b26"));
+    QCOMPARE(engine->isBackgroundOsc11Active(), true);
+    QCOMPARE(engine->appliedBackgroundColor(), Color("#1a1b26"));
+
+    // Switching back to AltScreen mode keeps OSC 11 tracking active
     terminal.setMode(Terminal::Mode::AltScreen);
     QCOMPARE(engine->isBackgroundOsc11Active(), true);
-    QCOMPARE(engine->appliedBackgroundColor(), Color("#112233"));
+    QCOMPARE(engine->appliedBackgroundColor(), Color("#1a1b26"));
 
     // Stopping the engine resets tracking
     engine->stop();

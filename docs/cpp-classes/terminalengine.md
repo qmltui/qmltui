@@ -40,7 +40,7 @@
 - `QString requestClipboardText(int timeoutMs)` / `void cancelClipboardRead()` — starts or cancels an OSC 52 clipboard read (exposed in QML via [`Clipboard`](../qml-types/clipboard.md)).
 - `void copyToClipboard(const QString &text)` — sends an OSC 52 clipboard write sequence when output is enabled.
 - `void queryColors()` (`Q_INVOKABLE`) — queries the host terminal's default foreground (`OSC 10`), default background (`OSC 11`), and 16 ANSI palette colors (`OSC 4;0..15`).
-- `void updateBackgroundColor()` / `void reapplyBackgroundColor()` — synchronizes the host terminal window background via OSC 11 (`\033]11;#rrggbb\a`) when the root `Terminal` has an opaque background in `AltScreen` mode, or resets it via OSC 111 (`\033]111\a`) on exit or in `Inline` mode.
+- `void updateBackgroundColor()` / `void reapplyBackgroundColor()` — synchronizes the host terminal window background via OSC 11 (`\033]11;#rrggbb\a`) when the root `Terminal` has an opaque background in `AltScreen` or `Inline` mode, or resets it via OSC 111 (`\033]111\a`) when `color` returns to `"default"`/`"transparent"` or on exit.
 - `static std::string osc52Sequence(const QString &text)` / `static std::string osc11Sequence(const Color &color)` / `static std::string osc111Sequence()` — helper encoders for OSC 52, OSC 11, and OSC 111 sequences.
 
 ## Protocol Negotiation and Resource Output

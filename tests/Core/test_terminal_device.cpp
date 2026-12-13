@@ -113,6 +113,7 @@ private slots:
     void testScrollbackHistoryRows();
     void testScrollbackQueueLimit();
     void testOsc11BackgroundOutput();
+    void testOsc11InlineBackgroundOutput();
     void testResizeRepaint();
     void testInlineHeadlessDiffBytes();
     void testScrollbackCompositeLayoutClean();
@@ -683,6 +684,52 @@ void TestTerminalDevice::testOsc11BackgroundOutput() {
 
     // Setting color again and stopping writes OSC 111 on exit
     terminal.setColor(Color("#abcdef"));
+    (void)readAvailable(pipe.readEnd);
+    engine->feedInput("\033]11;rgb:1313/1313/1313\033\\");
+    engine->stop();
+    const std::string stopOutput = readAvailable(pipe.readEnd);
+    QVERIFY(stopOutput.find("\033]11;#131313\a") != std::string::npos);
+    QVERIFY(stopOutput.find("\033]111\a") != std::string::npos);
+}
+
+void TestTerminalDevice::testOsc11InlineBackgroundOutput() {
+    Pipe pipe;
+    QVERIFY(pipe.open());
+    const int savedOutput = ::dup(STDOUT_FILENO);
+    QVERIFY(savedOutput >= 0);
+    const auto restoreOutput = qScopeGuard([&] {
+        ::dup2(savedOutput, STDOUT_FILENO);
+        ::close(savedOutput);
+    });
+    QVERIFY(::dup2(pipe.writeEnd, STDOUT_FILENO) >= 0);
+
+    Terminal terminal;
+    terminal.setMode(Terminal::Mode::Inline);
+    terminal.setColor(Color("#1a1b26"));
+    auto* engine = terminal.engine();
+    engine->setTestViewportSize(QSize(20, 5));
+    engine->setTerminalOutputEnabled(true);
+
+    auto commit = [&] {
+        return QMetaObject::invokeMethod(engine, "renderFrame", Qt::DirectConnection);
+    };
+    QVERIFY(commit());
+
+    const std::string startOutput = readAvailable(pipe.readEnd);
+    QVERIFY(startOutput.find("\033]11;#1a1b26\a") != std::string::npos);
+
+    // Dynamic color change in Inline mode immediately writes the new OSC 11 sequence
+    terminal.setColor(Color("#eff1f5"));
+    const std::string colorChangeOutput = readAvailable(pipe.readEnd);
+    QVERIFY(colorChangeOutput.find("\033]11;#eff1f5\a") != std::string::npos);
+
+    // Returning to terminal default writes OSC 111 reset immediately
+    terminal.setColor(Color("default"));
+    const std::string defaultOutput = readAvailable(pipe.readEnd);
+    QVERIFY(defaultOutput.find("\033]111\a") != std::string::npos);
+
+    // Setting color again and stopping restores original background and writes OSC 111
+    terminal.setColor(Color("#2e3440"));
     (void)readAvailable(pipe.readEnd);
     engine->feedInput("\033]11;rgb:1313/1313/1313\033\\");
     engine->stop();

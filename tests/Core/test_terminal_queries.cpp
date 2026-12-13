@@ -564,6 +564,91 @@ Terminal { color: "black"; Text { text: "x" } }
         QVERIFY2(osc11After != std::string::npos,
                  "background not re-sent after entering the alternate screen");
     }
+    void backgroundFollowsInlineAndModeSwitches() {
+        // Starting in Inline mode with an opaque color must query the host's
+        // original OSC 11 before applying the theme color, keep OSC 11 across
+        // Inline <-> AltScreen transitions, and restore cleanly on exit.
+        QQmlEngine qml;
+        QQmlComponent component(&qml);
+        component.setData(R"(
+import QtQml
+import QmlTui
+Terminal {
+    mode: Terminal.Inline
+    color: "#1a1b26"
+    Text { text: "inline-bg" }
+    Popup {
+        id: modalPopup
+        objectName: "modalPopup"
+        modal: true
+        dimBackground: true
+        width: 10
+        height: 2
+        Text { text: "dlg" }
+    }
+}
+)",
+                          QUrl());
+        std::unique_ptr<QObject> object(component.create());
+        QVERIFY2(object, qPrintable(component.errorString()));
+        auto* terminal = qobject_cast<Terminal*>(object.get());
+        QVERIFY(terminal);
+        auto* engine = terminal->engine();
+        QTRY_VERIFY(engine->frameSequence() > 0);
+
+        const std::string& startOut = backend->output();
+        const auto queryPos = startOut.find("\033]11;?\033\\");
+        const auto applyPos = startOut.find("\033]11;#1a1b26\a");
+        QVERIFY(queryPos != std::string::npos);
+        QVERIFY(applyPos != std::string::npos);
+        QVERIFY2(queryPos < applyPos,
+                 "startup OSC 11 query must precede initial Inline OSC 11 background write");
+
+        backend->feedInput("\033]11;rgb:1010/1212/1414\033\\");
+        QCOMPARE(engine->originalBackgroundColor(), Color("#101214"));
+
+        // Dimming modal popup in Inline mode updates OSC 11 via InlineRenderer
+        auto* popup = terminal->findChild<QObject*>(QStringLiteral("modalPopup"));
+        QVERIFY(popup);
+        backend->clearOutput();
+        QVERIFY(QMetaObject::invokeMethod(popup, "open"));
+        const auto dimFrame = engine->frameSequence();
+        QTRY_VERIFY(engine->frameSequence() > dimFrame);
+        QCOMPARE(engine->appliedBackgroundColor(), terminal->effectiveBackgroundColor());
+        QVERIFY(backend->output().find(TerminalEngine::osc11Sequence(
+                    terminal->effectiveBackgroundColor())) != std::string::npos);
+
+        backend->clearOutput();
+        QVERIFY(QMetaObject::invokeMethod(popup, "close"));
+        const auto undimFrame = engine->frameSequence();
+        QTRY_VERIFY(engine->frameSequence() > undimFrame);
+        QCOMPARE(engine->appliedBackgroundColor(), Color("#1a1b26"));
+        QVERIFY(backend->output().find("\033]11;#1a1b26\a") != std::string::npos);
+
+        // Switching Inline -> AltScreen re-asserts OSC 11 after entering ?1049h
+        backend->clearOutput();
+        terminal->setMode(Terminal::Mode::AltScreen);
+        const auto altFrame = engine->frameSequence();
+        QTRY_VERIFY(engine->frameSequence() > altFrame);
+        const auto enterAlt = backend->output().find("\033[?1049h");
+        QVERIFY(enterAlt != std::string::npos);
+        QVERIFY(backend->output().find("\033]11;#1a1b26\a", enterAlt) != std::string::npos);
+
+        // Switching AltScreen -> Inline re-asserts OSC 11 after leaving ?1049l
+        backend->clearOutput();
+        terminal->setMode(Terminal::Mode::Inline);
+        const auto inlineFrame = engine->frameSequence();
+        QTRY_VERIFY(engine->frameSequence() > inlineFrame);
+        const auto leaveAlt = backend->output().find("\033[?1049l");
+        QVERIFY(leaveAlt != std::string::npos);
+        QVERIFY(backend->output().find("\033]11;#1a1b26\a", leaveAlt) != std::string::npos);
+
+        // Stopping restores the queried original color and resets with OSC 111
+        backend->clearOutput();
+        engine->stop();
+        QVERIFY(backend->output().find("\033]11;#101214\a") != std::string::npos);
+        QVERIFY(backend->output().find("\033]111\a") != std::string::npos);
+    }
     // Kitty keyboard flag 1: pushed once the terminal has answered the query,
     // on the screen the renderer draws on, and popped before that screen is
     // left. Every pop below is checked against the alternate-screen exit that

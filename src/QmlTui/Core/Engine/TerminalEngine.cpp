@@ -407,8 +407,7 @@ void TerminalEngine::invalidateAppliedBackgroundColor() {
 void TerminalEngine::syncBackgroundColor(std::string* out) {
     if (m_stopped) return;
 
-    const bool canApply = m_terminalOutputEnabled && m_rootWindow &&
-                          m_rootWindow->mode() == Terminal::Mode::AltScreen;
+    const bool canApply = m_terminalOutputEnabled && m_rootWindow != nullptr;
 
     auto emitBytes = [&](const std::string& bytes) {
         if (bytes.empty()) return;
@@ -423,10 +422,8 @@ void TerminalEngine::syncBackgroundColor(std::string* out) {
         const std::string osc11 = osc11Sequence(rootColor);
         if (!osc11.empty()) {
             if (!m_backgroundOsc11Active || m_appliedBackgroundColor != rootColor) {
-                const bool deferToAlternateScreen = m_renderer &&
-                                                    m_renderer->usesAlternateScreen(m_rootWindow) &&
-                                                    !m_rendererStarted;
-                if (!deferToAlternateScreen) {
+                const bool deferUntilRendererStart = m_renderer && !m_rendererStarted;
+                if (!deferUntilRendererStart) {
                     emitBytes(osc11);
                 }
                 m_backgroundOsc11Active = true;
@@ -894,6 +891,9 @@ void TerminalEngine::setTerminalOutputEnabled(bool enabled) {
     }
     if (!enabled) {
         if (m_backgroundOsc11Active) {
+            if (m_originalBackgroundColor.isValid()) {
+                m_device.write(osc11Sequence(m_originalBackgroundColor));
+            }
             m_device.write(osc111Sequence());
             m_backgroundOsc11Active = false;
             m_appliedBackgroundColor = Color::Invalid;
@@ -1135,9 +1135,9 @@ void TerminalEngine::startRenderer() {
     m_renderer->start(m_rootWindow, m_device);
     m_rendererStarted = true;
     updateKittyKeyboard(); // proven in an earlier session; the new screen has its own stack
-    // Entering the alternate screen resets the background on some terminals
-    // (Windows Terminal), so the OSC 11 sent before startup is lost on the
-    // buffer the app actually draws on. Re-assert it now.
+    // Deliver deferred startup OSC 11 (after initial OSC 11;? query) and
+    // re-assert it after entering or leaving the alternate screen, which resets
+    // the background on some terminals (e.g. Windows Terminal).
     reapplyBackgroundColor();
 }
 

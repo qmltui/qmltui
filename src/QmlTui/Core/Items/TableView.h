@@ -37,6 +37,14 @@ class QMLTUI_CORE_EXPORT TableView : public Item {
     Q_PROPERTY(int selectedRow READ selectedRow WRITE setSelectedRow NOTIFY selectedRowChanged)
     Q_PROPERTY(
         int currentColumn READ currentColumn WRITE setCurrentColumn NOTIFY currentColumnChanged)
+    Q_PROPERTY(int firstVisibleColumn READ firstVisibleColumn WRITE setFirstVisibleColumn NOTIFY
+                   firstVisibleColumnChanged)
+    Q_PROPERTY(int visibleColumnCount READ visibleColumnCount NOTIFY visibleColumnsChanged)
+    Q_PROPERTY(int totalColumnCount READ totalColumnCount NOTIFY visibleColumnsChanged)
+    Q_PROPERTY(bool hasHiddenLeftColumns READ hasHiddenLeftColumns NOTIFY visibleColumnsChanged)
+    Q_PROPERTY(bool hasHiddenRightColumns READ hasHiddenRightColumns NOTIFY visibleColumnsChanged)
+    Q_PROPERTY(bool showScrollIndicators READ showScrollIndicators WRITE setShowScrollIndicators
+                   NOTIFY showScrollIndicatorsChanged)
     Q_PROPERTY(bool alternatingRows READ alternatingRows WRITE setAlternatingRows NOTIFY
                    alternatingRowsChanged)
     Q_PROPERTY(bool stretchLastColumn READ stretchLastColumn WRITE setStretchLastColumn NOTIFY
@@ -98,6 +106,17 @@ public:
 
     int currentColumn() const { return m_currentColumn; }
     void setCurrentColumn(int col);
+
+    int firstVisibleColumn() const { return m_firstVisibleColumn; }
+    void setFirstVisibleColumn(int col);
+
+    int visibleColumnCount() const { return m_visibleColumnCount; }
+    int totalColumnCount() const { return m_totalColumnCount; }
+    bool hasHiddenLeftColumns() const { return m_hasHiddenLeftColumns; }
+    bool hasHiddenRightColumns() const { return m_hasHiddenRightColumns; }
+
+    bool showScrollIndicators() const { return m_showScrollIndicators; }
+    void setShowScrollIndicators(bool show);
 
     bool alternatingRows() const { return m_alternatingRows; }
     void setAlternatingRows(bool alt);
@@ -166,6 +185,9 @@ signals:
     void modelChanged();
     void selectedRowChanged();
     void currentColumnChanged();
+    void firstVisibleColumnChanged();
+    void visibleColumnsChanged();
+    void showScrollIndicatorsChanged();
     void alternatingRowsChanged();
     void stretchLastColumnChanged();
 
@@ -323,6 +345,14 @@ private:
     int m_pendingSelectedRow = -1;
     int m_currentColumn = -1;
     int m_firstVisibleRow = 0;
+    int m_firstVisibleColumn = 0;
+    int m_maxFirstVisibleColumn = 0;
+    int m_visibleColumnCount = 0;
+    int m_totalColumnCount = 0;
+    bool m_hasHiddenLeftColumns = false;
+    bool m_hasHiddenRightColumns = false;
+    bool m_showScrollIndicators = false;
+    bool m_ensureCurrentColumnVisible = false;
     bool m_selectionKeepsCellColors = false;
     bool m_alternatingRows = false;
     bool m_stretchLastColumn = false;

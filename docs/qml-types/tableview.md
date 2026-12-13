@@ -27,6 +27,12 @@ Displays tabular models with aligned cells, custom delegates, and connected term
 | `model` | `var` |  | Holds the data model providing tabular entries: 2D array, TableModel, or QAbstractItemModel. |
 | `selectedRow` | `int` | `-1` | Holds the index of the currently selected row, or -1 if no row is selected. |
 | `currentColumn` | `int` | `-1` | Holds the index of the currently active column. |
+| `firstVisibleColumn` | `int` | `0` | Holds the index of the leftmost visible column for horizontal scrolling. |
+| `visibleColumnCount` | `int` | `0` | Read-only. Number of non-zero-width columns currently visible in the viewport. |
+| `totalColumnCount` | `int` | `0` | Read-only. Total number of non-zero-width columns in the table. |
+| `hasHiddenLeftColumns` | `bool` | `false` | Read-only. Whether at least one non-zero-width column is scrolled off to the left. |
+| `hasHiddenRightColumns` | `bool` | `false` | Read-only. Whether at least one non-zero-width column extends past the right edge. |
+| `showScrollIndicators` | `bool` | `false` | Draws `◀` / `▶` (or `<` / `>` in `Ascii` style) edge indicators on the header underline when columns overflow horizontally. |
 | `alternatingRows` | `bool` | `false` | Whether alternating rows use alternatingRowBackgroundColor. |
 | `stretchLastColumn` | `bool` | `false` | Automatically stretch the last column to fill remaining interior width. |
 | `headerColor` | `color` | `"default"` | Holds the foreground text color used for column headers. |
@@ -148,7 +154,10 @@ structural grid and border lines intact.
 Header content clicks emit `headerClicked`. Data content clicks select and
 activate the corresponding model row. Borders, separators, header underlines,
 and empty body space are not activation targets. Up/Down move one row;
-PageUp/PageDown move by the number of visible data rows.
+PageUp/PageDown move by the number of visible data rows; Left/Right move
+`currentColumn` and automatically pan `firstVisibleColumn` horizontally when
+columns extend past the viewport width. Horizontal mouse wheel and Shift+Wheel
+also pan `firstVisibleColumn`.
 
 The viewport is remembered rather than derived from the selection: moving the
 selection within the visible rows does not scroll, and the view moves only far

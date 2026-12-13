@@ -155,6 +155,11 @@ void TableView::setColumns(const QVariantList& columns) {
 void TableView::resetViewport() {
     m_firstVisibleRow = 0;
     m_topIndex = QPersistentModelIndex();
+    m_ensureCurrentColumnVisible = false;
+    if (m_firstVisibleColumn != 0) {
+        m_firstVisibleColumn = 0;
+        emit firstVisibleColumnChanged();
+    }
 }
 void TableView::clearSelection() {
     const Position previous{m_selectedRow, m_currentColumn};
@@ -336,10 +341,26 @@ void TableView::setCurrentColumn(int column) {
     if (m_currentColumn == normalized) return;
     const Position previous{m_selectedRow, m_currentColumn};
     m_currentColumn = normalized;
+    m_ensureCurrentColumnVisible = (normalized >= 0);
     m_currentIndex = sourceIndex(m_selectedRow, (std::max)(0, m_currentColumn));
     emit currentColumnChanged();
     refreshDelegateStates(previous);
-    markDirty(DirtyFlag::LayoutDirty | DirtyFlag::SelfDirty);
+    forceLayout();
+}
+void TableView::setFirstVisibleColumn(int col) {
+    const int maxIdx = (std::max)(0, columnCount() - 1);
+    const int clamped = std::clamp(col, 0, maxIdx);
+    m_ensureCurrentColumnVisible = false;
+    if (m_firstVisibleColumn == clamped) return;
+    m_firstVisibleColumn = clamped;
+    emit firstVisibleColumnChanged();
+    forceLayout();
+}
+void TableView::setShowScrollIndicators(bool show) {
+    if (m_showScrollIndicators == show) return;
+    m_showScrollIndicators = show;
+    emit showScrollIndicatorsChanged();
+    markDirty();
 }
 void TableView::synchronizeSelection() {
     if (m_selectedRow < 0) {
@@ -678,15 +699,45 @@ void TableView::resolveColumns() {
     m_geometry.clear();
     m_separators.clear();
     const auto view = viewGeometry();
-    if (view.width <= 0 || view.height <= 0) return;
-    qint64 x = view.left;
-    bool overscan = false;
     const int count = columnCount();
+
+    auto updateVisibleMetrics = [&](int visibleCount, int totalCount, bool hiddenLeft,
+                                    bool hiddenRight) {
+        if (m_visibleColumnCount != visibleCount || m_totalColumnCount != totalCount ||
+            m_hasHiddenLeftColumns != hiddenLeft || m_hasHiddenRightColumns != hiddenRight) {
+            m_visibleColumnCount = visibleCount;
+            m_totalColumnCount = totalCount;
+            m_hasHiddenLeftColumns = hiddenLeft;
+            m_hasHiddenRightColumns = hiddenRight;
+            emit visibleColumnsChanged();
+        }
+    };
+
+    if (view.width <= 0 || view.height <= 0 || count <= 0) {
+        m_maxFirstVisibleColumn = 0;
+        if (m_firstVisibleColumn != 0) {
+            m_firstVisibleColumn = 0;
+            emit firstVisibleColumnChanged();
+        }
+        updateVisibleMetrics(0, 0, false, false);
+        return;
+    }
+
     // A C++ model without descriptors or a width provider shares the width
     // evenly; the last column absorbs the remainder.
     const bool fillFromModel =
         m_columns.isEmpty() && m_cppModel && !m_columnWidthProvider.isCallable();
     const int contentWidth = (std::max)(0, view.width - (m_showColumnGrid ? count - 1 : 0));
+
+    QList<QVariant> unpackedColumns;
+    QList<QVariantMap> descriptors;
+    QList<int> colWidths;
+    unpackedColumns.reserve(count);
+    descriptors.reserve(count);
+    colWidths.reserve(count);
+
+    int totalNonZero = 0;
+    int lastNonZero = -1;
     for (int column = 0; column < count; ++column) {
         const QVariant value = column < m_columns.size() ? unpack(m_columns[column]) : QVariant();
         QVariantMap descriptor = value.toMap();
@@ -696,23 +747,105 @@ void TableView::resolveColumns() {
                 QStringLiteral("width"),
                 column == count - 1 ? (std::max)(1, contentWidth - share * (count - 1)) : share);
         }
-        int columnWidth = resolveColumnWidth(column, descriptor);
-        if (columnWidth == 0) continue;
+        const int columnWidth = resolveColumnWidth(column, descriptor);
+        unpackedColumns.append(value);
+        descriptors.append(descriptor);
+        colWidths.append(columnWidth);
+        if (columnWidth > 0) {
+            ++totalNonZero;
+            lastNonZero = column;
+        }
+    }
+
+    // Smallest starting column from which all remaining non-zero columns fit
+    // inside view.width (or lastNonZero if that column alone exceeds view.width).
+    int maxFirst = 0;
+    if (lastNonZero >= 0) {
+        maxFirst = lastNonZero;
+        qint64 tailWidth = colWidths[lastNonZero];
+        for (int c = lastNonZero - 1; c >= 0; --c) {
+            if (colWidths[c] <= 0) continue;
+            const qint64 added = colWidths[c] + (m_showColumnGrid ? 1 : 0);
+            if (tailWidth + added <= view.width) {
+                tailWidth += added;
+                maxFirst = c;
+            } else {
+                break;
+            }
+        }
+    }
+    m_maxFirstVisibleColumn = maxFirst;
+
+    int first = std::clamp(m_firstVisibleColumn, 0, maxFirst);
+    const bool ensureCurrent = std::exchange(m_ensureCurrentColumnVisible, false);
+    if (ensureCurrent && m_currentColumn >= 0 && m_currentColumn < count &&
+        colWidths[m_currentColumn] > 0) {
+        if (m_currentColumn < first) {
+            first = m_currentColumn;
+        } else {
+            auto rightEdgeFrom = [&](int startCol, int targetCol) -> qint64 {
+                qint64 pos = 0;
+                bool placed = false;
+                for (int c = startCol; c <= targetCol; ++c) {
+                    if (colWidths[c] <= 0) continue;
+                    if (m_showColumnGrid && placed) ++pos;
+                    pos += colWidths[c];
+                    placed = true;
+                }
+                return pos;
+            };
+            while (first < m_currentColumn && rightEdgeFrom(first, m_currentColumn) > view.width) {
+                int next = first + 1;
+                while (next < m_currentColumn && colWidths[next] <= 0)
+                    ++next;
+                first = next;
+            }
+        }
+        first = std::clamp(first, 0, maxFirst);
+    }
+
+    if (first != m_firstVisibleColumn) {
+        m_firstVisibleColumn = first;
+        emit firstVisibleColumnChanged();
+    }
+
+    bool hiddenLeft = false;
+    for (int c = 0; c < first; ++c) {
+        if (colWidths[c] > 0) {
+            hiddenLeft = true;
+            break;
+        }
+    }
+
+    qint64 x = view.left;
+    bool overscan = false;
+    int visibleCount = 0;
+    bool hiddenRight = false;
+    int lastProcessed = first - 1;
+
+    for (int column = first; column < count; ++column) {
+        int columnWidth = colWidths[column];
+        if (columnWidth == 0) {
+            lastProcessed = column;
+            continue;
+        }
+        const QVariant& value = unpackedColumns[column];
+        const QVariantMap& descriptor = descriptors[column];
         if (m_showColumnGrid && !m_geometry.isEmpty()) {
             if (x + 1 < view.right()) m_separators.append(int(x));
             ++x;
         }
-        if (x > (std::numeric_limits<int>::max)()) break;
+        if (x > (std::numeric_limits<int>::max)()) {
+            hiddenRight = true;
+            break;
+        }
 
         const bool shouldStretch = (m_stretchLastColumn && column == count - 1) ||
                                    descriptor.value(QStringLiteral("stretch")).toBool();
         if (shouldStretch) {
             int subsequentWidth = 0;
             for (int next = column + 1; next < count; ++next) {
-                const QVariant nextVal =
-                    next < m_columns.size() ? unpack(m_columns[next]) : QVariant();
-                const QVariantMap nextDesc = nextVal.toMap();
-                const int nextW = resolveColumnWidth(next, nextDesc);
+                const int nextW = colWidths[next];
                 if (nextW > 0) {
                     subsequentWidth += nextW;
                     if (m_showColumnGrid) subsequentWidth += 1;
@@ -767,13 +900,30 @@ void TableView::resolveColumns() {
         m_geometry.append({column, int(x), columnWidth, title, alignment, leftPadding, rightPadding,
                            descriptor.value(QStringLiteral("headerAlign"), alignment).toString(),
                            columnFg, columnBg, hasColumnFg, hasColumnBg, columnFgFn, columnBgFn});
+        lastProcessed = column;
+        if (x < view.right()) ++visibleCount;
+        if (x + columnWidth > view.right()) hiddenRight = true;
         if (overscan) break;
         x += columnWidth;
         if (x >= view.right()) {
-            if (x > (std::numeric_limits<int>::max)()) break;
+            if (x > (std::numeric_limits<int>::max)()) {
+                hiddenRight = true;
+                break;
+            }
             overscan = true;
         }
     }
+
+    if (!hiddenRight) {
+        for (int c = lastProcessed + 1; c < count; ++c) {
+            if (colWidths[c] > 0) {
+                hiddenRight = true;
+                break;
+            }
+        }
+    }
+
+    updateVisibleMetrics(visibleCount, totalNonZero, hiddenLeft, hiddenRight);
 }
 QVariant TableView::cellRawValue(int row, int col) const {
     if (m_cppModel) {
@@ -1642,7 +1792,32 @@ void TableView::paintOverlay(TextGridBuffer& buffer, int absX, int absY,
     };
     if (headerRows() && view.height > 0) {
         verticals(view.top);
-        if (view.height > 1) divider(view.top + 1);
+        if (view.height > 1) {
+            divider(view.top + 1);
+            if (m_showScrollIndicators && view.width > 0) {
+                const uint32_t indFg = m_headerColor.isValid() ? m_resolvedHeaderColor : gridFg;
+                const QString leftGlyph =
+                    (m_gridStyle == Ascii) ? QStringLiteral("<") : QStringLiteral("◀");
+                const QString rightGlyph =
+                    (m_gridStyle == Ascii) ? QStringLiteral(">") : QStringLiteral("▶");
+                const int divY = absY + view.top + 1;
+                if (divY >= clip.y && divY < clip.y + clip.height) {
+                    if (m_hasHiddenLeftColumns && clip.contains(absX + view.left, divY)) {
+                        buffer.writeText(absX + view.left, divY, leftGlyph, indFg, 0,
+                                         TextAttribute::Bold);
+                    }
+                    if (m_hasHiddenRightColumns && view.width > 1 &&
+                        clip.contains(absX + view.right() - 1, divY)) {
+                        buffer.writeText(absX + view.right() - 1, divY, rightGlyph, indFg, 0,
+                                         TextAttribute::Bold);
+                    } else if (m_hasHiddenRightColumns && !m_hasHiddenLeftColumns &&
+                               view.width == 1 && clip.contains(absX + view.left, divY)) {
+                        buffer.writeText(absX + view.left, divY, rightGlyph, indFg, 0,
+                                         TextAttribute::Bold);
+                    }
+                }
+            }
+        }
     }
     if (m_showRowGrid) {
         for (int r = 0; r < view.capacity; ++r) {
@@ -1733,6 +1908,22 @@ void TableView::mousePressEvent(MouseEvent* event) {
     }
 }
 void TableView::wheelEvent(MouseEvent* event) {
+    const int horizDelta =
+        event->wheelDeltaX() != 0
+            ? event->wheelDeltaX()
+            : ((event->modifiers() & Qt::ShiftModifier) ? -event->wheelDeltaY() : 0);
+    if (horizDelta != 0) {
+        if ((focusPolicy() & (Qt::ClickFocus | Qt::WheelFocus)) && !focus()) setFocus(true);
+        const int maxFirst =
+            m_geometryDirty ? (std::max)(0, columnCount() - 1) : m_maxFirstVisibleColumn;
+        const int step = horizDelta > 0 ? 1 : -1;
+        const int nextFirst = std::clamp(m_firstVisibleColumn + step, 0, maxFirst);
+        if (nextFirst != m_firstVisibleColumn) {
+            setFirstVisibleColumn(nextFirst);
+        }
+        event->setAccepted(true);
+        return;
+    }
     if (event->wheelDeltaY() == 0) return;
     if ((focusPolicy() & (Qt::ClickFocus | Qt::WheelFocus)) && !focus()) setFocus(true);
     const int visibleRows = viewGeometry().capacity;

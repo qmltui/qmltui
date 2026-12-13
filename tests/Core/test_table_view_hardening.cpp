@@ -1656,6 +1656,98 @@ private slots:
         sendKey(Qt::Key_Right);
         QCOMPARE(f.table->currentColumn(), 2);
     }
+
+    void horizontalColumnScrollingAndIndicators() {
+        QStandardItemModel model(3, 5);
+        for (int r = 0; r < 3; ++r)
+            for (int c = 0; c < 5; ++c)
+                model.setData(model.index(r, c), QStringLiteral("r%1c%2").arg(r).arg(c));
+
+        TableFixture f;
+        QVERIFY(f.createBody(
+            &model,
+            QStringLiteral("showScrollIndicators: true; "
+                           "columns: ["
+                           "{title:'C0',width:10},{title:'C1',width:10},{title:'C2',width:10},"
+                           "{title:'C3',width:10},{title:'C4',width:10}];"),
+            6));
+        f.table->setWidth(24);
+        QVERIFY(f.buffer.resize(24, 6));
+        f.table->setSelectedRow(0);
+        f.table->setCurrentColumn(0);
+        f.paint();
+
+        auto rowText = [&](int y) {
+            QString out;
+            for (int x = 0; x < f.buffer.width(); ++x)
+                out += QString::fromUtf8(f.buffer.cellAt(x, y).character());
+            return out;
+        };
+
+        QCOMPARE(f.table->firstVisibleColumn(), 0);
+        QCOMPARE(f.table->totalColumnCount(), 5);
+        QCOMPARE(f.table->visibleColumnCount(), 3); // C0 (0..9), C1 (10..19), C2 (20..23 partial)
+        QCOMPARE(f.table->hasHiddenLeftColumns(), false);
+        QCOMPARE(f.table->hasHiddenRightColumns(), true);
+        QCOMPARE(rowText(0).left(12).trimmed(), QStringLiteral("C0        C1"));
+        // Right scroll indicator appears on the right edge of the header underline (y=1)
+        QCOMPARE(QString::fromUtf8(f.buffer.cellAt(23, 1).character().toByteArray()),
+                 QStringLiteral("▶"));
+
+        // Stepping currentColumn with Right keeps firstVisibleColumn at 0 while C1 fits,
+        // then pans when C2 extends past the right edge (width 24).
+        auto sendKey = [&](int key) {
+            KeyEvent ev(key, QString(), Qt::NoModifier);
+            f.table->keyPressEvent(&ev);
+            QVERIFY(ev.isAccepted());
+            f.paint();
+        };
+        sendKey(Qt::Key_Right); // C1 fits in [0, 24)
+        QCOMPARE(f.table->currentColumn(), 1);
+        QCOMPARE(f.table->firstVisibleColumn(), 0);
+
+        sendKey(Qt::Key_Right); // C2 ends at 30 > 24 -> pans to firstVisibleColumn = 1
+        QCOMPARE(f.table->currentColumn(), 2);
+        QCOMPARE(f.table->firstVisibleColumn(), 1);
+        QCOMPARE(f.table->hasHiddenLeftColumns(), true);
+        QCOMPARE(f.table->hasHiddenRightColumns(), true);
+        QCOMPARE(QString::fromUtf8(f.buffer.cellAt(0, 1).character().toByteArray()),
+                 QStringLiteral("◀"));
+        QCOMPARE(QString::fromUtf8(f.buffer.cellAt(23, 1).character().toByteArray()),
+                 QStringLiteral("▶"));
+        QVERIFY(rowText(2).contains(QStringLiteral("r0c1")));
+        QVERIFY(rowText(2).contains(QStringLiteral("r0c2")));
+        QVERIFY(!rowText(2).contains(QStringLiteral("r0c0")));
+
+        // Pan all the way to C4 -> firstVisibleColumn clamps at maxFirst = 3 (C3 + C4 = 20 <= 24)
+        sendKey(Qt::Key_Right); // C3
+        sendKey(Qt::Key_Right); // C4
+        QCOMPARE(f.table->currentColumn(), 4);
+        QCOMPARE(f.table->firstVisibleColumn(), 3);
+        QCOMPARE(f.table->hasHiddenLeftColumns(), true);
+        QCOMPARE(f.table->hasHiddenRightColumns(), false);
+        QVERIFY(rowText(2).contains(QStringLiteral("r0c3")));
+        QVERIFY(rowText(2).contains(QStringLiteral("r0c4")));
+
+        // Shift+Wheel pans left, horizontal wheel pans right
+        MouseEvent wheelLeft(MouseEvent::Type::Wheel, 2, 2, 0, Qt::ShiftModifier, 0, 1);
+        f.table->wheelEvent(&wheelLeft);
+        f.paint();
+        QCOMPARE(f.table->firstVisibleColumn(), 2);
+
+        MouseEvent wheelRight(MouseEvent::Type::Wheel, 2, 2, 0, Qt::NoModifier, 1, 0);
+        f.table->wheelEvent(&wheelRight);
+        f.paint();
+        QCOMPARE(f.table->firstVisibleColumn(), 3);
+
+        // Widening the viewport clamps firstVisibleColumn back to 0 when all columns fit
+        f.table->setWidth(60);
+        QVERIFY(f.buffer.resize(60, 6));
+        f.paint();
+        QCOMPARE(f.table->firstVisibleColumn(), 0);
+        QCOMPARE(f.table->hasHiddenLeftColumns(), false);
+        QCOMPARE(f.table->hasHiddenRightColumns(), false);
+    }
 };
 
 QTEST_MAIN(TestTableViewHardening)

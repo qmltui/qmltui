@@ -974,6 +974,18 @@ void Item::layoutSubtree() {
         updateLayout();
         if (!selfGuard) return;
     }
+    if (m_d->dirtyFlags.testFlag(DirtyFlag::DescendantLayoutDirty)) {
+        m_d->dirtyFlags &= ~DirtyFlags(DirtyFlag::DescendantLayoutDirty);
+        const QList<Item*>& settleChildren = stackingChildren();
+        QVarLengthArray<QPointer<Item>, 16> pending;
+        pending.reserve(settleChildren.size());
+        for (Item* child : settleChildren)
+            pending.append(child);
+        for (const QPointer<Item>& childGuard : pending) {
+            if (Item* childItem = childGuard.data()) childItem->layoutSubtree();
+            if (!selfGuard) return;
+        }
+    }
     m_d->dirtyFlags &= ~DirtyFlags(DirtyFlag::DescendantLayoutDirty);
     (void)ensureSubtreeBounds();
 }

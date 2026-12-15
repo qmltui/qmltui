@@ -32,6 +32,7 @@ dependency. `AGENTS.md` forbids it.
 import QmlTui                 // Terminal, Item, Rectangle, Text, views, layouts, Canvas
 import QmlTui.Controls        // Button, Panel, CheckBox, Slider, Dialog, TabBar, ...
 // Official add-on modules (fetched separately; see docs/addons.md):
+// import QmlTui.Dock         // DockWorkspace, SplitView, Drawer (qmltui/dock)
 // import QmlTui.Image        // Image, AnimatedSprite (qmltui/image)
 
 // Qt foundational modules
@@ -281,9 +282,9 @@ toolkits. Status badges, calendars, and banner text are recipes under
 no framework palette singleton: colors are configured per item and shared across
 an application via QML bindings and reusable components.
 
-Official add-ons (`QmlTui.Image`, `QmlTui.Charts`, `QmlTui.Markdown`,
-`QmlTui.PtyView`, `QmlTui.TVision`) live in separate repositories; see
-`docs/addons.md`.
+Official add-ons (`QmlTui.Dock`, `QmlTui.Markdown`, `QmlTui.Charts`,
+`QmlTui.PtyView`, `QmlTui.Image`, `QmlTui.TVision`) live in separate
+repositories; see `docs/addons.md`.
 
 ## 7. Checklist
 

@@ -44,7 +44,7 @@
 - **Retained-Mode Cell Scene Graph**: Declare layouts, box-drawing borders, focus chains, `State`s, `Transition`s, and `Behavior` animations in QML. Property changes mark only affected subtrees dirty, paint into a double-buffered 24-byte [`Cell`](docs/cpp-classes/cell.md) grid, and emit minimal synchronized ANSI/SGR diffs.
 - **Full-Screen (`AltScreen`) & Scrollback (`Inline`) Modes**: Build full-viewport applications (`Terminal.AltScreen`) or interactive CLI and coding-agent sessions (`Terminal.Inline` + [`Scrollback`](docs/qml-types/scrollback.md)) that commit output directly to native terminal scrollback.
 - **Shared C++ & Python Models**: Drive virtualized `ListView`, `TableView`, `TreeView`, and `GridView` components from `QAbstractItemModel` and `QSortFilterProxyModel` in C++, or host QmlTui from Python via [`PySide6`](examples/recipes/pyside6/) without custom C++ bindings.
-- **Controls, Sub-Cell Plotting & Official Add-ons**: Includes [`QmlTui.Controls`](docs/qml-types/index.md) (`Button`, `Panel`, `Dialog`, `TabBar`, `Slider`, `Sparkline`, and more), sub-cell Braille/block [`Canvas`](docs/qml-types/canvas.md) drawing, plus standalone [official add-ons](docs/addons.md) for Kitty/Sixel/half-block [`Image`](docs/addons.md#qmltui-image) rendering, embedded PTY shells, Markdown, charting, and Turbo Vision MDI.
+- **Controls, Sub-Cell Plotting & Official Add-ons**: Includes [`QmlTui.Controls`](docs/qml-types/index.md) (`Button`, `Panel`, `Dialog`, `TabBar`, `Slider`, `Sparkline`, and more), sub-cell Braille/block [`Canvas`](docs/qml-types/canvas.md) drawing, plus standalone [official add-ons](docs/addons.md) for tiling workspaces and drawers ([`Dock`](docs/addons.md#qmltui-dock)), Markdown, charting, embedded PTY shells, Kitty/Sixel/half-block [`Image`](docs/addons.md#qmltui-image) rendering, and Turbo Vision MDI.
 - **Headless Testing & Agentic Loop**: Link [`QmlTui::Runner`](docs/cpp-classes/runner.md) under `BUILD_TESTING` to drive input deterministically on a virtual clock, assert UTF-8 frames and SGR styles in CTest, audit idle repaint budgets, and record `.cast` demos without a PTY.
 
 ## Hello, World!
@@ -177,11 +177,12 @@ See [Official Add-on Modules](docs/addons.md) for CMake `FetchContent` / `find_p
 
 | QML Import | Repository & Target | License | Summary |
 | :--- | :--- | :--- | :--- |
-| `import QmlTui.TVision` | [`qmltui/tvision`](https://github.com/qmltui/tvision) (`QmlTui::TVision`) | `BSD-3-Clause` | Borland Turbo Vision-inspired MDI windowing (`TvDesktop`, `TvWindow`, `TvMenuBar`, `TvDialog`, `TvPalette`) |
+| `import QmlTui.Dock` | [`qmltui/dock`](https://github.com/qmltui/dock) (`QmlTui::Dock`) | `BSD-3-Clause` | Tiling split-pane workspace, tabbed dock groups, standalone `SplitView`, and edge `Drawer` (`DockWorkspace`, `DockSplit`, `DockGroup`, `DockPane`, `DockKeymap`) |
 | `import QmlTui.Markdown` | [`qmltui/markdown`](https://github.com/qmltui/markdown) (`QmlTui::Markdown`) | `BSD-3-Clause` | CommonMark/GFM via `md4qt` (`MdDoc`, `MdView`, inline `MdBlock`, OSC 8 links, 13-language `SyntaxHighlighter`) |
 | `import QmlTui.Charts` | [`qmltui/charts`](https://github.com/qmltui/charts) (`QmlTui::Charts`) | `BSD-3-Clause` | Zero-dependency charting (`ChartView`, line/area/scatter/bar series, `TimeSeriesModel`, `Heatmap`, `Gauge`) |
 | `import QmlTui.PtyView` | [`qmltui/ptyview`](https://github.com/qmltui/ptyview) (`QmlTui::PtyView`) | `BSD-3-Clause` | Embedded Unix PTY viewport (`PtyView`) backed by POSIX `openpty` and `libvterm` on Linux and macOS |
 | `import QmlTui.Image` | [`qmltui/image`](https://github.com/qmltui/image) (`QmlTui::Image`) | `BSD-3-Clause` | Raster `Image`, `AnimatedSprite`, and `ImageProvider` via Kitty, Sixel, or Unicode half-block/Braille (`Qt6::Gui`, `Qt6::Network`) |
+| `import QmlTui.TVision` | [`qmltui/tvision`](https://github.com/qmltui/tvision) (`QmlTui::TVision`) | `BSD-3-Clause` | Borland Turbo Vision-inspired MDI windowing (`TvDesktop`, `TvWindow`, `TvMenuBar`, `TvDialog`, `TvPalette`) |
 
 ## Headless Testing
 

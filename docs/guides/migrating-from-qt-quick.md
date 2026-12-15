@@ -69,6 +69,7 @@ Terminal {
 - **Auto-clipping**: `RowLayout`, `ColumnLayout`, and `GridLayout` default `clip: true` so overflowing children do not bleed over adjacent panes.
 - **Stretch factors**: `Layout.horizontalStretch` and `Layout.verticalStretch` default to `1` (participating equally when `fillWidth` / `fillHeight` is enabled).
 - **No `Layout` margin properties**: [`Layout`](../qml-types/layout.md) does not provide `Layout.margins`, `Layout.leftMargin`, `Layout.rightMargin`, `Layout.topMargin`, or `Layout.bottomMargin`. Control whitespace with `spacing` on the layout container, `padding` on a surrounding `Rectangle` or `Panel`, or an explicit spacer `Item`.
+- **Resizable splits, tiling workspaces, and drawers**: For Qt Quick Controls' `SplitView` and `Drawer`, or multi-pane tabbed tiling workspaces, use the standalone [`QmlTui.Dock`](../addons.md#qmltui-dock) add-on (`SplitView`, `Drawer`, and `DockWorkspace`).
 
 ## Virtualized Views and Models
 

@@ -14,7 +14,7 @@ A visible border occupies 1 cell on each outer edge:
 
 ## Positioners (`Row`, `Column`) and Layout Engines (`*Layout`)
 
-Use [`Row`](../qml-types/row.md) and [`Column`](../qml-types/column.md) when stacking items of known or implicit size with uniform `spacing` and `padding`. Use [`RowLayout`](../qml-types/rowlayout.md), [`ColumnLayout`](../qml-types/columnlayout.md), [`GridLayout`](../qml-types/gridlayout.md), and [`StackLayout`](../qml-types/stacklayout.md) when children need proportional stretching or attached [`Layout`](../qml-types/layout.md) constraints (`Layout.fillWidth`, `Layout.fillHeight`, `Layout.preferredWidth`, `Layout.minimumWidth`, `Layout.maximumWidth`).
+Use [`Row`](../qml-types/row.md) and [`Column`](../qml-types/column.md) when stacking items of known or implicit size with uniform `spacing` and `padding`. Use [`RowLayout`](../qml-types/rowlayout.md), [`ColumnLayout`](../qml-types/columnlayout.md), [`GridLayout`](../qml-types/gridlayout.md), and [`StackLayout`](../qml-types/stacklayout.md) when children need proportional stretching or attached [`Layout`](../qml-types/layout.md) constraints (`Layout.fillWidth`, `Layout.fillHeight`, `Layout.preferredWidth`, `Layout.minimumWidth`, `Layout.maximumWidth`). For interactive resizable splits (`SplitView`), multi-pane tabbed tiling workspaces (`DockWorkspace`), or collapsible edge drawers (`Drawer`), use the standalone [`QmlTui.Dock`](../addons.md#qmltui-dock) add-on.
 
 ```qml
 pragma ComponentBehavior: Bound

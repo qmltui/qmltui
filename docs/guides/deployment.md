@@ -28,7 +28,7 @@ QmlTui's library code (`src/`, `tests/`, `tools/`) is licensed under **`LGPL-3.0
      - State in your documentation, installer, or `--version` / `--licenses` output that the application uses **QmlTui** and **Qt 6** under `LGPL-3.0-only`, preserving copyright notices.
      - Include QmlTui's `LICENSE.md`, `THIRD-PARTY.md`, and `LICENSES/LGPL-3.0-only.txt` (and `utf8proc-LICENSE` when using bundled `utf8proc`). QmlTui's [`LICENSES/LGPL-3.0-only.txt`](../../LICENSES/LGPL-3.0-only.txt) already contains **both** the GNU LGPL v3 and the complete verbatim GNU GPL v3 text required by LGPLv3 §4(b).
      - Include Qt 6's LGPL-3.0 notice and third-party attributions (for example, the Unicode/ICU license notice when bundling Qt's `libicu*` libraries on Linux).
-     - Include `BSD-3-Clause` (and upstream third-party) notices for any official QmlTui add-ons you link (`QmlTui.Charts`, `QmlTui.Markdown` + `md4qt`, `QmlTui.PtyView` + `libvterm`, `QmlTui.TVision`).
+     - Include `BSD-3-Clause` (and upstream third-party) notices for any official QmlTui add-ons you link (`QmlTui.Dock`, `QmlTui.Markdown` + `md4qt`, `QmlTui.Charts`, `QmlTui.PtyView` + `libvterm`, `QmlTui.Image`, `QmlTui.TVision`).
   4. **Make Corresponding Source and build settings available:** Provide the exact source code (or a download URL / 3-year written offer) for the Qt 6 and QmlTui revisions you shipped—including any patches—along with the compiler ABI, Qt version, and `QMLTUI_ENABLE_PRIVATE_QT` (`ON` or `OFF`) setting needed to rebuild drop-in replacement libraries.
   5. **Do not block library replacement or debugging:**
      - Your EULA must not forbid reverse engineering for debugging modifications to QmlTui or Qt (LGPLv3 §4(d)).

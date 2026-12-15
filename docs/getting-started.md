@@ -5,7 +5,7 @@ Build a standalone QmlTui terminal application with CMake, bind a C++ `QObject` 
 > [!TIP]
 > **Prefer a ready-to-run starter repo?** Create a project from **[`qmltui/template`](https://github.com/qmltui/template)** ([Use this template](https://github.com/qmltui/template/generate)) with `find_package` + `FetchContent`, `CMakePresets.json`, `QmlTui.Controls`, a C++ controller, `Runner` tests, editor configs, and CI.
 
-For `find_package(QmlTui)` installation, optional tooling (`Runner`), CMake options, and runtime environment variables, see [Build Configuration and Installation](build-configuration.md). For raster images (`QmlTui.Image`) and other add-ons, see [Official Add-on Modules](addons.md).
+For `find_package(QmlTui)` installation, optional tooling (`Runner`), CMake options, and runtime environment variables, see [Build Configuration and Installation](build-configuration.md). For tiling workspaces (`QmlTui.Dock`), raster images (`QmlTui.Image`), and other add-ons, see [Official Add-on Modules](addons.md).
 
 ## Prerequisites
 

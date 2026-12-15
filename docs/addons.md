@@ -8,11 +8,12 @@ All official add-ons are licensed under **`BSD-3-Clause`**, share the same `Fetc
 
 | Module | QML Import | CMake Target | `find_package` Package | External Dependencies | Platforms |
 | :--- | :--- | :--- | :--- | :--- | :--- |
-| **[QmlTui TVision](#qmltui-tvision)** | `import QmlTui.TVision` | `QmlTui::TVision` | `QmlTuiTVision` | None | Linux, macOS, Windows |
+| **[QmlTui Dock](#qmltui-dock)** | `import QmlTui.Dock` | `QmlTui::Dock` | `QmlTuiDock` | None | Linux, macOS, Windows |
 | **[QmlTui Markdown](#qmltui-markdown)** | `import QmlTui.Markdown` | `QmlTui::Markdown` | `QmlTuiMarkdown` | KDE `md4qt` (auto-fetched or system) | Linux, macOS, Windows |
 | **[QmlTui Charts](#qmltui-charts)** | `import QmlTui.Charts` | `QmlTui::Charts` | `QmlTuiCharts` | None | Linux, macOS, Windows |
 | **[QmlTui PtyView](#qmltui-ptyview)** | `import QmlTui.PtyView` | `QmlTui::PtyView` | `QmlTuiPtyView` | `libvterm >= 0.3` (auto-fetched or system) | Linux, macOS (POSIX `openpty`) |
 | **[QmlTui Image](#qmltui-image)** | `import QmlTui.Image` | `QmlTui::Image` | `QmlTuiImage` | `Qt6::Gui`, `Qt6::Network` | Linux, macOS, Windows |
+| **[QmlTui TVision](#qmltui-tvision)** | `import QmlTui.TVision` | `QmlTui::TVision` | `QmlTuiTVision` | None | Linux, macOS, Windows |
 
 ## Consuming an Add-on in CMake
 
@@ -51,27 +52,26 @@ ctest --test-dir build -LE Demo --output-on-failure
 cmake --install build --prefix /path/to/qmltui-prefix
 ```
 
-Downstream projects can then consume the installed package with `find_package(QmlTuiCharts 0.6 REQUIRED)` (or `QmlTuiTVision`, `QmlTuiMarkdown`, `QmlTuiPtyView`, `QmlTuiImage`) and link the corresponding `QmlTui::*` target.
+Downstream projects can then consume the installed package with `find_package(QmlTuiCharts 0.6 REQUIRED)` (or `QmlTuiDock`, `QmlTuiMarkdown`, `QmlTuiPtyView`, `QmlTuiImage`, `QmlTuiTVision`) and link the corresponding `QmlTui::*` target.
 
 > **Packaging & License Notices**: When bundling applications that link official add-ons, include each add-on's `BSD-3-Clause` notice (and upstream third-party notices for `md4qt` or `libvterm` when applicable). See [Deployment and LGPL-3.0 Compliance](guides/deployment.md).
 
 ---
 
-## QmlTui TVision
+## QmlTui Dock
 
-Borland Turbo Vision-inspired **Multi-Document Interface (MDI)** desktop windowing, pull-down menus, tilde-mnemonics (`~F~ile`), 3D beveled buttons, modal dialogs, built-in and custom palettes, and custom `TextGridBuffer` primitives built natively on QmlTui's retained-mode scene graph.
+Retained-mode terminal tiling workspaces, tabbed dock groups, standalone resizable `SplitView` containers, and collapsible edge `Drawer` panels built natively on QmlTui's scene graph with shared single-cell junction borders.
 
-- **Repository**: [`qmltui/tvision`](https://github.com/qmltui/tvision) ([Overview](https://github.com/qmltui/tvision/blob/main/docs/index.md) · [Custom Themes](https://github.com/qmltui/tvision/blob/main/docs/themes.md) · [API Reference](https://github.com/qmltui/tvision/blob/main/docs/reference.md))
-- **Import / Target**: `import QmlTui.TVision` · `QmlTui::TVision` (`DEPENDENCIES TARGET QmlTuiTVision`)
-- **Example**: [`examples/hello_tvision/`](https://github.com/qmltui/tvision/tree/main/examples/hello_tvision) (`tvision_hello`)
-- **Used in showcase**: [`turbo_hex`](https://github.com/qmltui/apps/tree/main/apps/turbo_hex) (multi-window hex & binary inspector)
+- **Repository**: [`qmltui/dock`](https://github.com/qmltui/dock) ([Overview](https://github.com/qmltui/dock/blob/main/docs/index.md) · [Guides & Patterns](https://github.com/qmltui/dock/blob/main/docs/guide.md) · [API Reference](https://github.com/qmltui/dock/blob/main/docs/reference.md))
+- **Import / Target**: `import QmlTui.Dock` · `QmlTui::Dock` (`DEPENDENCIES TARGET QmlTuiDock`)
+- **Example**: [`examples/hello_dock/`](https://github.com/qmltui/dock/tree/main/examples/hello_dock) (`dock_hello`)
 - **Dependencies**: None beyond Qt 6.8+ (`Qt6::Core`, `Qt6::Qml`), `QmlTui::Core`, and `QmlTui::Controls`
 
 ### Key Types
 
-- **MDI workspace & chrome**: `TvDesktop` (overlapping `TvWindow` management, z-order activation, `1..9` numbering, `Tile`, `Cascade`, `F5` zoom, `F6` cycling), `TvWindow` (draggable, resizable, zoomable, closable window with `Ctrl+F5` keyboard move/resize), `TvMenuBar`, `TvMenu`, `TvStatusLine`, `TvDialog`, and `TvButton`.
-- **Theming & mnemonics**: `TvPalette` with four built-in themes (`BorlandBlueTheme`, `TurboCyanTheme`, `DarkDosTheme`, `MonochromeTheme`), `TvTheme` singleton (supports declarative QML themes, dynamic JS/JSON theme maps, and per-window/per-dialog `palette` overrides), and `TvMnemonic`.
-- **C++ primitives**: `TvDesktopSurface` (single-pass stippled desktop fill), `TvDropShadow` (translucent cell-darkening shadow preserving underlying glyphs), and `TvDragHandle`.
+- **Tiling BSP workspace**: `DockWorkspace` (hybrid declarative and dynamic C++ BSP layout engine with single-pass shared 1-cell junction borders, inline or dedicated header rows, mouse sash resizing, drag-and-drop tab reordering and 5-zone/root-edge docking, `AutoCollapse` / `AutoStack` / `Clamp` narrow-viewport policies, opt-in collapsed bottom bar, discrete animations, and JSON `saveLayout()` / `restoreLayout()`), `DockSplit`, `DockGroup`, and `DockPane` (`FocusScope`-based pane preserving focus and widget state across topology changes).
+- **Standalone splits & drawers**: `SplitView` (standalone 1D horizontal/vertical resizable split container with live or ghost resizing, keyboard `resizeMode`, and collapsible panes), `Split` attached sizing/collapse constraints (`Split.minimumWidth`, `Split.preferredWidth`, `Split.fillWidth`, `Split.ratio`, `Split.collapsible`, `Split.collapsed`, `Split.collapsePriority`), and `Drawer` (edge-anchored panel supporting `Drawer.Overlay` and `Drawer.Inline` modes with edge resizing).
+- **Keymaps, theming & primitives**: `DockKeymap` (opt-in `AltArrows`, `VimAlt`, and `CtrlW` prefix presets so workspaces do not steal `PtyView` or `TextArea` keys unless enabled), `DockPalette` (terminal-adaptive color tokens), `DockDragHandle` (screen-space pointer drag primitive), and `Dock` (enum namespace).
 
 ### Quick Example
 
@@ -80,64 +80,69 @@ pragma ComponentBehavior: Bound
 
 import QtQml
 import QmlTui
-import QmlTui.TVision
+import QmlTui.Dock
 
 Terminal {
     id: root
 
     Keys.onPressed: event => {
-        if (event.key === Qt.Key_Q || event.key === Qt.Key_Escape) {
+        if (event.key === Qt.Key_Q && (event.modifiers & Qt.ControlModifier)) {
             Qt.quit();
             event.accepted = true;
         }
     }
 
-    TvMenuBar {
-        id: menuBar
-        width: root.width
-        rightStatusText: "QmlTui.TVision · " + TvTheme.schemeTitle
-        menus: [
-            {
-                title: "~F~ile",
-                items: [
-                    { text: "E~x~it", shortcut: "Q", action: "quit" }
-                ]
-            },
-            {
-                title: "~W~indow",
-                items: [
-                    { text: "~T~ile", shortcut: "", action: "tile" },
-                    { text: "C~a~scade", shortcut: "", action: "cascade" }
-                ]
-            }
-        ]
-        onActionTriggered: actionId => {
-            if (actionId === "tile")
-                desktop.tile();
-            else if (actionId === "cascade")
-                desktop.cascade();
-            else if (actionId === "quit")
-                Qt.quit();
+    DockWorkspace {
+        id: workspace
+        anchors.fill: parent
+        borderStyle: Dock.Rounded
+
+        DockKeymap {
+            target: workspace
+            preset: DockKeymap.VimAlt
         }
-    }
 
-    TvDesktop {
-        id: desktop
-        y: 1
-        width: root.width
-        height: Math.max(1, root.height - 1)
+        DockSplit {
+            orientation: Qt.Horizontal
 
-        TvWindow {
-            title: "Welcome"
-            windowId: "1"
-            x: 2
-            y: 1
-            width: 44
-            height: 10
+            DockPane {
+                paneId: "sidebar"
+                title: "Explorer"
+                Split.preferredWidth: 24
+                Split.minimumWidth: 14
+                Split.collapsible: true
 
-            Text {
-                anchors.centerIn: parent
-                text: "Hello from QmlTui.TVision!"
+                Text {
+                    anchors.fill: parent
+                    padding: 1
+                    text: "Files"
+                }
+            }
+
+            DockGroup {
+                Split.fillWidth: true
+
+                DockPane {
+                    paneId: "editor"
+                    title: "Main.qml"
+                    badge: "*"
+
+                    TextArea {
+                        anchors.fill: parent
+                        text: "Hello from QmlTui.Dock!"
+                    }
+                }
+
+                DockPane {
+                    paneId: "notes"
+                    title: "README.md"
+
+                    Text {
+                        anchors.fill: parent
+                        padding: 1
+                        text: "Press Alt+H/L to focus panes, Alt+[ / ] to switch tabs, Ctrl+Q to quit."
+                    }
+                }
             }
         }
     }
@@ -350,6 +355,95 @@ Terminal {
         source: "qrc:/assets/cover.png"
         fillMode: Image.PreserveAspectFit
         renderMode: Image.Auto
+    }
+}
+```
+
+---
+
+## QmlTui TVision
+
+Borland Turbo Vision-inspired **Multi-Document Interface (MDI)** desktop windowing, pull-down menus, tilde-mnemonics (`~F~ile`), 3D beveled buttons, modal dialogs, built-in and custom palettes, and custom `TextGridBuffer` primitives built natively on QmlTui's retained-mode scene graph.
+
+- **Repository**: [`qmltui/tvision`](https://github.com/qmltui/tvision) ([Overview](https://github.com/qmltui/tvision/blob/main/docs/index.md) · [Custom Themes](https://github.com/qmltui/tvision/blob/main/docs/themes.md) · [API Reference](https://github.com/qmltui/tvision/blob/main/docs/reference.md))
+- **Import / Target**: `import QmlTui.TVision` · `QmlTui::TVision` (`DEPENDENCIES TARGET QmlTuiTVision`)
+- **Example**: [`examples/hello_tvision/`](https://github.com/qmltui/tvision/tree/main/examples/hello_tvision) (`tvision_hello`)
+- **Used in showcase**: [`turbo_hex`](https://github.com/qmltui/apps/tree/main/apps/turbo_hex) (multi-window hex & binary inspector)
+- **Dependencies**: None beyond Qt 6.8+ (`Qt6::Core`, `Qt6::Qml`), `QmlTui::Core`, and `QmlTui::Controls`
+
+### Key Types
+
+- **MDI workspace & chrome**: `TvDesktop` (overlapping `TvWindow` management, z-order activation, `1..9` numbering, `Tile`, `Cascade`, `F5` zoom, `F6` cycling), `TvWindow` (draggable, resizable, zoomable, closable window with `Ctrl+F5` keyboard move/resize), `TvMenuBar`, `TvMenu`, `TvStatusLine`, `TvDialog`, and `TvButton`.
+- **Theming & mnemonics**: `TvPalette` with four built-in themes (`BorlandBlueTheme`, `TurboCyanTheme`, `DarkDosTheme`, `MonochromeTheme`), `TvTheme` singleton (supports declarative QML themes, dynamic JS/JSON theme maps, and per-window/per-dialog `palette` overrides), and `TvMnemonic`.
+- **C++ primitives**: `TvDesktopSurface` (single-pass stippled desktop fill), `TvDropShadow` (translucent cell-darkening shadow preserving underlying glyphs), and `TvDragHandle`.
+
+### Quick Example
+
+```qml no-playground
+pragma ComponentBehavior: Bound
+
+import QtQml
+import QmlTui
+import QmlTui.TVision
+
+Terminal {
+    id: root
+
+    Keys.onPressed: event => {
+        if (event.key === Qt.Key_Q || event.key === Qt.Key_Escape) {
+            Qt.quit();
+            event.accepted = true;
+        }
+    }
+
+    TvMenuBar {
+        id: menuBar
+        width: root.width
+        rightStatusText: "QmlTui.TVision · " + TvTheme.schemeTitle
+        menus: [
+            {
+                title: "~F~ile",
+                items: [
+                    { text: "E~x~it", shortcut: "Q", action: "quit" }
+                ]
+            },
+            {
+                title: "~W~indow",
+                items: [
+                    { text: "~T~ile", shortcut: "", action: "tile" },
+                    { text: "C~a~scade", shortcut: "", action: "cascade" }
+                ]
+            }
+        ]
+        onActionTriggered: actionId => {
+            if (actionId === "tile")
+                desktop.tile();
+            else if (actionId === "cascade")
+                desktop.cascade();
+            else if (actionId === "quit")
+                Qt.quit();
+        }
+    }
+
+    TvDesktop {
+        id: desktop
+        y: 1
+        width: root.width
+        height: Math.max(1, root.height - 1)
+
+        TvWindow {
+            title: "Welcome"
+            windowId: "1"
+            x: 2
+            y: 1
+            width: 44
+            height: 10
+
+            Text {
+                anchors.centerIn: parent
+                text: "Hello from QmlTui.TVision!"
+            }
+        }
     }
 }
 ```

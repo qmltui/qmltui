@@ -56,7 +56,7 @@ Visual elements inherit from `qmltui::Item`. Each `Item` tracks integer cell geo
 
 ## Module Boundaries
 
-QmlTui separates the core scene graph (`QmlTui::Core`) from interactive controls (`QmlTui::Controls`) and test-only `Runner` tooling (see [Build Configuration and Installation](../build-configuration.md) for CMake targets and flags, and [Official Add-on Modules](../addons.md) for standalone add-ons such as `QmlTui.Image`).
+QmlTui separates the core scene graph (`QmlTui::Core`) from interactive controls (`QmlTui::Controls`) and test-only `Runner` tooling (see [Build Configuration and Installation](../build-configuration.md) for CMake targets and flags, and [Official Add-on Modules](../addons.md) for standalone add-ons such as `QmlTui.Dock` and `QmlTui.Image`).
 
 ```mermaid
 flowchart LR

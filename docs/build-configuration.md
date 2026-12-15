@@ -12,7 +12,7 @@ This reference covers QmlTui module targets, consuming an installed package with
 | `import QmlTui.Controls` | `QmlTui::Controls` | Always built | `QmlTui::Core` | [QML Types](qml-types/index.md) |
 | `Runner` & `qmltui-runner` | `QmlTui::Runner` | `-DQMLTUI_ENABLE_RUNNER=ON` (default `ON` top-level or when `BUILD_TESTING=ON`) | `QmlTui::Core` | [Testing with Runner](guides/testing.md), [Runner](cpp-classes/runner.md) |
 
-For standalone `BSD-3-Clause` add-on modules (`QmlTui.TVision`, `QmlTui.Markdown`, `QmlTui.Charts`, `QmlTui.PtyView`, and `QmlTui.Image`), see [Official Add-on Modules](addons.md).
+For standalone `BSD-3-Clause` add-on modules (`QmlTui.Dock`, `QmlTui.Markdown`, `QmlTui.Charts`, `QmlTui.PtyView`, `QmlTui.Image`, and `QmlTui.TVision`), see [Official Add-on Modules](addons.md).
 
 ### Qt Version Compatibility and Private Qt ABI
 

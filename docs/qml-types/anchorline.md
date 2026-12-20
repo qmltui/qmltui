@@ -2,7 +2,7 @@
 title: AnchorLine
 kind: qml
 import: QmlTui
-since: "0.4"
+since: "0.7"
 inherits: 
 cpp: qmltui::AnchorLine
 category: core

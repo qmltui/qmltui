@@ -2,7 +2,7 @@
 title: Popup
 kind: qml
 import: QmlTui
-since: "0.4"
+since: "0.7"
 inherits: Item
 cpp: qmltui::Popup
 category: core

@@ -2,7 +2,7 @@
 title: Clipboard
 kind: qml
 import: QmlTui
-since: "0.3"
+since: "0.7"
 inherits: QObject
 cpp: qmltui::Clipboard
 category: core

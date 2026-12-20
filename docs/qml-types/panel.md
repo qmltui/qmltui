@@ -2,7 +2,7 @@
 title: Panel
 kind: qml
 import: QmlTui.Controls
-since: "0.4"
+since: "0.7"
 inherits: Rectangle
 cpp: qmltui::Rectangle
 category: overlays and navigation

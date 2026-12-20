@@ -2,7 +2,7 @@
 title: Shortcut
 kind: qml
 import: QmlTui
-since: "0.4"
+since: "0.7"
 inherits: 
 cpp: qmltui::Shortcut
 category: input events

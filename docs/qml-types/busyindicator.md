@@ -2,7 +2,7 @@
 title: BusyIndicator
 kind: qml
 import: QmlTui.Controls
-since: "0.4"
+since: "0.7"
 inherits: Text
 cpp: qmltui::Text
 category: display

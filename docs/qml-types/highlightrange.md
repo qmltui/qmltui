@@ -2,7 +2,7 @@
 title: highlightRange
 kind: qml
 import: QmlTui
-since: "0.5"
+since: "0.7"
 inherits:
 cpp: qmltui::HighlightRange
 category: core

@@ -2,7 +2,7 @@
 title: Transition
 kind: qml
 import: QmlTui
-since: "0.4"
+since: "0.7"
 inherits: 
 cpp: qmltui::Transition
 category: animation and state

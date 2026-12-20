@@ -2,7 +2,7 @@
 title: ToolTip
 kind: qml
 import: QmlTui.Controls
-since: "0.4"
+since: "0.7"
 inherits: 
 cpp: qmltui::ToolTip
 category: overlays and navigation

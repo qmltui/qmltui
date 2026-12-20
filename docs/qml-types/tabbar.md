@@ -2,7 +2,7 @@
 title: TabBar
 kind: qml
 import: QmlTui.Controls
-since: "0.4"
+since: "0.7"
 inherits: Item
 cpp: qmltui::TabBar
 category: overlays and navigation

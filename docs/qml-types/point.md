@@ -2,7 +2,7 @@
 title: Point
 kind: qml
 import: QmlTui
-since: "0.4"
+since: "0.7"
 inherits: CanvasShape
 cpp: qmltui::Point
 category: canvas

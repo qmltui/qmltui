@@ -2,7 +2,7 @@
 title: Dialog
 kind: qml
 import: QmlTui.Controls
-since: "0.4"
+since: "0.7"
 inherits: Popup
 cpp: qmltui::Popup
 category: overlays and navigation

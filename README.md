@@ -27,11 +27,13 @@
 ![QmlTui Showcase Applications](docs/assets/casts/apps-showcase.gif)
 
 <p align="center">
-  <sub>Featured in <a href="https://github.com/qmltui/apps"><strong>qmltui/apps</strong></a>:
+  <sub>Featured in <a href="https://github.com/qmltui/apps"><strong>qmltui/apps</strong></a>, <a href="https://github.com/qmltui/dock"><strong>qmltui/dock</strong></a> &amp; <a href="https://github.com/qmltui/charts"><strong>qmltui/charts</strong></a>:
   <a href="https://github.com/qmltui/apps/tree/main/apps/agent_stream">agent_stream</a> ·
   <a href="https://github.com/qmltui/apps/tree/main/apps/qtop">qtop</a> ·
   <a href="https://github.com/qmltui/apps/tree/main/apps/container_fleet">container_fleet</a> ·
   <a href="https://github.com/qmltui/apps/tree/main/apps/file_manager">file_manager</a> ·
+  <a href="https://github.com/qmltui/dock/tree/main/examples/hello_dock">hello_dock</a> ·
+  <a href="https://github.com/qmltui/charts/tree/main/examples/hello_charts">hello_charts</a> ·
   <a href="https://github.com/qmltui/apps/tree/main/apps/industrial_plc_hmi">industrial_plc_hmi</a> ·
   <a href="https://github.com/qmltui/apps/tree/main/apps/turbo_hex">turbo_hex</a> ·
   <a href="https://github.com/qmltui/apps/tree/main/apps/qtape">qtape</a> ·

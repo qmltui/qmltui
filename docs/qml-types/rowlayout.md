@@ -2,7 +2,7 @@
 title: RowLayout
 kind: qml
 import: QmlTui
-since: "0.4"
+since: "0.7"
 inherits: Item
 cpp: qmltui::RowLayout
 category: layout

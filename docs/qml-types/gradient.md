@@ -16,7 +16,7 @@ Defines a linear color gradient with multiple color stops. [More...](#detailed-d
 | | |
 | :--- | :--- |
 | **Import Statement** | `import QmlTui` |
-| **Since** | QmlTui 0.4 |
+| **Since** | QmlTui 0.7 |
 | **Inherits** | none |
 
 ## Properties

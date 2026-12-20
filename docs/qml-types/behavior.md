@@ -16,7 +16,7 @@ Defines default animations for property changes. [More...](#detailed-description
 | | |
 | :--- | :--- |
 | **Import Statement** | `import QmlTui` |
-| **Since** | QmlTui 0.4 |
+| **Since** | QmlTui 0.7 |
 | **Inherits** | none |
 
 ## Properties

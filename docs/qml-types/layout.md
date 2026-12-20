@@ -16,7 +16,7 @@ Provides attached properties for items positioned in RowLayout, ColumnLayout, or
 | | |
 | :--- | :--- |
 | **Import Statement** | `import QmlTui` |
-| **Since** | QmlTui 0.4 |
+| **Since** | QmlTui 0.7 |
 | **Inherits** | none |
 | **Instantiation** | Not instantiable; use as an attached property |
 

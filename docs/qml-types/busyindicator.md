@@ -16,7 +16,7 @@ A one-cell animated spinner that cycles through a sequence of glyphs while an op
 | | |
 | :--- | :--- |
 | **Import Statement** | `import QmlTui.Controls` |
-| **Since** | QmlTui 0.4 |
+| **Since** | QmlTui 0.7 |
 | **Inherits** | [Text](text.md) |
 
 ## Properties

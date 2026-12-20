@@ -16,7 +16,7 @@ A literal text run with optional style overrides. [More...](#detailed-descriptio
 | | |
 | :--- | :--- |
 | **Import Statement** | `import QmlTui` |
-| **Since** | QmlTui 0.4 |
+| **Since** | QmlTui 0.7 |
 | **Inherits** | none |
 | **Instantiation** | Object literal or `QmlTui.span()` |
 

@@ -16,7 +16,7 @@ A focusable two-state option drawn as `[x]` or `[ ]` followed by a label. [More.
 | | |
 | :--- | :--- |
 | **Import Statement** | `import QmlTui.Controls` |
-| **Since** | QmlTui 0.4 |
+| **Since** | QmlTui 0.7 |
 | **Inherits** | [AbstractButton](abstractbutton.md) |
 
 CheckBox adds no members of its own: `checked`, `text`, `textColor`,

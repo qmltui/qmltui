@@ -16,7 +16,7 @@ Displays a scrollable sequence of model delegates. [More...](#detailed-descripti
 | | |
 | :--- | :--- |
 | **Import Statement** | `import QmlTui` |
-| **Since** | QmlTui 0.4 |
+| **Since** | QmlTui 0.7 |
 | **Inherits** | [ScrollView](scrollview.md) |
 
 ## Properties

@@ -16,7 +16,7 @@ Base class for all QmlTui animations. [More...](#detailed-description)
 | | |
 | :--- | :--- |
 | **Import Statement** | `import QmlTui` |
-| **Since** | QmlTui 0.4 |
+| **Since** | QmlTui 0.7 |
 | **Inherits** | none |
 | **Instantiation** | Not directly instantiable |
 

@@ -16,7 +16,7 @@ Manages committing rendered output lines into the terminal's native scrollback b
 | | |
 | :--- | :--- |
 | **Import Statement** | `import QmlTui` |
-| **Since** | QmlTui 0.4 |
+| **Since** | QmlTui 0.7 |
 | **Inherits** | none |
 
 ## Properties

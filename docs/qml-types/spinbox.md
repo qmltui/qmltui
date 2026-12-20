@@ -16,7 +16,7 @@ Interactive integer stepper over `[from, to]` in increments of `stepSize`. [More
 | | |
 | :--- | :--- |
 | **Import Statement** | `import QmlTui.Controls` |
-| **Since** | QmlTui 0.4 |
+| **Since** | QmlTui 0.7 |
 | **Inherits** | [Rectangle](rectangle.md) |
 
 ## Properties

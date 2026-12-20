@@ -16,7 +16,7 @@ Describes property modifications applied in a State. [More...](#detailed-descrip
 | | |
 | :--- | :--- |
 | **Import Statement** | `import QmlTui` |
-| **Since** | QmlTui 0.4 |
+| **Since** | QmlTui 0.7 |
 | **Inherits** | none |
 
 ## Properties

@@ -16,7 +16,7 @@ An unpainted item drawn above all ordinary items that can trap input, dim the ba
 | | |
 | :--- | :--- |
 | **Import Statement** | `import QmlTui` |
-| **Since** | QmlTui 0.4 |
+| **Since** | QmlTui 0.7 |
 | **Inherits** | [Item](item.md) |
 
 ## Properties

@@ -16,7 +16,7 @@ Carries mouse pointer coordinates, button state, and wheel deltas in character c
 | | |
 | :--- | :--- |
 | **Import Statement** | `import QmlTui` |
-| **Since** | QmlTui 0.4 |
+| **Since** | QmlTui 0.7 |
 | **Inherits** | none |
 | **Instantiation** | Not directly instantiable |
 

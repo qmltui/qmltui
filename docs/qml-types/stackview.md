@@ -16,7 +16,7 @@ A navigation stack that shows only its topmost page and creates pages on demand 
 | | |
 | :--- | :--- |
 | **Import Statement** | `import QmlTui.Controls` |
-| **Since** | QmlTui 0.4 |
+| **Since** | QmlTui 0.7 |
 | **Inherits** | [Item](item.md) |
 
 ## Properties

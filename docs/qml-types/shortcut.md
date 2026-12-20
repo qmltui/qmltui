@@ -16,7 +16,7 @@ Defines application-wide keyboard shortcuts that trigger actions. [More...](#det
 | | |
 | :--- | :--- |
 | **Import Statement** | `import QmlTui` |
-| **Since** | QmlTui 0.4 |
+| **Since** | QmlTui 0.7 |
 | **Inherits** | none |
 
 ## Properties

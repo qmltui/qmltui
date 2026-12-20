@@ -16,7 +16,7 @@ Displays tabular models with aligned cells, custom delegates, and connected term
 | | |
 | :--- | :--- |
 | **Import Statement** | `import QmlTui` |
-| **Since** | QmlTui 0.4 |
+| **Since** | QmlTui 0.7 |
 | **Inherits** | [Item](item.md) |
 
 ## Properties

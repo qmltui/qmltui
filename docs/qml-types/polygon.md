@@ -16,7 +16,7 @@ Draws a sequence of connected straight line segments through 2D points on a Canv
 | | |
 | :--- | :--- |
 | **Import Statement** | `import QmlTui` |
-| **Since** | QmlTui 0.4 |
+| **Since** | QmlTui 0.7 |
 | **Inherits** | [CanvasShape](canvasshape.md) |
 
 ## Properties

@@ -16,7 +16,7 @@ Base visual type providing cell geometry, layout anchors, visibility, focus, and
 | | |
 | :--- | :--- |
 | **Import Statement** | `import QmlTui` |
-| **Since** | QmlTui 0.4 |
+| **Since** | QmlTui 0.7 |
 | **Inherits** | none |
 
 ## Properties

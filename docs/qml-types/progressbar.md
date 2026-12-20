@@ -16,7 +16,7 @@ A one-row horizontal bar that fills from left to right as a value moves from `fr
 | | |
 | :--- | :--- |
 | **Import Statement** | `import QmlTui.Controls` |
-| **Since** | QmlTui 0.4 |
+| **Since** | QmlTui 0.7 |
 | **Inherits** | [Item](item.md) |
 
 ## Properties

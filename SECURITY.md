@@ -2,12 +2,12 @@
 
 ## Supported Versions
 
-Security fixes are applied to the latest `0.6.x` release series on `main`.
+Security fixes are applied to the latest `0.7.x` release series on `main`.
 
 | Version | Supported |
 | :--- | :--- |
-| `0.6.x` | Yes |
-| `< 0.6.0` | No |
+| `0.7.x` | Yes |
+| `< 0.7.0` | No |
 
 ## Scope
 

@@ -16,7 +16,7 @@ A focusable, bordered action button that emits `clicked()` on Enter, Space or a 
 | | |
 | :--- | :--- |
 | **Import Statement** | `import QmlTui.Controls` |
-| **Since** | QmlTui 0.4 |
+| **Since** | QmlTui 0.7 |
 | **Inherits** | [AbstractButton](abstractbutton.md) |
 
 ## Properties

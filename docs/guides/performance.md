@@ -307,7 +307,7 @@ All tables and SVG charts on this page were generated directly from a Release (`
 <!-- BENCHMARK:specs:start -->
 | Component | Specification |
 | :--- | :--- |
-| **Date / QmlTui** | 2026-12-05 · QmlTui `0.6.0` (`292abb5`) |
+| **Date / QmlTui** | 2026-12-05 · QmlTui (`292abb5`) |
 | **CPU** | Intel(R) Core(TM) Ultra 9 185H (22 logical cores) |
 | **Caches** | L1d: 544 KiB (14 instances), L1i: 896 KiB (14 instances), L2: 18 MiB (9 instances), L3: 24 MiB (1 instance) |
 | **Memory** | 62.2 GiB (`65,269,904 KiB`) |

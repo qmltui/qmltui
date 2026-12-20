@@ -16,7 +16,7 @@ A one-row strip of named tabs selected with the Left and Right keys or the mouse
 | | |
 | :--- | :--- |
 | **Import Statement** | `import QmlTui.Controls` |
-| **Since** | QmlTui 0.4 |
+| **Since** | QmlTui 0.7 |
 | **Inherits** | [Item](item.md) |
 
 ## Properties

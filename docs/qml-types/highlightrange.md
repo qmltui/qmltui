@@ -16,7 +16,7 @@ A character range with formatting styles for TextArea highlighting. [More...](#d
 | | |
 | :--- | :--- |
 | **Import Statement** | `import QmlTui` |
-| **Since** | QmlTui 0.5 |
+| **Since** | QmlTui 0.7 |
 | **Inherits** | none |
 | **Instantiation** | Object literal |
 

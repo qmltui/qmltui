@@ -7,7 +7,7 @@ set(CMAKE_CXX_STANDARD_REQUIRED ON)
 # Deliberately without Gui: Core + Controls consumers must never pull Qt6::Gui.
 find_package(Qt6 6.8 REQUIRED COMPONENTS Core Qml)
 qt_standard_project_setup(REQUIRES 6.8)
-find_package(QmlTui 0.6 REQUIRED COMPONENTS Core Controls)
+find_package(QmlTui 0.7 REQUIRED COMPONENTS Core Controls)
 if(TARGET qmltui::core OR TARGET qmltui::controls)
     message(FATAL_ERROR "Legacy lowercase qmltui:: aliases must not be exported")
 endif()
@@ -17,7 +17,7 @@ endif()
 
 # Now opt into optional installed modules so the full-header probe compiles every
 # installed header.
-find_package(QmlTui 0.6 OPTIONAL_COMPONENTS Runner)
+find_package(QmlTui 0.7 OPTIONAL_COMPONENTS Runner)
 if(NOT Qt6_FOUND)
     message(FATAL_ERROR "find_package(QmlTui OPTIONAL_COMPONENTS ...) must not clobber Qt6_FOUND")
 endif()

@@ -173,8 +173,8 @@ dist/
 │   ├── my_app                        # RUNPATH = $ORIGIN/../lib
 │   └── qt.conf                       # Generated automatically (Prefix=.., QmlImports=qml)
 ├── lib/
-│   ├── libQmlTuiCore.so.0.6(.0)
-│   ├── libQmlTuiControls.so.0.6(.0)
+│   ├── libQmlTuiCore.so.0.7(.0)
+│   ├── libQmlTuiControls.so.0.7(.0)
 │   ├── libQt6Core.so.6
 │   ├── libQt6Qml.so.6
 │   ├── libQt6Network.so.6

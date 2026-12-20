@@ -16,7 +16,7 @@ A non-visual object that links [RadioButton](radiobutton.md) items so that check
 | | |
 | :--- | :--- |
 | **Import Statement** | `import QmlTui.Controls` |
-| **Since** | QmlTui 0.4 |
+| **Since** | QmlTui 0.7 |
 | **Inherits** | `QtObject` |
 
 ## Properties

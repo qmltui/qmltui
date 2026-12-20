@@ -25,7 +25,7 @@ body:
     id: env
     attributes:
       label: Environment (OS, Terminal Emulator, Qt Version, QmlTui Version)
-      placeholder: "e.g. Linux (Arch), Kitty 0.39 ($TERM=xterm-kitty), Qt 6.8.3, QmlTui v0.6.0, QMLTUI_ENABLE_PRIVATE_QT=ON"
+      placeholder: "e.g. Linux (Arch), Kitty 0.39 ($TERM=xterm-kitty), Qt 6.8.3, QmlTui v0.7.0, QMLTUI_ENABLE_PRIVATE_QT=ON"
     validations:
       required: true
   - type: textarea

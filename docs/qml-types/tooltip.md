@@ -16,7 +16,7 @@ An attached property that shows a short text box next to an item while it is hov
 | | |
 | :--- | :--- |
 | **Import Statement** | `import QmlTui.Controls` |
-| **Since** | QmlTui 0.4 |
+| **Since** | QmlTui 0.7 |
 | **Inherits** | none |
 | **Instantiation** | Not instantiable; use as an attached property |
 

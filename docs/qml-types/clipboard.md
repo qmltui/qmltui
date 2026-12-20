@@ -16,7 +16,7 @@ Terminal clipboard singleton with copying and Promise-based text reads. [More...
 | | |
 | :--- | :--- |
 | **Import Statement** | `import QmlTui` |
-| **Since** | QmlTui 0.3 |
+| **Since** | QmlTui 0.7 |
 | **Inherits** | `QObject` |
 | **Instantiation** | Singleton, use by name |
 

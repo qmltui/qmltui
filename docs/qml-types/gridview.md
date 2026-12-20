@@ -16,7 +16,7 @@ Displays a virtualized, scrollable two-dimensional grid of model delegates. [Mor
 | | |
 | :--- | :--- |
 | **Import Statement** | `import QmlTui` |
-| **Since** | QmlTui 0.4 |
+| **Since** | QmlTui 0.7 |
 | **Inherits** | [ScrollView](scrollview.md) |
 
 ## Properties

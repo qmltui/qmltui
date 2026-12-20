@@ -16,7 +16,7 @@ Animates color properties over time by smoothly interpolating color channels. [M
 | | |
 | :--- | :--- |
 | **Import Statement** | `import QmlTui` |
-| **Since** | QmlTui 0.4 |
+| **Since** | QmlTui 0.7 |
 | **Inherits** | [PropertyAnimation](propertyanimation.md) |
 
 ## Detailed Description

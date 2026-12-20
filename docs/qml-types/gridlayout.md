@@ -16,7 +16,7 @@ Arranges items in a two-dimensional grid of rows and columns. [More...](#detaile
 | | |
 | :--- | :--- |
 | **Import Statement** | `import QmlTui` |
-| **Since** | QmlTui 0.4 |
+| **Since** | QmlTui 0.7 |
 | **Inherits** | [Item](item.md) |
 
 ## Properties

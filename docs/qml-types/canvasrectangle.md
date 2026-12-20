@@ -16,7 +16,7 @@ Draws a rectangle outline or filled rectangle on a Canvas. [More...](#detailed-d
 | | |
 | :--- | :--- |
 | **Import Statement** | `import QmlTui` |
-| **Since** | QmlTui 0.4 |
+| **Since** | QmlTui 0.7 |
 | **Inherits** | [CanvasShape](canvasshape.md) |
 
 ## Properties

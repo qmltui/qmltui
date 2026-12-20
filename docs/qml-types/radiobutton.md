@@ -16,7 +16,7 @@ A focusable exclusive option drawn as `(*)` or `( )` that unchecks its [ButtonGr
 | | |
 | :--- | :--- |
 | **Import Statement** | `import QmlTui.Controls` |
-| **Since** | QmlTui 0.4 |
+| **Since** | QmlTui 0.7 |
 | **Inherits** | [AbstractButton](abstractbutton.md) |
 
 ## Properties

@@ -16,7 +16,7 @@ Describes capabilities detected from the host terminal environment. [More...](#d
 | | |
 | :--- | :--- |
 | **Import Statement** | `import QmlTui` |
-| **Since** | QmlTui 0.4 |
+| **Since** | QmlTui 0.7 |
 | **Inherits** | none |
 | **Instantiation** | Value type, not instantiable |
 

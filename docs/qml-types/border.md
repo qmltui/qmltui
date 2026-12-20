@@ -16,7 +16,7 @@ Grouped property configuring the border style and colour of a Rectangle. [More..
 | | |
 | :--- | :--- |
 | **Import Statement** | `import QmlTui` |
-| **Since** | QmlTui 0.4 |
+| **Since** | QmlTui 0.7 |
 | **Inherits** | none |
 | **Instantiation** | Not directly instantiable |
 

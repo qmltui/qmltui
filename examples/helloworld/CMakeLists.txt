@@ -25,7 +25,7 @@ if(NOT TARGET QmlTui::Core)
     FetchContent_Declare(
         QmlTui
         GIT_REPOSITORY https://github.com/qmltui/qmltui.git
-        GIT_TAG        main # Pin a release tag (e.g. v0.6.0) once published
+        GIT_TAG        main # Pin a release tag (e.g. v0.7.0) once published
         GIT_SHALLOW    TRUE
     )
     FetchContent_MakeAvailable(QmlTui)
@@ -36,7 +36,7 @@ if(NOT TARGET QmlTui::Core)
     # If QmlTui is installed (`cmake --install build --prefix /your/prefix`),
     # replace the FetchContent block above with:
     #
-    #   find_package(QmlTui 0.6 REQUIRED COMPONENTS Core OPTIONAL_COMPONENTS Runner)
+    #   find_package(QmlTui 0.7 REQUIRED COMPONENTS Core OPTIONAL_COMPONENTS Runner)
 endif()
 
 set(QT_QML_GENERATE_QMLLS_INI ON)

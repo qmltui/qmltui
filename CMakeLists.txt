@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.21)
-project(qmltui VERSION 0.6.0 LANGUAGES CXX)
+project(qmltui VERSION 0.7.0 LANGUAGES CXX)
 
 if(NOT CMAKE_CXX_STANDARD)
     set(CMAKE_CXX_STANDARD 17)

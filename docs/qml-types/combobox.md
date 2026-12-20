@@ -16,7 +16,7 @@ Dropdown selection control with an inline summary row and a Popup option list. [
 | | |
 | :--- | :--- |
 | **Import Statement** | `import QmlTui.Controls` |
-| **Since** | QmlTui 0.4 |
+| **Since** | QmlTui 0.7 |
 | **Inherits** | [Rectangle](rectangle.md) |
 
 ## Properties

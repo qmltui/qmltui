@@ -20,7 +20,7 @@ QmlTui requires **CMake 3.21+**, a **C++17** compiler, and **[Qt 6.8+](https://d
 
 - **Public Qt builds (`-DQMLTUI_ENABLE_PRIVATE_QT=OFF`)**: Link strictly against public `Qt6::Core` and `Qt6::Qml` headers (omitting `Behavior` and direct-assignment `PropertyChanges`), preserving Qt 6 forward binary compatibility across minor versions (`6.8`–`6.12`).
 - **Private Qt builds (`-DQMLTUI_ENABLE_PRIVATE_QT=ON`, default when `Qt6::QmlPrivate` is installed)**: Link `Qt6::QmlPrivate` to enable `Behavior` and binding-aware `PropertyChanges`. Because `*Private` modules are not binary-compatible across Qt minor releases, shared `QmlTuiCore` binaries built with private Qt must run against the same `Qt 6.x` minor series (rebuild on minor upgrades, or use `-DQMLTUI_ENABLE_PRIVATE_QT=OFF` for portable shared binaries).
-- **Pre-1.0 versioning (`0.x`) and `SOVERSION`**: `QmlTuiConfigVersion.cmake` enforces `SameMinorVersion` compatibility (`0.6.x` preserves QML and C++ source compatibility). Shared libraries set `VERSION ${PROJECT_VERSION}` and `SOVERSION ${PROJECT_VERSION_MAJOR}.${PROJECT_VERSION_MINOR}` (`0.6` for `0.6.x`), switching to `SOVERSION ${PROJECT_VERSION_MAJOR}` at `1.0.0`.
+- **Pre-1.0 versioning (`0.x`) and `SOVERSION`**: `QmlTuiConfigVersion.cmake` enforces `SameMinorVersion` compatibility (`0.7.x` preserves QML and C++ source compatibility). Shared libraries set `VERSION ${PROJECT_VERSION}` and `SOVERSION ${PROJECT_VERSION_MAJOR}.${PROJECT_VERSION_MINOR}` (`0.7` for `0.7.x`), switching to `SOVERSION ${PROJECT_VERSION_MAJOR}` at `1.0.0`.
 
 ## Using an Installed Build (`find_package(QmlTui)`)
 
@@ -36,7 +36,7 @@ cmake --build build
 cmake --install build --prefix /your/prefix
 ```
 
-Reuse `main.cpp` and `Main.qml` from [Getting Started](getting-started.md) and consume the package with `find_package(QmlTui 0.6 REQUIRED COMPONENTS Core Controls OPTIONAL_COMPONENTS Runner)`:
+Reuse `main.cpp` and `Main.qml` from [Getting Started](getting-started.md) and consume the package with `find_package(QmlTui 0.7 REQUIRED COMPONENTS Core Controls OPTIONAL_COMPONENTS Runner)`:
 
 ```cmake
 cmake_minimum_required(VERSION 3.21)
@@ -47,7 +47,7 @@ set(CMAKE_CXX_STANDARD_REQUIRED ON)
 
 find_package(Qt6 6.8 REQUIRED COMPONENTS Core Qml)
 qt_standard_project_setup(REQUIRES 6.8)
-find_package(QmlTui 0.6 REQUIRED COMPONENTS Core Controls OPTIONAL_COMPONENTS Runner)
+find_package(QmlTui 0.7 REQUIRED COMPONENTS Core Controls OPTIONAL_COMPONENTS Runner)
 
 set(QT_QML_GENERATE_QMLLS_INI ON)
 

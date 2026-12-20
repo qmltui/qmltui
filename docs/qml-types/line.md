@@ -16,7 +16,7 @@ Draws a straight line segment between two points on a Canvas. [More...](#detaile
 | | |
 | :--- | :--- |
 | **Import Statement** | `import QmlTui` |
-| **Since** | QmlTui 0.4 |
+| **Since** | QmlTui 0.7 |
 | **Inherits** | [CanvasShape](canvasshape.md) |
 
 ## Properties

@@ -16,7 +16,7 @@ Global QmlTui engine singleton providing helper factory methods. [More...](#deta
 | | |
 | :--- | :--- |
 | **Import Statement** | `import QmlTui` |
-| **Since** | QmlTui 0.4 |
+| **Since** | QmlTui 0.7 |
 | **Inherits** | none |
 | **Instantiation** | Singleton, use by name |
 

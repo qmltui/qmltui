@@ -16,7 +16,7 @@ The interaction template every button-like control is built on: text, `pressed` 
 | | |
 | :--- | :--- |
 | **Import Statement** | `import QmlTui.Controls` |
-| **Since** | QmlTui 0.4 |
+| **Since** | QmlTui 0.7 |
 | **Inherits** | [Item](item.md) |
 | **Inherited By** | [Button](button.md), [CheckBox](checkbox.md), [RadioButton](radiobutton.md) |
 

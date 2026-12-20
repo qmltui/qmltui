@@ -16,7 +16,7 @@ Draws a circle outline or filled disk on a Canvas. [More...](#detailed-descripti
 | | |
 | :--- | :--- |
 | **Import Statement** | `import QmlTui` |
-| **Since** | QmlTui 0.4 |
+| **Since** | QmlTui 0.7 |
 | **Inherits** | [CanvasShape](canvasshape.md) |
 
 ## Properties

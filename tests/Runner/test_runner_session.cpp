@@ -2130,7 +2130,7 @@ private slots:
         const QString sessionDir = temp.filePath(QStringLiteral("sessions"));
         const QString selfBin = QCoreApplication::applicationFilePath();
 
-        // 1. Legacy v0.6.0-style binary writing raw AltScreen/DA1 ANSI without handshake fails
+        // 1. Legacy binary writing raw AltScreen/DA1 ANSI without handshake fails
         // fast.
         QElapsedTimer legacyTimer;
         legacyTimer.start();

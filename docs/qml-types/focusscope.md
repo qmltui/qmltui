@@ -16,7 +16,7 @@ Explicitly creates a focus scope for encapsulating keyboard focus within reusabl
 | | |
 | :--- | :--- |
 | **Import Statement** | `import QmlTui` |
-| **Since** | QmlTui 0.4 |
+| **Since** | QmlTui 0.7 |
 | **Inherits** | [Item](item.md) |
 
 ## Detailed Description

@@ -16,7 +16,7 @@ A bordered rectangle with optional title, trailing title, footer, and trailing f
 | | |
 | :--- | :--- |
 | **Import Statement** | `import QmlTui.Controls` |
-| **Since** | QmlTui 0.4 |
+| **Since** | QmlTui 0.7 |
 | **Inherits** | [Rectangle](rectangle.md) |
 
 ## Properties

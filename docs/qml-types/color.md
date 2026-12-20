@@ -16,7 +16,7 @@ Terminal color value type supporting ANSI palette indices, RGB hex, and named co
 | | |
 | :--- | :--- |
 | **Import Statement** | `import QmlTui` |
-| **Since** | QmlTui 0.4 |
+| **Since** | QmlTui 0.7 |
 | **Inherits** | none |
 | **Instantiation** | Value type, not instantiable |
 

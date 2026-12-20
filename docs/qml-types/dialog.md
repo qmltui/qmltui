@@ -16,7 +16,7 @@ A modal, centred message box with a title, a message and accept and reject butto
 | | |
 | :--- | :--- |
 | **Import Statement** | `import QmlTui.Controls` |
-| **Since** | QmlTui 0.4 |
+| **Since** | QmlTui 0.7 |
 | **Inherits** | [Popup](popup.md) |
 
 ## Properties

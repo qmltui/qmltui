@@ -16,7 +16,7 @@ Draws a single sub-cell pixel or dot on a Canvas. [More...](#detailed-descriptio
 | | |
 | :--- | :--- |
 | **Import Statement** | `import QmlTui` |
-| **Since** | QmlTui 0.4 |
+| **Since** | QmlTui 0.7 |
 | **Inherits** | [CanvasShape](canvasshape.md) |
 
 ## Detailed Description

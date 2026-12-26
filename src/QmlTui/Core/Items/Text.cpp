@@ -228,7 +228,7 @@ void Text::setColor(Color color) {
 void Text::setBackgroundColor(Color color) {
     if (m_backgroundColor == color) return;
     m_backgroundColor = color;
-    m_resolvedBackgroundColor = Color::resolve(m_backgroundColor, 0x00000000);
+    m_resolvedBackgroundColor = Color::paintedArgb32(Color::resolve(m_backgroundColor, 0x00000000));
     emit backgroundColorChanged();
     markDirty();
 }

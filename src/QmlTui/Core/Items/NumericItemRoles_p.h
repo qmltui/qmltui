@@ -179,11 +179,10 @@ inline void apply(const QAbstractItemModel* model, const QModelIndex& index, QVa
 }
 
 // "[x] " / "[ ] " / "[-] " and the decoration glyph, for built-in painters.
-inline QString prefix(const QVariantMap& values) {
+inline QString prefix(const QVariant& decoration, const QVariant& check) {
     QString result;
-    const QString glyph = values.value(QStringLiteral("decoration")).toString();
+    const QString glyph = decoration.toString();
     if (!glyph.isEmpty()) result += glyph + QLatin1Char(' ');
-    const QVariant check = values.value(QStringLiteral("checkState"));
     if (check.isValid() && check.canConvert<int>() && check.toInt() >= 0) {
         const int state = check.toInt();
         result += state == Qt::Checked            ? QStringLiteral("[x] ")
@@ -191,6 +190,11 @@ inline QString prefix(const QVariantMap& values) {
                                                   : QStringLiteral("[ ] ");
     }
     return result;
+}
+
+inline QString prefix(const QVariantMap& values) {
+    return prefix(values.value(QStringLiteral("decoration")),
+                  values.value(QStringLiteral("checkState")));
 }
 
 inline bool enabled(const QVariantMap& values) {

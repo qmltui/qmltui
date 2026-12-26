@@ -67,34 +67,52 @@ struct GridItemInfo {
     LayoutAttached* layout = nullptr;
 };
 
-} // namespace
+struct GridMetrics {
+    std::vector<GridItemInfo> items;
+    std::vector<int> colWidths;
+    std::vector<int> rowHeights;
+    std::vector<bool> colFill;
+    std::vector<bool> rowFill;
+    int maxRow = 0;
+    int maxCol = 0;
+};
 
-void GridLayout::layoutChildren() {
+void distributeSpanDeficit(std::vector<int>& tracks, int start, int span, int deficit) {
+    if (deficit <= 0 || span <= 0) return;
+    const int base = deficit / span;
+    const int rem = deficit % span;
+    for (int i = 0; i < span; ++i) {
+        tracks[start + i] += base + (i < rem ? 1 : 0);
+    }
+}
+
+GridMetrics computeGridMetrics(const QList<Item*>& children, int configuredCols, int configuredRows,
+                               GridLayout::Flow flow) {
+    GridMetrics m;
     std::vector<Item*> visibleChildren;
-    for (Item* item : childItems()) {
+    for (Item* item : children) {
         if (item && item->visible()) visibleChildren.push_back(item);
     }
+    if (visibleChildren.empty()) return m;
 
-    if (visibleChildren.empty()) return;
-
-    int targetCols = m_columns;
+    int targetCols = configuredCols;
     if (targetCols <= 0) {
         targetCols =
-            (m_rows > 0)
-                ? (std::max)(1, static_cast<int>((visibleChildren.size() + m_rows - 1) / m_rows))
+            (configuredRows > 0)
+                ? (std::max)(1, static_cast<int>((visibleChildren.size() + configuredRows - 1) /
+                                                 configuredRows))
                 : 2;
     }
-    int targetRows = m_rows;
-    if (m_flow == TopToBottom && targetRows <= 0) {
-        targetRows = (m_columns > 0)
-                         ? (std::max)(1, static_cast<int>((visibleChildren.size() + m_columns - 1) /
-                                                          m_columns))
-                         : 2;
+    int targetRows = configuredRows;
+    if (flow == GridLayout::TopToBottom && targetRows <= 0) {
+        targetRows =
+            (configuredCols > 0)
+                ? (std::max)(1, static_cast<int>((visibleChildren.size() + configuredCols - 1) /
+                                                 configuredCols))
+                : 2;
     }
 
-    std::vector<GridItemInfo> itemsInfo;
     std::set<std::pair<int, int>> occupiedCells;
-
     int autoRow = 0;
     int autoCol = 0;
 
@@ -103,22 +121,22 @@ void GridLayout::layoutChildren() {
             qobject_cast<LayoutAttached*>(qmlAttachedPropertiesObject<Layout>(item, false));
         int r = attached ? attached->row : -1;
         int c = attached ? attached->column : -1;
-        int rSpan = (std::max)(1, attached ? attached->rowSpan : 1);
-        int cSpan = (std::max)(1, attached ? attached->columnSpan : 1);
+        const int rSpan = (std::max)(1, attached ? attached->rowSpan : 1);
+        const int cSpan = (std::max)(1, attached ? attached->columnSpan : 1);
 
         if (r < 0 || c < 0) {
             while (occupiedCells.count({autoRow, autoCol})) {
-                if (m_flow == LeftToRight) {
-                    autoCol++;
+                if (flow == GridLayout::LeftToRight) {
+                    ++autoCol;
                     if (targetCols > 0 && autoCol >= targetCols) {
                         autoCol = 0;
-                        autoRow++;
+                        ++autoRow;
                     }
                 } else {
-                    autoRow++;
+                    ++autoRow;
                     if (targetRows > 0 && autoRow >= targetRows) {
                         autoRow = 0;
-                        autoCol++;
+                        ++autoCol;
                     }
                 }
             }
@@ -132,84 +150,100 @@ void GridLayout::layoutChildren() {
             }
         }
 
-        itemsInfo.push_back({item, r, c, rSpan, cSpan, attached});
+        m.items.push_back({item, r, c, rSpan, cSpan, attached});
 
-        if (m_flow == LeftToRight) {
+        if (flow == GridLayout::LeftToRight) {
             autoCol = c + cSpan;
             autoRow = r;
             if (targetCols > 0 && autoCol >= targetCols) {
                 autoCol = 0;
-                autoRow++;
+                ++autoRow;
             }
         } else {
             autoRow = r + rSpan;
             autoCol = c;
             if (targetRows > 0 && autoRow >= targetRows) {
                 autoRow = 0;
-                autoCol++;
+                ++autoCol;
             }
         }
     }
 
-    int maxRow = 0;
-    int maxCol = 0;
-    for (const auto& info : itemsInfo) {
-        maxRow = (std::max)(maxRow, info.row + info.rowSpan);
-        maxCol = (std::max)(maxCol, info.col + info.colSpan);
+    for (const auto& info : m.items) {
+        m.maxRow = (std::max)(m.maxRow, info.row + info.rowSpan);
+        m.maxCol = (std::max)(m.maxCol, info.col + info.colSpan);
     }
 
-    std::vector<int> colWidths(maxCol, 0);
-    std::vector<int> rowHeights(maxRow, 0);
-    std::vector<bool> colFill(maxCol, false);
-    std::vector<bool> rowFill(maxRow, false);
+    m.colWidths.assign(m.maxCol, 0);
+    m.rowHeights.assign(m.maxRow, 0);
+    m.colFill.assign(m.maxCol, false);
+    m.rowFill.assign(m.maxRow, false);
 
-    for (const auto& info : itemsInfo) {
+    auto itemPrefW = [](const GridItemInfo& info) {
         int prefW = info.item->implicitWidth();
-        int prefH = info.item->implicitHeight();
         if (info.layout) {
             if (info.layout->preferredWidth >= 0) prefW = info.layout->preferredWidth;
+            const int minW = info.layout->minimumWidth;
+            const int maxW = (std::max)(minW, info.layout->maximumWidth);
+            prefW = std::clamp(prefW, minW, maxW);
+        }
+        return prefW;
+    };
+    auto itemPrefH = [](const GridItemInfo& info) {
+        int prefH = info.item->implicitHeight();
+        if (info.layout) {
             if (info.layout->preferredHeight >= 0) prefH = info.layout->preferredHeight;
-            if (info.layout->fillWidth) colFill[info.col] = true;
-            if (info.layout->fillHeight) rowFill[info.row] = true;
+            const int minH = info.layout->minimumHeight;
+            const int maxH = (std::max)(minH, info.layout->maximumHeight);
+            prefH = std::clamp(prefH, minH, maxH);
         }
+        return prefH;
+    };
 
-        if (info.colSpan == 1) {
-            colWidths[info.col] = (std::max)(colWidths[info.col], prefW);
+    for (const auto& info : m.items) {
+        const int prefW = itemPrefW(info);
+        const int prefH = itemPrefH(info);
+        if (info.layout) {
+            if (info.layout->fillWidth) {
+                for (int c = info.col; c < info.col + info.colSpan; ++c)
+                    m.colFill[c] = true;
+            }
+            if (info.layout->fillHeight) {
+                for (int r = info.row; r < info.row + info.rowSpan; ++r)
+                    m.rowFill[r] = true;
+            }
         }
-        if (info.rowSpan == 1) {
-            rowHeights[info.row] = (std::max)(rowHeights[info.row], prefH);
-        }
+        if (info.colSpan == 1) m.colWidths[info.col] = (std::max)(m.colWidths[info.col], prefW);
+        if (info.rowSpan == 1) m.rowHeights[info.row] = (std::max)(m.rowHeights[info.row], prefH);
     }
 
-    for (const auto& info : itemsInfo) {
-        int prefW = info.item->implicitWidth();
-        int prefH = info.item->implicitHeight();
-        if (info.layout) {
-            if (info.layout->preferredWidth >= 0) prefW = info.layout->preferredWidth;
-            if (info.layout->preferredHeight >= 0) prefH = info.layout->preferredHeight;
-        }
-
+    for (const auto& info : m.items) {
         if (info.colSpan > 1) {
             int current = 0;
             for (int c = info.col; c < info.col + info.colSpan; ++c)
-                current += colWidths[c];
-            if (prefW > current) {
-                int add = (prefW - current) / info.colSpan;
-                for (int c = info.col; c < info.col + info.colSpan; ++c)
-                    colWidths[c] += add;
-            }
+                current += m.colWidths[c];
+            distributeSpanDeficit(m.colWidths, info.col, info.colSpan, itemPrefW(info) - current);
         }
         if (info.rowSpan > 1) {
             int current = 0;
             for (int r = info.row; r < info.row + info.rowSpan; ++r)
-                current += rowHeights[r];
-            if (prefH > current) {
-                int add = (prefH - current) / info.rowSpan;
-                for (int r = info.row; r < info.row + info.rowSpan; ++r)
-                    rowHeights[r] += add;
-            }
+                current += m.rowHeights[r];
+            distributeSpanDeficit(m.rowHeights, info.row, info.rowSpan, itemPrefH(info) - current);
         }
     }
+    return m;
+}
+
+} // namespace
+
+void GridLayout::layoutChildren() {
+    GridMetrics metrics = computeGridMetrics(childItems(), m_columns, m_rows, m_flow);
+    if (metrics.items.empty()) return;
+
+    const int maxCol = metrics.maxCol;
+    const int maxRow = metrics.maxRow;
+    auto& colWidths = metrics.colWidths;
+    auto& rowHeights = metrics.rowHeights;
 
     const int totalSpacingW = (std::max)(0, maxCol - 1) * m_columnSpacing;
     int totalColW = totalSpacingW;
@@ -226,12 +260,17 @@ void GridLayout::layoutChildren() {
                            : 0;
     if (availW > totalColW) {
         int fillColsCount = 0;
-        for (bool fill : colFill)
-            if (fill) fillColsCount++;
+        for (bool fill : metrics.colFill)
+            if (fill) ++fillColsCount;
         if (fillColsCount > 0) {
-            int extraPerCol = (availW - totalColW) / fillColsCount;
+            const int extra = availW - totalColW;
+            const int base = extra / fillColsCount;
+            int rem = extra % fillColsCount;
             for (int c = 0; c < maxCol; ++c) {
-                if (colFill[c]) colWidths[c] += extraPerCol;
+                if (metrics.colFill[c]) {
+                    colWidths[c] += base + (rem > 0 ? 1 : 0);
+                    if (rem > 0) --rem;
+                }
             }
         }
     }
@@ -241,12 +280,17 @@ void GridLayout::layoutChildren() {
                            : 0;
     if (availH > totalRowH) {
         int fillRowsCount = 0;
-        for (bool fill : rowFill)
-            if (fill) fillRowsCount++;
+        for (bool fill : metrics.rowFill)
+            if (fill) ++fillRowsCount;
         if (fillRowsCount > 0) {
-            int extraPerRow = (availH - totalRowH) / fillRowsCount;
+            const int extra = availH - totalRowH;
+            const int base = extra / fillRowsCount;
+            int rem = extra % fillRowsCount;
             for (int r = 0; r < maxRow; ++r) {
-                if (rowFill[r]) rowHeights[r] += extraPerRow;
+                if (metrics.rowFill[r]) {
+                    rowHeights[r] += base + (rem > 0 ? 1 : 0);
+                    if (rem > 0) --rem;
+                }
             }
         }
     }
@@ -261,9 +305,9 @@ void GridLayout::layoutChildren() {
         rowY[r] = rowY[r - 1] + rowHeights[r - 1] + m_rowSpacing;
     }
 
-    for (const auto& info : itemsInfo) {
-        int cellX = colX[info.col];
-        int cellY = rowY[info.row];
+    for (const auto& info : metrics.items) {
+        const int cellX = colX[info.col];
+        const int cellY = rowY[info.row];
 
         int cellW = 0;
         for (int c = info.col; c < info.col + info.colSpan; ++c)
@@ -288,17 +332,18 @@ void GridLayout::layoutChildren() {
             fillW = info.layout->fillWidth;
             fillH = info.layout->fillHeight;
             align = info.layout->alignment;
-        }
-
-        if (fillW)
-            itemW = cellW;
-        else
+            const int minW = info.layout->minimumWidth;
+            const int maxW = (std::max)(minW, info.layout->maximumWidth);
+            const int minH = info.layout->minimumHeight;
+            const int maxH = (std::max)(minH, info.layout->maximumHeight);
+            itemW = fillW ? std::clamp(cellW, minW, maxW)
+                          : std::clamp((std::min)(itemW, cellW), minW, maxW);
+            itemH = fillH ? std::clamp(cellH, minH, maxH)
+                          : std::clamp((std::min)(itemH, cellH), minH, maxH);
+        } else {
             itemW = (std::min)(itemW, cellW);
-
-        if (fillH)
-            itemH = cellH;
-        else
             itemH = (std::min)(itemH, cellH);
+        }
 
         int posX = cellX;
         if (!fillW) {
@@ -325,74 +370,22 @@ void GridLayout::layoutChildren() {
 }
 
 int GridLayout::implicitWidth() const {
-    std::vector<Item*> visibleChildren;
-    for (Item* item : childItems()) {
-        if (item && item->visible()) visibleChildren.push_back(item);
-    }
-    const int childCount = static_cast<int>(visibleChildren.size());
-    if (childCount == 0) return leftPadding() + rightPadding();
+    const GridMetrics metrics = computeGridMetrics(childItems(), m_columns, m_rows, m_flow);
+    if (metrics.items.empty()) return leftPadding() + rightPadding();
 
-    int targetCols = m_columns;
-    if (targetCols <= 0) {
-        targetCols = (m_rows > 0) ? (std::max)(1, (childCount + m_rows - 1) / m_rows) : 2;
-    }
-    const int targetRows =
-        (m_rows > 0) ? m_rows : (std::max)(1, (childCount + targetCols - 1) / targetCols);
-
-    std::vector<int> colWidths(targetCols, 0);
-    int itemIndex = 0;
-    for (Item* item : visibleChildren) {
-        auto* attached =
-            qobject_cast<LayoutAttached*>(qmlAttachedPropertiesObject<Layout>(item, false));
-        int prefW = item->implicitWidth();
-        if (attached && attached->preferredWidth >= 0) prefW = attached->preferredWidth;
-        int defaultCol =
-            (m_flow == TopToBottom) ? (itemIndex / targetRows) : (itemIndex % targetCols);
-        int col = (attached && attached->column >= 0) ? attached->column : defaultCol;
-        if (col >= static_cast<int>(colWidths.size())) colWidths.resize(col + 1, 0);
-        colWidths[col] = (std::max)(colWidths[col], prefW);
-        itemIndex++;
-    }
-
-    const int numCols = static_cast<int>(colWidths.size());
-    int totalW = leftPadding() + rightPadding() + (std::max)(0, numCols - 1) * m_columnSpacing;
-    for (int w : colWidths)
+    int totalW =
+        leftPadding() + rightPadding() + (std::max)(0, metrics.maxCol - 1) * m_columnSpacing;
+    for (int w : metrics.colWidths)
         totalW += w;
     return totalW;
 }
 
 int GridLayout::implicitHeight() const {
-    std::vector<Item*> visibleChildren;
-    for (Item* item : childItems()) {
-        if (item && item->visible()) visibleChildren.push_back(item);
-    }
-    const int childCount = static_cast<int>(visibleChildren.size());
-    if (childCount == 0) return topPadding() + bottomPadding();
+    const GridMetrics metrics = computeGridMetrics(childItems(), m_columns, m_rows, m_flow);
+    if (metrics.items.empty()) return topPadding() + bottomPadding();
 
-    int targetCols = m_columns;
-    if (targetCols <= 0) {
-        targetCols = (m_rows > 0) ? (std::max)(1, (childCount + m_rows - 1) / m_rows) : 2;
-    }
-    int totalRows =
-        (m_rows > 0) ? m_rows : (std::max)(1, (childCount + targetCols - 1) / targetCols);
-    std::vector<int> rowHeights(totalRows, 0);
-    int itemIndex = 0;
-    for (Item* item : visibleChildren) {
-        auto* attached =
-            qobject_cast<LayoutAttached*>(qmlAttachedPropertiesObject<Layout>(item, false));
-        int prefH = item->implicitHeight();
-        if (attached && attached->preferredHeight >= 0) prefH = attached->preferredHeight;
-        int defaultRow =
-            (m_flow == TopToBottom) ? (itemIndex % totalRows) : (itemIndex / targetCols);
-        int r = (attached && attached->row >= 0) ? attached->row : defaultRow;
-        if (r >= static_cast<int>(rowHeights.size())) rowHeights.resize(r + 1, 0);
-        rowHeights[r] = (std::max)(rowHeights[r], prefH);
-        itemIndex++;
-    }
-
-    const int numRows = static_cast<int>(rowHeights.size());
-    int totalH = topPadding() + bottomPadding() + (std::max)(0, numRows - 1) * m_rowSpacing;
-    for (int h : rowHeights)
+    int totalH = topPadding() + bottomPadding() + (std::max)(0, metrics.maxRow - 1) * m_rowSpacing;
+    for (int h : metrics.rowHeights)
         totalH += h;
     return totalH;
 }

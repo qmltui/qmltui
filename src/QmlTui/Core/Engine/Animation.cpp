@@ -2,7 +2,7 @@
 #include <QmlTui/Core/Engine/Clock_p.h>
 #include <QmlTui/Core/Engine/QmlPrivateBridge_p.h>
 #include <QmlTui/Core/Primitives/Color.h>
-#include <QMetaProperty>
+#include <QmlTui/Core/Primitives/ColorVariant_p.h>
 #include <QMetaType>
 #include <QThreadStorage>
 #include <algorithm>
@@ -95,6 +95,7 @@ PropertyAnimation::PropertyAnimation(QObject* parent) : Animation(parent) {
         // The new interpolation must not inherit the previous elapsed time.
         m_initialized = false;
         m_accumulatedTime = 0;
+        m_completedLoops = 0;
     });
 }
 
@@ -121,12 +122,17 @@ void PropertyAnimation::setRunning(bool r) {
     if (m_running == r) return;
     if (r && m_duration == 0) {
         QPointer<PropertyAnimation> self(this);
+        m_running = true;
+        emit runningChanged();
+        if (!self) return;
+        emit started();
+        if (!self || !m_running) return;
+        writeValue(1.0);
+        if (!self) return;
         m_running = false;
         emit runningChanged();
         if (!self) return;
-        writeValue(1.0);
-        if (!self) return;
-        emit started();
+        emit stopped();
         if (!self) return;
         emit finished();
         return;
@@ -158,6 +164,7 @@ void PropertyAnimation::tick(qint64 elapsedMs) {
     if (!m_initialized) {
         m_initialized = true;
         m_accumulatedTime = 0;
+        m_completedLoops = 0;
     } else {
         m_accumulatedTime += elapsedMs;
     }
@@ -181,8 +188,8 @@ void PropertyAnimation::tick(qint64 elapsedMs) {
             m_accumulatedTime = m_accumulatedTime % m_duration;
             t = static_cast<double>(m_accumulatedTime) / m_duration;
         } else if (m_loops > 1) {
-            int completedLoops = static_cast<int>(m_accumulatedTime / m_duration);
-            if (completedLoops < m_loops) {
+            m_completedLoops += static_cast<int>(m_accumulatedTime / m_duration);
+            if (m_completedLoops < m_loops) {
                 m_accumulatedTime = m_accumulatedTime % m_duration;
                 t = static_cast<double>(m_accumulatedTime) / m_duration;
             } else {
@@ -201,6 +208,7 @@ void PropertyAnimation::tick(qint64 elapsedMs) {
 
     if (finishedAnimation) {
         m_initialized = false;
+        m_completedLoops = 0;
         setRunning(false);
         if (!self) return;
         emit finished();
@@ -234,28 +242,6 @@ NumberAnimation::NumberAnimation(QObject* parent) : PropertyAnimation(parent) {}
 
 ColorAnimation::ColorAnimation(QObject* parent) : PropertyAnimation(parent) {}
 
-static uint32_t extractColor(const QVariant& var, uint32_t defaultColor = 0xFFFFFFFF) {
-    if (var.userType() == QMetaType::fromType<Color>().id()) {
-        Color c = var.value<Color>();
-        if (c.isValid()) return c.argb32();
-    }
-    if (var.userType() == QMetaType::QString) {
-        Color c = Color::fromString(var.toString());
-        if (c.isValid()) return c.argb32();
-    }
-    return Color::resolve(var.toString(), defaultColor);
-}
-
-static Color extractExactColor(const QVariant& var, uint32_t defaultColor = 0xFFFFFFFF) {
-    if (var.userType() == QMetaType::fromType<Color>().id()) {
-        return var.value<Color>();
-    }
-    if (var.userType() == QMetaType::QString) {
-        return Color::fromString(var.toString());
-    }
-    return Color::fromArgb32(Color::resolve(var.toString(), defaultColor));
-}
-
 void ColorAnimation::writeValue(const QVariant& value) {
     if (!m_target || m_propertyName.isEmpty()) return;
 
@@ -264,11 +250,12 @@ void ColorAnimation::writeValue(const QVariant& value) {
     if (t >= 1.0) {
         // Commit the exact destination Color so Transparent, Invalid, Default,
         // and ANSI palette tags survive completion without RGB loss.
-        animatedColor = extractExactColor(m_to, 0xFFFFFFFF);
+        animatedColor = detail::extractColorOrResolve(m_to, 0xFFFFFFFFu);
     } else {
         // ANSI-indexed colors carry no RGB; interpolate their palette values.
-        const uint32_t fromColor = Color::toArgb(extractColor(m_from, 0xFFFFFFFF));
-        const uint32_t toColor = Color::toArgb(extractColor(m_to, 0xFFFFFFFF));
+        const uint32_t fromColor =
+            Color::toArgb(detail::resolveColorVariantArgb(m_from, 0xFFFFFFFFu));
+        const uint32_t toColor = Color::toArgb(detail::resolveColorVariantArgb(m_to, 0xFFFFFFFFu));
 
         const int fromA = (fromColor >> 24) & 0xFF;
         const int fromR = (fromColor >> 16) & 0xFF;
@@ -292,10 +279,10 @@ void ColorAnimation::writeValue(const QVariant& value) {
     }
 
     QVariant currentProp = m_target->property(m_propertyName.toUtf8().constData());
-    if (currentProp.userType() == QMetaType::fromType<Color>().id() &&
+    if (currentProp.metaType() == QMetaType::fromType<Color>() &&
         currentProp.value<Color>() == animatedColor)
         return;
-    if (currentProp.userType() == QMetaType::QString &&
+    if (currentProp.metaType() == QMetaType::fromType<QString>() &&
         currentProp.toString() == animatedColor.toString())
         return;
 

@@ -93,7 +93,6 @@ public:
     void setWhen(bool w);
 
     QQmlListProperty<QObject> changes() const;
-    const QList<QPointer<QObject>>& changesList() const { return m_changesList; }
 
     QList<PropertyChanges*> propertyChangesList() const;
 

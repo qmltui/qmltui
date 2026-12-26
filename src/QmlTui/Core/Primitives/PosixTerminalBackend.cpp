@@ -397,7 +397,6 @@ void PosixTerminalBackend::setKeyboardProtocolActive(bool active) {
 
 bool PosixTerminalBackend::leaveRawMode() {
     if (!m_rawMode) return true;
-    if (!m_termiosValid) return false;
     m_rawMode = false;
     uninstallEmergencyHandlers(this);
     // TerminalDevice::disableRawMode() already ran a deadline-bounded flush;

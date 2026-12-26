@@ -4,11 +4,11 @@
 #include <QmlTui/Core/Engine/Transition.h>
 #include <QmlTui/Core/Engine/Animation.h>
 #include <QmlTui/Core/Primitives/Color.h>
+#include <QmlTui/Core/Primitives/ColorVariant_p.h>
 #include <QChildEvent>
 #include <QQmlInfo>
 #include <QQmlProperty>
 #include <QQmlContext>
-#include <QMetaProperty>
 #include <QThreadStorage>
 
 namespace qmltui {
@@ -321,14 +321,12 @@ void StateController::evaluateStateConditions() {
 
     if (activeWhenState) {
         m_isAutomatic = true;
-        m_automaticState = activeWhenState->name();
         m_evaluatingWhenConditions = true;
         setState(activeWhenState->name());
         m_evaluatingWhenConditions = false;
     } else {
         if (m_isAutomatic) {
             m_isAutomatic = false;
-            m_automaticState.clear();
             m_evaluatingWhenConditions = true;
             setState(QString());
             m_evaluatingWhenConditions = false;
@@ -341,7 +339,6 @@ void StateController::evaluateStateConditions() {
 void StateController::setState(const QString& newState) {
     if (!m_evaluatingWhenConditions) {
         m_isAutomatic = false;
-        m_automaticState.clear();
     }
 
     m_pendingState = newState;
@@ -418,7 +415,8 @@ void StateController::collectCustomOverrides(
 }
 
 void StateController::collectOverridesForState(
-    State* state, QMap<CanonicalProperty, PropertyOverride>& outOverrides) {
+    State* state, QMap<CanonicalProperty, PropertyOverride>& outOverrides,
+    StagedAppliedChanges& staged) {
     if (!state) return;
 
     for (PropertyChanges* pc : state->propertyChangesList()) {
@@ -430,10 +428,10 @@ void StateController::collectOverridesForState(
         }
 
         if (pc->d_func() && pc->d_func()->hasCustomBindings) {
-            m_appliedTargets[pc] = pc->target() ? pc->target() : defaultTarget();
+            staged.targets[pc] = pc->target() ? pc->target() : defaultTarget();
             QSet<CanonicalProperty> appliedKeys;
             collectCustomOverrides(pc, outOverrides, &appliedKeys);
-            m_appliedCustomProperties[pc] = appliedKeys;
+            staged.customProperties[pc] = appliedKeys;
             continue;
         }
 
@@ -447,8 +445,8 @@ void StateController::collectOverridesForState(
         }
 
         const QVariantMap props = pc->properties();
-        m_appliedMaps[pc] = props;
-        m_appliedTargets[pc] = target;
+        staged.maps[pc] = props;
+        staged.targets[pc] = target;
         for (auto it = props.begin(); it != props.end(); ++it) {
             const QString propName = it.key();
             const QVariant val = it.value();
@@ -504,7 +502,7 @@ void StateController::handlePropertiesChanged(PropertyChanges* pc) {
 
     const QVariantMap oldMap = m_appliedMaps.value(pc);
     const QVariantMap newMap = pc->properties();
-    m_appliedMaps[pc] = newMap;
+    QVariantMap committedMap;
 
     for (auto it = oldMap.begin(); it != oldMap.end(); ++it) {
         if (!newMap.contains(it.key())) {
@@ -515,18 +513,40 @@ void StateController::handlePropertiesChanged(PropertyChanges* pc) {
         }
     }
 
+    QQmlContext* rawContext = qmlContext(pc);
+    if (!rawContext && parent()) rawContext = qmlContext(parent());
+    if (!rawContext && target) rawContext = qmlContext(target);
+
     for (auto it = newMap.begin(); it != newMap.end(); ++it) {
-        const ResolvedProperty resolved = resolveCanonicalProperty(target, it.key());
+        const QString propName = it.key();
+        QQmlProperty prop = createQmlProperty(target, propName, rawContext);
+        if (!prop.isValid()) {
+            qmlWarning(pc) << "Cannot assign to non-existent property \"" << propName << "\"";
+            continue;
+        }
+        if (!prop.isWritable()) {
+            qmlWarning(pc) << "Cannot assign to read-only property \"" << propName << "\"";
+            continue;
+        }
+        const ResolvedProperty resolved = resolveCanonicalProperty(prop.object(), prop.name());
         if (!resolved.target) continue;
-        if (!oldMap.contains(it.key())) {
+        if (propertyOwners().contains(resolved.key) &&
+            propertyOwners().value(resolved.key) != this) {
+            qmlWarning(pc) << "Cannot update PropertyChanges: property " << resolved.key.name
+                           << " is owned by another StateGroup/Item";
+            continue;
+        }
+        committedMap.insert(propName, it.value());
+        if (!oldMap.contains(propName)) {
             captureBaseRecord(resolved.key, resolved.target, pc->restoreEntryValues());
             installOrWriteProperty(resolved.target, resolved.key.name, it.value(), false,
                                    SavedBinding());
-        } else if (oldMap.value(it.key()) != it.value()) {
+        } else if (oldMap.value(propName) != it.value()) {
             installOrWriteProperty(resolved.target, resolved.key.name, it.value(), false,
                                    SavedBinding());
         }
     }
+    m_appliedMaps[pc] = committedMap;
 }
 
 void StateController::handleTargetChanged(PropertyChanges* pc) {
@@ -593,7 +613,7 @@ void StateController::handleTargetChanged(PropertyChanges* pc) {
         return;
     }
 
-    const QVariantMap props = pc->properties();
+    const QVariantMap props = m_appliedMaps.value(pc, pc->properties());
 
     if (oldTarget) {
         for (auto it = props.begin(); it != props.end(); ++it) {
@@ -604,15 +624,39 @@ void StateController::handleTargetChanged(PropertyChanges* pc) {
         }
     }
 
+    QVariantMap committedMap;
     if (newTarget) {
-        for (auto it = props.begin(); it != props.end(); ++it) {
-            const ResolvedProperty resolved = resolveCanonicalProperty(newTarget, it.key());
+        QQmlContext* rawContext = qmlContext(pc);
+        if (!rawContext && parent()) rawContext = qmlContext(parent());
+        if (!rawContext) rawContext = qmlContext(newTarget);
+
+        const QVariantMap requestedProps = pc->properties();
+        for (auto it = requestedProps.begin(); it != requestedProps.end(); ++it) {
+            const QString propName = it.key();
+            QQmlProperty prop = createQmlProperty(newTarget, propName, rawContext);
+            if (!prop.isValid()) {
+                qmlWarning(pc) << "Cannot assign to non-existent property \"" << propName << "\"";
+                continue;
+            }
+            if (!prop.isWritable()) {
+                qmlWarning(pc) << "Cannot assign to read-only property \"" << propName << "\"";
+                continue;
+            }
+            const ResolvedProperty resolved = resolveCanonicalProperty(prop.object(), prop.name());
             if (!resolved.target) continue;
+            if (propertyOwners().contains(resolved.key) &&
+                propertyOwners().value(resolved.key) != this) {
+                qmlWarning(pc) << "Cannot retarget PropertyChanges: property " << resolved.key.name
+                               << " is owned by another StateGroup/Item";
+                continue;
+            }
+            committedMap.insert(propName, it.value());
             captureBaseRecord(resolved.key, resolved.target, pc->restoreEntryValues());
             installOrWriteProperty(resolved.target, resolved.key.name, it.value(), false,
                                    SavedBinding());
         }
     }
+    m_appliedMaps[pc] = committedMap;
 }
 
 void StateController::revertProperty(const CanonicalProperty& key, Transition* transitionObj,
@@ -690,16 +734,11 @@ void StateController::applyOverride(const CanonicalProperty& key, const Property
 
     // Endpoint equality check: do not allocate transition animation for unchanged endpoints
     bool endpointsEqual = (fromVal == toVal);
-    if (!endpointsEqual &&
-        (isColorProperty || fromVal.userType() == colorTypeId || toVal.userType() == colorTypeId ||
-         qobject_cast<ColorAnimation*>(matchedAnim) != nullptr)) {
-        auto toColor = [colorTypeId](const QVariant& val) -> Color {
-            if (val.userType() == colorTypeId) return val.value<Color>();
-            if (val.userType() == QMetaType::QString) return Color::fromString(val.toString());
-            return Color::invalid();
-        };
-        const Color c1 = toColor(fromVal);
-        const Color c2 = toColor(toVal);
+    if (!endpointsEqual && (isColorProperty || fromVal.metaType() == QMetaType::fromType<Color>() ||
+                            toVal.metaType() == QMetaType::fromType<Color>() ||
+                            qobject_cast<ColorAnimation*>(matchedAnim) != nullptr)) {
+        const Color c1 = detail::extractColorFromVariant(fromVal);
+        const Color c2 = detail::extractColorFromVariant(toVal);
         if (c1.isValid() && c2.isValid() && c1 == c2) endpointsEqual = true;
     }
 
@@ -768,8 +807,9 @@ void StateController::applyState(const QString& newState) {
 
     // 1. Collect requested overrides for newState
     QMap<CanonicalProperty, PropertyOverride> requestedOverrides;
+    StagedAppliedChanges staged;
     if (newStateObj) {
-        collectOverridesForState(newStateObj, requestedOverrides);
+        collectOverridesForState(newStateObj, requestedOverrides, staged);
     }
 
     // 2. Preflight Ownership Check
@@ -782,7 +822,14 @@ void StateController::applyState(const QString& newState) {
         }
     }
 
-    // Preflight passed! Update state name and notify
+    // Preflight passed! Commit tracking tables, update state name, and notify.
+    for (auto it = staged.maps.cbegin(); it != staged.maps.cend(); ++it)
+        m_appliedMaps.insert(it.key(), it.value());
+    for (auto it = staged.targets.cbegin(); it != staged.targets.cend(); ++it)
+        m_appliedTargets.insert(it.key(), it.value());
+    for (auto it = staged.customProperties.cbegin(); it != staged.customProperties.cend(); ++it)
+        m_appliedCustomProperties.insert(it.key(), it.value());
+
     m_stateName = newState;
     emit stateChanged(m_stateName);
 

@@ -7,7 +7,6 @@
 #include <QmlTui/Core/Engine/MouseEvent.h>
 #include <QmlTui/Core/Primitives/UnicodeText.h>
 #include <QQmlContext>
-#include <QQmlEngine>
 #include <QQmlInfo>
 #include <QQmlListReference>
 #include <QVarLengthArray>
@@ -311,9 +310,7 @@ void TableView::refreshModelHeader() {
     }
     m_modelProvidesHeader = provides;
 }
-QString TableView::alignmentName(const QVariant& alignment) {
-    return NumericItemRoles::alignmentName(alignment);
-}
+
 QModelIndex TableView::sourceIndex(int row, int column) const {
     if (!m_cppModel || row < 0 || row >= rowCount()) return {};
     QModelIndex index = m_cppModel->index(row, column);
@@ -548,11 +545,11 @@ void TableView::setCellFormat(const QJSValue& format) {
     m_formatErrors.clear();
     m_builtInCells.clear();
     emit cellFormatChanged();
-    markDirty();
+    markDirty(DirtyFlag::LayoutDirty | DirtyFlag::SelfDirty);
 }
+
 void TableView::setDelegate(QQmlComponent* delegate) {
     if (m_delegate == delegate) return;
-    generateDelegateItems();
     if (m_delegate) disconnect(m_delegate, nullptr, this, nullptr);
     m_delegate = delegate;
     if (m_delegate) {
@@ -560,7 +557,7 @@ void TableView::setDelegate(QQmlComponent* delegate) {
             m_delegate.clear();
             generateDelegateItems();
             emit delegateChanged();
-            markDirty();
+            markDirty(DirtyFlag::LayoutDirty | DirtyFlag::SelfDirty);
         });
         connect(m_delegate, &QQmlComponent::statusChanged, this,
                 [this](QQmlComponent::Status status) {
@@ -572,30 +569,22 @@ void TableView::setDelegate(QQmlComponent* delegate) {
     }
     emit delegateChanged();
     generateDelegateItems();
-    markDirty();
 }
 
-void TableView::callbackWarning(const QString& message, QSet<QString>& errors) const {
+void TableView::callbackWarning(const QString& message, QSet<QString>& errors) {
     if (!errors.contains(message) && errors.size() < 16) {
         errors.insert(message);
         qmlWarning(this) << message;
     }
 }
-uint32_t TableView::resolveCachedColor(const QString& name, uint32_t fallback) const {
-    if (name.isEmpty()) return fallback;
-    const auto cached = m_columnColorCache.constFind(name);
-    if (cached != m_columnColorCache.cend()) return cached.value();
-    const Color parsed = Color::fromString(name);
-    if (!parsed.isValid()) return fallback;
-    const uint32_t resolved = parsed.argb32();
-    // A function that returns a new colour every cell must not grow this
-    // without bound; the cache is an optimisation, not a record.
-    if (m_columnColorCache.size() >= 256) m_columnColorCache.clear();
-    m_columnColorCache.insert(name, resolved);
-    return resolved;
+
+uint32_t TableView::resolveCachedColor(const QString& name, uint32_t fallback) {
+    const Color parsed = detail::resolveCachedColorString(name, m_columnColorCache);
+    return parsed.isValid() ? parsed.argb32() : fallback;
 }
+
 std::optional<uint32_t> TableView::columnColor(const QJSValue& callback, int row, int column,
-                                               const QString& text) const {
+                                               const QString& text) {
     if (!callback.isCallable()) return std::nullopt;
 
     // Scalars, deliberately: the same (row, column, value) the cellFormat hook
@@ -614,6 +603,7 @@ std::optional<uint32_t> TableView::columnColor(const QJSValue& callback, int row
     if (name.isEmpty()) return std::nullopt;
     return resolveCachedColor(name, 0u);
 }
+
 int TableView::resolveColumnWidth(int column, const QVariantMap& descriptor) {
     const auto valid = [](double value) {
         return std::isfinite(value) && value >= 0 && std::floor(value) == value &&
@@ -644,35 +634,26 @@ int TableView::resolveColumnWidth(int column, const QVariantMap& descriptor) {
     callbackWarning(QStringLiteral("Invalid TableView column width; using 12"), m_widthErrors);
     return 12;
 }
+
 void TableView::updateImplicitWidth() {
-    int total = 0;
+    qint64 total = 0;
     int visibleColumns = 0;
-
-    const auto validWidth = [](double value) {
-        return std::isfinite(value) && value >= 0 && std::floor(value) == value &&
-               value <= (std::numeric_limits<int>::max)();
-    };
-
-    if (!m_columns.isEmpty()) {
-        const int count = int(m_columns.size());
-        for (int column = 0; column < count; ++column) {
-            const QVariant value = unpack(m_columns[column]);
-            const QVariantMap descriptor = value.toMap();
+    const int count =
+        (!m_columns.isEmpty() || m_cppModel || !m_listModel.isEmpty()) ? columnCount() : 0;
+    for (int column = 0; column < count; ++column) {
+        int colWidth = 12;
+        if (column < m_columns.size()) {
+            const QVariantMap descriptor = unpack(m_columns[column]).toMap();
             bool converted = false;
-            const double width = descriptor.value(QStringLiteral("width"), 12).toDouble(&converted);
-            const int colWidth = (converted && validWidth(width)) ? int(width) : 12;
-            if (colWidth <= 0) continue;
-            total += colWidth;
-            ++visibleColumns;
+            const double w = descriptor.value(QStringLiteral("width"), 12).toDouble(&converted);
+            if (converted && std::isfinite(w) && w >= 0 && std::floor(w) == w &&
+                w <= (std::numeric_limits<int>::max)()) {
+                colWidth = int(w);
+            }
         }
-    } else if (m_cppModel) {
-        const int count = (std::max)(0, m_cppModel->columnCount());
-        visibleColumns = count;
-        total = count * 12;
-    } else if (!m_listModel.isEmpty()) {
-        const int count = columnCount();
-        visibleColumns = count;
-        total = count * 12;
+        if (colWidth <= 0) continue;
+        total += colWidth;
+        ++visibleColumns;
     }
 
     if (visibleColumns > 0) {
@@ -684,8 +665,10 @@ void TableView::updateImplicitWidth() {
         }
     }
 
-    if (total != m_calculatedImplicitWidth) {
-        m_calculatedImplicitWidth = total;
+    const int clampedTotal =
+        static_cast<int>((std::min<qint64>)(total, (std::numeric_limits<int>::max)()));
+    if (clampedTotal != m_calculatedImplicitWidth) {
+        m_calculatedImplicitWidth = clampedTotal;
         notifyImplicitSizeIfChanged();
         if (!hasExplicitWidth()) {
             emit widthChanged();
@@ -693,12 +676,14 @@ void TableView::updateImplicitWidth() {
         }
     }
 }
+
 void TableView::resolveColumns() {
     if (!m_geometryDirty) return;
     m_geometryDirty = false;
     m_geometry.clear();
     m_separators.clear();
-    const auto view = viewGeometry();
+    m_builtInCells.clear();
+    auto view = viewGeometry();
     const int count = columnCount();
 
     auto updateVisibleMetrics = [&](int visibleCount, int totalCount, bool hiddenLeft,
@@ -738,6 +723,7 @@ void TableView::resolveColumns() {
 
     int totalNonZero = 0;
     int lastNonZero = -1;
+    qint64 resolvedImplicitTotal = 0;
     for (int column = 0; column < count; ++column) {
         const QVariant value = column < m_columns.size() ? unpack(m_columns[column]) : QVariant();
         QVariantMap descriptor = value.toMap();
@@ -754,6 +740,20 @@ void TableView::resolveColumns() {
         if (columnWidth > 0) {
             ++totalNonZero;
             lastNonZero = column;
+            resolvedImplicitTotal += columnWidth;
+        }
+    }
+    if (m_columnWidthProvider.isCallable()) {
+        if (totalNonZero > 0) {
+            if (m_showColumnGrid && totalNonZero > 1) resolvedImplicitTotal += (totalNonZero - 1);
+            if (m_showOuterBorder) resolvedImplicitTotal += 2;
+        }
+        const int clampedImplicit = static_cast<int>(
+            (std::min<qint64>)(resolvedImplicitTotal, (std::numeric_limits<int>::max)()));
+        if (clampedImplicit != m_calculatedImplicitWidth) {
+            m_calculatedImplicitWidth = clampedImplicit;
+            notifyImplicitSizeIfChanged();
+            if (!hasExplicitWidth()) view = viewGeometry();
         }
     }
 
@@ -871,7 +871,7 @@ void TableView::resolveColumns() {
                               : defaultTitle;
         QString alignment = descriptor.value(QStringLiteral("align")).toString();
         if (alignment.isEmpty())
-            alignment = alignmentName(modelHeader(column, Qt::TextAlignmentRole));
+            alignment = NumericItemRoles::alignmentName(modelHeader(column, Qt::TextAlignmentRole));
         if (alignment.isEmpty()) alignment = QStringLiteral("left");
         int leftPadding = 0;
         int rightPadding = 0;
@@ -1001,10 +1001,7 @@ void TableView::handleDataChanged(const QModelIndex& topLeft, const QModelIndex&
             affected = true;
         }
     }
-    if (affected)
-        markDirty(DirtyFlag::LayoutDirty | DirtyFlag::SelfDirty);
-    else if (!m_delegate)
-        markDirty();
+    if (affected || !m_delegate) markDirty(DirtyFlag::LayoutDirty | DirtyFlag::SelfDirty);
 }
 void TableView::updateDelegateState(DelegateRecord& record, int row, int column) {
     const bool current = row == m_selectedRow && column == m_currentColumn;
@@ -1209,8 +1206,25 @@ void TableView::updateLayout() {
     m_firstVisibleRow = computeFirstVisibleRow();
     m_topIndex = m_cppModel ? QPersistentModelIndex(sourceIndex(m_firstVisibleRow, 0))
                             : QPersistentModelIndex();
-    layoutDelegates();
     maybeFetchMore();
+    if (m_delegate) {
+        layoutDelegates();
+    } else {
+        clearDelegateItems();
+        m_resetDelegates = false;
+        prepareBuiltInCells();
+    }
+}
+
+void TableView::prepareBuiltInCells() {
+    const auto view = viewGeometry();
+    for (int r = 0; r < view.capacity && qint64(m_firstVisibleRow) + r < rowCount(); ++r) {
+        const int row = m_firstVisibleRow + r;
+        for (const auto& geometry : std::as_const(m_geometry)) {
+            if (geometry.x >= view.right()) break;
+            (void)resolveBuiltInCell(row, geometry);
+        }
+    }
 }
 void TableView::maybeFetchMore() {
     if (!m_cppModel || viewGeometry().capacity == 0) return;
@@ -1317,7 +1331,9 @@ void TableView::layoutDelegates() {
     m_fetchedRoles.clear();
 }
 
-const TableView::BuiltInCell& TableView::resolveBuiltInCell(int row, int column) const {
+const TableView::BuiltInCell& TableView::resolveBuiltInCell(int row,
+                                                            const ColumnGeometry& geometry) {
+    const int column = geometry.column;
     const Position key{row, column};
     const auto existing = m_builtInCells.constFind(key);
     if (existing != m_builtInCells.cend()) return existing.value();
@@ -1350,24 +1366,31 @@ const TableView::BuiltInCell& TableView::resolveBuiltInCell(int row, int column)
             NumericItemRoles::hasStandardNumericRole(roles, Qt::CheckStateRole, "checkState")
                 ? m_cppModel->data(entry.index, Qt::CheckStateRole)
                 : QVariant();
-        const QString glyph =
+        const QVariant decoration =
             NumericItemRoles::hasStandardNumericRole(roles, Qt::DecorationRole, "decoration")
-                ? NumericItemRoles::decorationGlyph(
-                      m_cppModel->data(entry.index, Qt::DecorationRole))
-                : QString();
-        QString prefix;
-        if (!glyph.isEmpty()) prefix = glyph + QLatin1Char(' ');
-        if (check.isValid() && check.canConvert<int>() && check.toInt() >= 0) {
-            const int state = check.toInt();
-            prefix += state == Qt::Checked            ? QStringLiteral("[x] ")
-                      : state == Qt::PartiallyChecked ? QStringLiteral("[-] ")
-                                                      : QStringLiteral("[ ] ");
-        }
+                ? m_cppModel->data(entry.index, Qt::DecorationRole)
+                : QVariant();
+        const QString prefix = NumericItemRoles::prefix(decoration, check);
         if (!prefix.isEmpty()) {
             entry.text.prepend(prefix);
             if (!entry.spans.isEmpty()) entry.spans.prepend(Span(prefix));
         }
         entry.enabled = m_cppModel->flags(entry.index).testFlag(Qt::ItemIsEnabled);
+    }
+
+    if (geometry.hasForeground) {
+        entry.hasColumnFg = true;
+        entry.columnFg = geometry.foreground;
+    } else if (const auto ink = columnColor(geometry.foregroundFn, row, column, entry.rawValue)) {
+        entry.hasColumnFg = true;
+        entry.columnFg = *ink;
+    }
+    if (geometry.hasBackground) {
+        entry.hasColumnBg = true;
+        entry.columnBg = geometry.background;
+    } else if (const auto fill = columnColor(geometry.backgroundFn, row, column, entry.rawValue)) {
+        entry.hasColumnBg = true;
+        entry.columnBg = *fill;
     }
 
     if (m_cellFormat.isCallable()) {
@@ -1447,18 +1470,7 @@ void TableView::paint(TextGridBuffer& buffer, int absX, int absY, const ClipRect
         const int begin = (std::max)(clip.x, x);
         const int end = (std::min)(clip.x + clip.width, x + count);
         if (end <= begin) return;
-        if (begin > 0 && buffer.cellAt(begin, y).continuation) {
-            Cell& prev = buffer.cellAt(begin - 1, y);
-            prev.setCharacter(" ");
-            prev.displayWidth = 1;
-            prev.continuation = false;
-        }
-        if (end < buffer.width() && buffer.cellAt(end - 1, y).displayWidth == 2) {
-            Cell& next = buffer.cellAt(end, y);
-            next.setCharacter(" ");
-            next.displayWidth = 1;
-            next.continuation = false;
-        }
+        buffer.splitWideGlyphSpan(begin, y, end - begin);
         buffer.fillRect(begin, y, end - begin, 1, " ", spaceFg, spaceBg);
         for (int cx = begin; cx < end; ++cx) {
             Cell& c = buffer.cellAt(cx, y);
@@ -1545,11 +1557,14 @@ void TableView::paint(TextGridBuffer& buffer, int absX, int absY, const ClipRect
             fillSpaces(x + position, y, visWidth - position, baseFg, baseBg, baseAttributes);
         }
     };
+    const TextAttribute disabledAttr =
+        !isEffectivelyEnabled() ? TextAttribute::Dim : TextAttribute::None;
     if (headerRows()) {
         const bool fillHeaderBg =
             m_headerBackgroundColor.isValid() && !m_headerBackgroundColor.isTransparent();
         const uint32_t headerBg = m_resolvedHeaderBackgroundColor;
         const int headerY = absY + view.top;
+        const TextAttribute headerAttr = TextAttribute::Bold | disabledAttr;
         if (fillHeaderBg && headerY >= clip.y && headerY < clip.y + clip.height) {
             const int begin = (std::max)(clip.x, absX + view.left);
             const int end = (std::min)(clip.x + clip.width, absX + view.right());
@@ -1559,7 +1574,7 @@ void TableView::paint(TextGridBuffer& buffer, int absX, int absY, const ClipRect
                 for (int x = begin; x < end; ++x) {
                     if (Cell* cell = buffer.tryCellAt(x, headerY)) {
                         cell->bgColor = headerBg;
-                        cell->attributes = TextAttribute::Bold;
+                        cell->attributes = headerAttr;
                     }
                 }
             }
@@ -1570,7 +1585,7 @@ void TableView::paint(TextGridBuffer& buffer, int absX, int absY, const ClipRect
                   alignedPrefix(geometry.title, geometry.width, visibleWidth(geometry),
                                 geometry.headerAlignment, geometry.leftPadding,
                                 geometry.rightPadding),
-                  m_resolvedHeaderColor, m_resolvedHeaderBackgroundColor, TextAttribute::Bold);
+                  m_resolvedHeaderColor, m_resolvedHeaderBackgroundColor, headerAttr);
         }
     }
     for (int r = 0; r < view.capacity && qint64(m_firstVisibleRow) + r < rowCount(); ++r) {
@@ -1591,7 +1606,8 @@ void TableView::paint(TextGridBuffer& buffer, int absX, int absY, const ClipRect
             (selected ? TextAttribute::Bold : TextAttribute::None) |
             (selected && !m_selectedTextColor.isValid() && !m_selectionColor.isValid()
                  ? TextAttribute::Reversed
-                 : TextAttribute::None);
+                 : TextAttribute::None) |
+            disabledAttr;
         if (fillRowBg) {
             const int begin = (std::max)(clip.x, absX + view.left);
             const int end = (std::min)(clip.x + clip.width, absX + view.right());
@@ -1611,9 +1627,32 @@ void TableView::paint(TextGridBuffer& buffer, int absX, int absY, const ClipRect
                 buffer.setGrapheme(x, y, QByteArrayView(" ", 1), 1, fg, 0, attributes);
         }
         if (m_delegate) continue;
+        const bool hasModelRoles = m_cppModel != nullptr;
+        const QHash<int, QByteArray> modelRoles =
+            hasModelRoles ? (m_roleNames.isEmpty() ? m_cppModel->roleNames() : m_roleNames)
+                          : QHash<int, QByteArray>{};
+        const bool hasModelFgRole =
+            hasModelRoles &&
+            NumericItemRoles::hasStandardNumericRole(modelRoles, Qt::ForegroundRole, "foreground");
+        const bool hasModelBgRole =
+            hasModelRoles &&
+            NumericItemRoles::hasStandardNumericRole(modelRoles, Qt::BackgroundRole, "background");
+        const auto resolveRoleColor = [&](const QModelIndex& idx, int role, uint32_t& target) {
+            const QString text = NumericItemRoles::colorString(m_cppModel->data(idx, role));
+            if (text.isEmpty()) return;
+            const auto cached = m_columnColorCache.constFind(text);
+            if (cached != m_columnColorCache.cend()) {
+                target = cached.value();
+                return;
+            }
+            const Color parsed = Color::fromString(text);
+            if (parsed.isValid()) target = parsed.argb32();
+        };
         for (const auto& geometry : std::as_const(m_geometry)) {
             if (geometry.x >= view.right()) break;
-            const BuiltInCell cell = resolveBuiltInCell(row, geometry.column);
+            const auto cellIt = m_builtInCells.constFind({row, geometry.column});
+            if (cellIt == m_builtInCells.cend()) continue;
+            const BuiltInCell& cell = cellIt.value();
             const QString& alignment = !cell.formatAlignment.isEmpty()     ? cell.formatAlignment
                                        : !cell.standardAlignment.isEmpty() ? cell.standardAlignment
                                                                            : geometry.alignment;
@@ -1628,51 +1667,20 @@ void TableView::paint(TextGridBuffer& buffer, int absX, int absY, const ClipRect
             // Qt::ForegroundRole: the role is the compatibility path for models
             // ported from widgets, and an explicit view-side rule outranks it.
             const bool keepCellColors = !selected || m_selectionKeepsCellColors;
-            // Whether the column actually supplied a colour for this cell, as
-            // opposed to merely offering a function: a function that returns
-            // nothing defers to the model's role.
-            bool columnGaveFg = false;
-            bool columnGaveBg = false;
             if (keepCellColors) {
-                if (geometry.hasForeground) {
-                    cellFg = geometry.foreground;
-                    columnGaveFg = true;
-                } else if (const auto ink = columnColor(geometry.foregroundFn, row, geometry.column,
-                                                        cell.rawValue)) {
-                    cellFg = *ink;
-                    columnGaveFg = true;
-                }
-                if (geometry.hasBackground) {
-                    cellBg = geometry.background;
-                    columnGaveBg = true;
-                } else if (const auto fill = columnColor(geometry.backgroundFn, row,
-                                                         geometry.column, cell.rawValue)) {
-                    cellBg = *fill;
-                    columnGaveBg = true;
-                }
+                if (cell.hasColumnFg)
+                    cellFg = cell.columnFg;
+                else if (hasModelFgRole && cell.index.isValid())
+                    resolveRoleColor(cell.index, Qt::ForegroundRole, cellFg);
+                if (cell.hasColumnBg)
+                    cellBg = cell.columnBg;
+                else if (hasModelBgRole && cell.index.isValid())
+                    resolveRoleColor(cell.index, Qt::BackgroundRole, cellBg);
             }
-            if (m_cppModel && cell.index.isValid()) {
-                const QHash<int, QByteArray>& roles =
-                    m_roleNames.isEmpty() ? m_cppModel->roleNames() : m_roleNames;
-                if (keepCellColors && !columnGaveFg &&
-                    NumericItemRoles::hasStandardNumericRole(roles, Qt::ForegroundRole,
-                                                             "foreground")) {
-                    const QString text = NumericItemRoles::colorString(
-                        m_cppModel->data(cell.index, Qt::ForegroundRole));
-                    if (!text.isEmpty()) cellFg = resolveCachedColor(text, cellFg);
-                }
-                if (keepCellColors && !columnGaveBg &&
-                    NumericItemRoles::hasStandardNumericRole(roles, Qt::BackgroundRole,
-                                                             "background")) {
-                    const QString text = NumericItemRoles::colorString(
-                        m_cppModel->data(cell.index, Qt::BackgroundRole));
-                    if (!text.isEmpty()) cellBg = resolveCachedColor(text, cellBg);
-                }
-                if (!cell.enabled) cellAttributes = cellAttributes | TextAttribute::Dim;
-            }
+            if (!cell.enabled) cellAttributes = cellAttributes | TextAttribute::Dim;
             if (cell.formatFg.isValid()) cellFg = cell.formatFg.argb32();
             if (cell.formatBg.isValid()) cellBg = cell.formatBg.argb32();
-            cellAttributes = cell.formatStyle.resolveAttributes(cellAttributes);
+            cellAttributes = cell.formatStyle.resolveAttributes(cellAttributes) | disabledAttr;
 
             const int visW = visibleWidth(geometry);
             if (cell.spans.isEmpty()) {
@@ -1732,18 +1740,14 @@ void TableView::paintOverlay(TextGridBuffer& buffer, int absX, int absY,
                               .intersected({absX, absY, width(), height()});
     if (clip.width == 0 || clip.height == 0) return;
     const uint32_t gridFg = m_gridColor.isValid() ? m_resolvedGridColor : m_resolvedTextColor;
+    const TextAttribute gridAttr =
+        !isEffectivelyEnabled() ? TextAttribute::Dim : TextAttribute::None;
     const auto put = [&](int x, int y, GridGlyph glyph) {
         if (clip.contains(absX + x, absY + y)) {
             const int cellX = absX + x;
             const int cellY = absY + y;
-            int lead = cellX;
-            while (lead > clip.x && buffer.cellAt(lead, cellY).continuation)
-                --lead;
-            const int end = (std::min)(clip.x + clip.width,
-                                       lead + int(buffer.cellAt(lead, cellY).displayWidth));
-            for (int part = lead; part < end; ++part)
-                if (part != cellX) buffer.writeText(part, cellY, QStringLiteral(" "), gridFg);
-            buffer.writeText(cellX, cellY, QString(glyphs[glyph]), gridFg);
+            buffer.splitWideGlyphSpan(cellX, cellY, 1);
+            buffer.writeText(cellX, cellY, QString(glyphs[glyph]), gridFg, 0, gridAttr);
         }
     };
     const auto horizontal = [&](int y, int left, int right, GridGlyph junction) {

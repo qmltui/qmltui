@@ -134,8 +134,7 @@ private:
     void refreshDelegateStates();
     void clearItems();
     void generateItems();
-    void insertModelRows(QAbstractItemModel* model, int first, int last,
-                         const QHash<int, QString>& roleMap);
+    void insertModelRows(QAbstractItemModel* model, int first, int last);
     void removeModelRows(int first, int last);
     void moveModelRows(int first, int last, int destination);
 

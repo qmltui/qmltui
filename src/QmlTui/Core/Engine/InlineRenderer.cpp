@@ -12,17 +12,17 @@ namespace qmltui {
 InlineRenderer::InlineRenderer() = default;
 
 void InlineRenderer::start(Terminal* rootWindow, TerminalDevice& device) {
-    m_rootWindow = rootWindow;
     m_lastPromptHeight = 0;
     m_hasCommittedPrompt = false;
-    m_canQueryCursorPosition = canQueryCursorPosition(device);
+    m_canQueryCursorPosition = canQueryCursorPosition(rootWindow, device);
     invalidateMouseOrigin();
 }
 
-bool InlineRenderer::canQueryCursorPosition(const TerminalDevice& device) const {
+bool InlineRenderer::canQueryCursorPosition(const Terminal* rootWindow,
+                                            const TerminalDevice& device) const {
     if (!outputEnabled()) return false;
-    if (m_rootWindow && m_rootWindow->engine()) {
-        return m_rootWindow->engine()->canQueryTerminal();
+    if (rootWindow && rootWindow->engine()) {
+        return rootWindow->engine()->canQueryTerminal();
     }
     const TerminalBackend* backend = device.backend();
     return !backend || (backend->isInteractive() && backend->isInputInteractive());
@@ -101,7 +101,6 @@ void InlineRenderer::stop(Terminal* rootWindow, TerminalDevice& device) {
         (void)device.write(m_ansi);
         m_lastPromptHeight = 0;
     }
-    m_rootWindow = nullptr;
 }
 
 void InlineRenderer::resize(int width, int height) {
@@ -118,7 +117,6 @@ bool InlineRenderer::renderFrame(Terminal* rootWindow, TerminalDevice& device) {
 
 bool InlineRenderer::renderFrame(Terminal* rootWindow, TerminalDevice& device,
                                  std::string_view scrollback) {
-    m_rootWindow = rootWindow;
     if (!rootWindow) return false;
 
     QPointer<Terminal> rootGuard(rootWindow);
@@ -166,19 +164,18 @@ bool InlineRenderer::renderFrame(Terminal* rootWindow, TerminalDevice& device,
     }
 
     std::string backgroundUpdate;
-    if (outputEnabled()) {
-        if (TerminalEngine* bgEngine = rootWindow->engine()) {
-            bgEngine->appendBackgroundColorUpdate(backgroundUpdate);
-        }
+    if (outputEnabled() && engine) {
+        engine->appendBackgroundColorUpdate(backgroundUpdate);
     }
 
-    const bool synchronize = capabilities().syncOutput;
+    const bool synchronize = outputEnabled() && capabilities().syncOutput;
     m_ansi.clear();
-    if (canDiffRows && firstChangedRow == m_lastPromptHeight && controls.isEmpty() &&
-        postControls.isEmpty() && backgroundUpdate.empty()) {
+    if (canDiffRows && firstChangedRow == m_lastPromptHeight &&
+        (!outputEnabled() || (controls.isEmpty() && postControls.isEmpty())) &&
+        backgroundUpdate.empty()) {
         const qint64 encodedNs = timer.nsecsElapsed();
         stats.diffMicros = encodedNs / 1000 - stats.paintMicros;
-        m_canQueryCursorPosition = canQueryCursorPosition(device);
+        m_canQueryCursorPosition = canQueryCursorPosition(rootWindow, device);
         if (m_canQueryCursorPosition && !m_mouseRowOffset) queryCursorPosition(device);
         stats.queuedBytes = static_cast<qint64>(device.pendingBytes());
         stats.writeMicros = (timer.nsecsElapsed() - encodedNs) / 1000;
@@ -188,7 +185,7 @@ bool InlineRenderer::renderFrame(Terminal* rootWindow, TerminalDevice& device,
 
     if (synchronize) m_ansi += "\033[?2026h";
     m_ansi += backgroundUpdate;
-    m_ansi.append(controls.constData(), static_cast<size_t>(controls.size()));
+    if (outputEnabled()) m_ansi.append(controls.constData(), static_cast<size_t>(controls.size()));
     if (canDiffRows) {
         const int rowsUp = m_lastPromptHeight - firstChangedRow;
         if (rowsUp > 0) {
@@ -225,13 +222,14 @@ bool InlineRenderer::renderFrame(Terminal* rootWindow, TerminalDevice& device,
         }
     }
     // Cursor-painted graphics land after the live region is drawn.
-    m_ansi.append(postControls.constData(), static_cast<size_t>(postControls.size()));
+    if (outputEnabled())
+        m_ansi.append(postControls.constData(), static_cast<size_t>(postControls.size()));
     if (synchronize) m_ansi += "\033[?2026l";
     const qint64 encodedNs = timer.nsecsElapsed();
     stats.diffMicros = encodedNs / 1000 - stats.paintMicros;
     stats.diffBytes = static_cast<qint64>(m_ansi.size());
     bool written = true;
-    m_canQueryCursorPosition = canQueryCursorPosition(device);
+    m_canQueryCursorPosition = canQueryCursorPosition(rootWindow, device);
     if (outputEnabled()) {
         written = device.write(m_ansi);
         if (written) {

@@ -59,14 +59,12 @@ public:
 
     Color color() const { return m_color; }
     void setColor(Color color);
-    uint32_t resolvedColor() const { return m_resolvedColor; }
 
     Gradient* gradient() const { return m_gradient.data(); }
     void setGradient(Gradient* gradient);
 
     Color fillColor() const { return m_fillColor; }
     void setFillColor(Color color);
-    uint32_t resolvedFillColor() const { return m_resolvedFillColor; }
 
     bool dim() const { return m_dim; }
     void setDim(bool dim);
@@ -203,7 +201,6 @@ public:
     TextAttribute resolvedAttributes(const CanvasPainter& painter) const {
         return m_style.resolveAttributes(painter.defaultAttributes());
     }
-    uint32_t resolvedColor(const CanvasPainter& painter) const;
     // Evaluates this shape's pixel color at (px, py) across its bounding box
     // [minX..maxX, minY..maxY], falling back to the shape color or canvas ink.
     uint32_t resolvePixelColor(const CanvasPainter& painter, int px, int py, int minX, int minY,

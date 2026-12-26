@@ -20,8 +20,6 @@ public:
     bool renderFrame(Terminal* rootWindow, TerminalDevice& device) override;
     bool usesAlternateScreen(Terminal* rootWindow) const override;
 
-    int terminalWidth() const { return m_currentBuffer.width(); }
-    int terminalHeight() const { return m_currentBuffer.height(); }
     const TextGridBuffer* currentBuffer() const override { return &m_currentBuffer; }
     void discardCommittedState() override {
         m_repaintAll = true;

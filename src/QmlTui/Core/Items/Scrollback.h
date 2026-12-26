@@ -92,7 +92,7 @@ private:
     Terminal* terminal() const;
 
     CachedDelegate getOrCreateDelegate(QQmlComponent* component,
-                                       const QVariantMap& initialProperties);
+                                       const QVariantMap& initialProperties, bool& created);
     CachedDelegate getOrCreateSeparator();
     void clearDelegateCache();
     // Separator (after the first item), spacing rows and the item are painted

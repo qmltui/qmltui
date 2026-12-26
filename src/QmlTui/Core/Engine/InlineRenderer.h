@@ -30,14 +30,13 @@ public:
     void discardCommittedState() override;
 
 private:
-    bool canQueryCursorPosition(const TerminalDevice& device) const;
+    bool canQueryCursorPosition(const Terminal* rootWindow, const TerminalDevice& device) const;
     void queryCursorPosition(TerminalDevice& device);
     void invalidateMouseOrigin();
 
     TextGridBuffer m_promptBuffer;
     TextGridBuffer m_committedPrompt;
     std::string m_ansi;
-    Terminal* m_rootWindow = nullptr;
     int m_terminalWidth = 80;
     int m_terminalHeight = 24;
     int m_lastPromptHeight = 0;

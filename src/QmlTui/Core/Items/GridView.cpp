@@ -3,10 +3,8 @@
 #include <QmlTui/Core/Items/ModelSignalConnections_p.h>
 #include <QmlTui/Core/Items/NumericItemRoles_p.h>
 #include <QAbstractItemModel>
-#include <QJSValue>
 #include <QQmlContext>
 #include <QQmlListReference>
-#include <QQmlEngine>
 #include <algorithm>
 #include <utility>
 
@@ -123,7 +121,8 @@ void GridView::setReuseItems(bool reuse) {
 // per row.
 void GridView::releaseDelegateItem(Item* item) {
     if (!item) return;
-    const bool poolable = m_reuseItems && !QQmlListReference(m_delegate, "choices").isValid();
+    const bool poolable =
+        m_reuseItems && !(m_delegate && QQmlListReference(m_delegate, "choices").isValid());
     if (poolable) {
         item->setVisible(false);
         m_reusePool.append(item);

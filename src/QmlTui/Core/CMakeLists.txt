@@ -41,9 +41,11 @@ qt_add_qml_module(QmlTuiCore
         Primitives/HighlightRange.h
         Primitives/Color.h
         Primitives/Color.cpp
+        Primitives/ColorVariant_p.h
         Primitives/QmlTuiExport.h
         Primitives/QmlTuiGlobal.h
         Primitives/QmlTuiGlobal.cpp
+        Primitives/InputDecoder.h
         Primitives/InputDecoder.cpp
         Primitives/Cell.h
         Primitives/Cell.cpp
@@ -125,6 +127,7 @@ qt_add_qml_module(QmlTuiCore
         Items/TextEditorState.h
         Items/TextEditorState.cpp
         Items/TextEditorClipboard_p.h
+        Items/TextEditSupport_p.h
         Items/TextArea.h
         Items/TextArea.cpp
         Items/TextCursorPainter.h

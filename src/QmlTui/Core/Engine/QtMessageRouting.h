@@ -2,10 +2,11 @@
 
 #include <QmlTui/Core/Primitives/QmlTuiExport.h>
 
-#include <QtCore/qbytearray.h>
-#include <QtCore/qdatetime.h>
-#include <QtCore/qlogging.h>
-#include <QtCore/qstring.h>
+#include <QByteArray>
+#include <QDateTime>
+#include <QString>
+#include <QtGlobal>
+#include <QtLogging>
 
 #include <cstdint>
 #include <functional>
@@ -37,11 +38,9 @@ using QtMessageSink = std::function<void(const QtMessage&)>;
 // still receives every message. Destroying the returned handle or calling
 // reset() restores the previous message handler.
 class QMLTUI_CORE_EXPORT QtMessageRouting {
+    Q_DISABLE_COPY_MOVE(QtMessageRouting)
+
 public:
-    QtMessageRouting(const QtMessageRouting&) = delete;
-    QtMessageRouting& operator=(const QtMessageRouting&) = delete;
-    QtMessageRouting(QtMessageRouting&&) = delete;
-    QtMessageRouting& operator=(QtMessageRouting&&) = delete;
     ~QtMessageRouting();
 
     // Installs diagnosticSink (always called) and an optional presentationSink
@@ -55,14 +54,11 @@ public:
     // Unregisters this routing handle early; idempotent.
     void reset();
 
-    struct Token {
-        explicit Token() = default;
-    };
-    explicit QtMessageRouting(Token, uint64_t registrationId);
-
 private:
-    bool m_active{true};
-    uint64_t m_registrationId{0};
+    explicit QtMessageRouting(uint64_t registrationId);
+
+    bool m_active = true;
+    uint64_t m_registrationId = 0;
 };
 
 } // namespace qmltui

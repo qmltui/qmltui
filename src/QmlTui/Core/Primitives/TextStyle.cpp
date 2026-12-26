@@ -1,4 +1,5 @@
 #include <QmlTui/Core/Primitives/TextStyle.h>
+#include <QmlTui/Core/Primitives/ColorVariant_p.h>
 #include <QDebug>
 
 namespace qmltui {
@@ -24,20 +25,16 @@ void TextStyle::applyOverlay(const TextStyle& overlay) {
     m_values = (m_values & ~overlay.m_specified) | (overlay.m_values & overlay.m_specified);
 }
 
-void TextStyle::applyVariantMap(const QVariantMap& map, bool warnOnInvalid) {
+void TextStyle::applyVariantMap(const QVariantMap& map, bool warnOnInvalid,
+                                QLatin1StringView warnPrefix) {
     for (auto it = map.cbegin(); it != map.cend(); ++it) {
         const QString& key = it.key();
         const QVariant& value = it.value();
-        if (!warnOnInvalid && (key == QStringLiteral("text") || key == QStringLiteral("link")))
-            continue;
         if (key == QStringLiteral("color") || key == QStringLiteral("backgroundColor")) {
-            Color color = Color::Invalid;
-            if (value.metaType() == QMetaType::fromType<Color>())
-                color = value.value<Color>();
-            else if (value.metaType() == QMetaType::fromType<QString>())
-                color = Color(value.toString());
+            const Color color = detail::extractColorFromVariant(value);
             if (!color.isValid()) {
-                if (warnOnInvalid) qWarning().noquote() << "QmlTui.span: invalid color for" << key;
+                if (warnOnInvalid)
+                    qWarning().noquote().nospace() << warnPrefix << ": invalid color for " << key;
                 continue;
             }
             if (key == QStringLiteral("color"))
@@ -50,7 +47,7 @@ void TextStyle::applyVariantMap(const QVariantMap& map, bool warnOnInvalid) {
             if (value.metaType() == QMetaType::fromType<bool>())
                 setAttribute(attr, value.toBool());
             else if (warnOnInvalid)
-                qWarning().noquote() << "QmlTui.span: expected boolean for" << key;
+                qWarning().noquote().nospace() << warnPrefix << ": expected boolean for " << key;
         };
         if (key == QStringLiteral("bold")) {
             applyBool(TextAttribute::Bold);
@@ -65,7 +62,7 @@ void TextStyle::applyVariantMap(const QVariantMap& map, bool warnOnInvalid) {
         } else if (key == QStringLiteral("strikethrough")) {
             applyBool(TextAttribute::Strikethrough);
         } else if (warnOnInvalid) {
-            qWarning().noquote() << "QmlTui.span: unknown option" << key;
+            qWarning().noquote().nospace() << warnPrefix << ": unknown option " << key;
         }
     }
 }

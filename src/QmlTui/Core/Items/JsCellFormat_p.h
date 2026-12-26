@@ -13,22 +13,23 @@
 
 namespace qmltui::detail {
 
+inline Color resolveCachedColorString(const QString& str, QHash<QString, uint32_t>& cache) {
+    if (str.isEmpty()) return Color::Invalid;
+    const auto cached = cache.constFind(str);
+    if (cached != cache.cend()) return Color::fromArgb32(cached.value());
+    const Color parsed = Color::fromString(str);
+    if (!parsed.isValid()) return Color::Invalid;
+    if (cache.size() >= 256) cache.clear();
+    cache.insert(str, parsed.argb32());
+    return parsed;
+}
+
 inline Color resolveJsColor(const QJSValue& prop, QHash<QString, uint32_t>& cache) {
     if (prop.isUndefined()) return Color::Invalid;
-    const auto resolveString = [&](const QString& str) -> Color {
-        if (str.isEmpty()) return Color::Invalid;
-        const auto cached = cache.constFind(str);
-        if (cached != cache.cend()) return Color::fromArgb32(cached.value());
-        const Color parsed = Color::fromString(str);
-        if (!parsed.isValid()) return Color::Invalid;
-        if (cache.size() >= 256) cache.clear();
-        cache.insert(str, parsed.argb32());
-        return parsed;
-    };
-    if (prop.isString()) return resolveString(prop.toString());
+    if (prop.isString()) return resolveCachedColorString(prop.toString(), cache);
     const QVariant cv = prop.toVariant(QJSValue::RetainJSObjects);
     if (cv.metaType() == QMetaType::fromType<Color>()) return cv.value<Color>();
-    return resolveString(prop.toString());
+    return resolveCachedColorString(prop.toString(), cache);
 }
 
 // Applies a JS formatter return value (Span array, Span object, or plain format

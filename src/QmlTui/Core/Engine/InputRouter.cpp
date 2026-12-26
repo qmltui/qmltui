@@ -13,10 +13,6 @@ namespace qmltui {
 
 InputRouter::InputRouter(Terminal* terminal) : m_terminal(terminal) {}
 
-void InputRouter::setTerminal(Terminal* terminal) {
-    m_terminal = terminal;
-}
-
 bool InputRouter::routeKey(int key, const QString& text, int modifiers, bool paste,
                            bool autoRepeat) {
     if (!m_terminal) return false;
@@ -58,7 +54,6 @@ bool InputRouter::routeKey(int key, const QString& text, int modifiers, bool pas
             if (!itemGuard) return;
             itemGuard->keyPressEvent(&ev);
         } else {
-            if (!itemGuard) return;
             itemGuard->keyPressEvent(&ev);
             if (ev.isAccepted()) return;
             emitAttachedSignals();
@@ -110,8 +105,7 @@ bool InputRouter::routeKey(int key, const QString& text, int modifiers, bool pas
             if (!sc || !sc->enabled()) continue;
             const int combo = sc->keyCombination();
             if (combo == 0) continue;
-            const bool matches = ((key | modifiers) == combo) || (modifiers == 0 && key == combo);
-            if (!matches) continue;
+            if ((key | modifiers) != combo) continue;
             QObject* p = sc->parent();
             while (p && !qobject_cast<Item*>(p))
                 p = p->parent();
@@ -215,7 +209,6 @@ bool InputRouter::routeKeyRelease(int key, const QString& text, int modifiers) {
             if (ev.isAccepted() || !itemGuard) return;
             itemGuard->keyReleaseEvent(&ev);
         } else {
-            if (!itemGuard) return;
             itemGuard->keyReleaseEvent(&ev);
             if (ev.isAccepted()) return;
             emitAttachedRelease();
@@ -358,9 +351,16 @@ void InputRouter::cancelMouseGrab() {
     }
 }
 
+static bool pointInItemBounds(Item* item, bool inFrame, int x, int localY) {
+    if (!item || !inFrame) return false;
+    const QPoint absPos = item->absolutePosition();
+    return x >= absPos.x() && x < absPos.x() + item->width() && localY >= absPos.y() &&
+           localY < absPos.y() + item->height();
+}
+
 void InputRouter::routeMouse(int button, int x, int y, bool release, bool motion, int modifiers,
                              int wheelDeltaX, int wheelDeltaY) {
-    if (!m_terminal) return;
+    if (!m_terminal || !m_terminal->engine()) return;
     const auto* renderer = m_terminal->engine()->renderer();
     if (!renderer) return;
     const auto offset = renderer->mouseRowOffset();
@@ -403,17 +403,12 @@ void InputRouter::routeMouse(int button, int x, int y, bool release, bool motion
     if (release && m_outsidePressArmedScope) {
         Item* armedItem = m_outsidePressArmedScope.data();
         m_outsidePressArmedScope = nullptr;
-        if (armedItem) {
-            QPoint absPos = armedItem->absolutePosition();
-            bool inside = (inFrame && x >= absPos.x() && x < absPos.x() + armedItem->width() &&
-                           localY >= absPos.y() && localY < absPos.y() + armedItem->height());
-            if (!inside) {
-                for (InputScope* s : scopes) {
-                    if (s && s->asItem() == armedItem && s->isScopeVisible()) {
-                        m_implicitMouseGrabItem = nullptr;
-                        s->rejectScope();
-                        return;
-                    }
+        if (armedItem && !pointInItemBounds(armedItem, inFrame, x, localY)) {
+            for (InputScope* s : scopes) {
+                if (s && s->asItem() == armedItem && s->isScopeVisible()) {
+                    m_implicitMouseGrabItem = nullptr;
+                    s->rejectScope();
+                    return;
                 }
             }
         }
@@ -453,10 +448,8 @@ void InputRouter::routeMouse(int button, int x, int y, bool release, bool motion
                 continue;
             Item* scopeItem = scope->asItem();
             if (!scopeItem) continue;
-            QPoint absPos = scopeItem->absolutePosition();
-            bool inside = (inFrame && x >= absPos.x() && x < absPos.x() + scopeItem->width() &&
-                           localY >= absPos.y() && localY < absPos.y() + scopeItem->height());
-            if (!inside) m_outsidePressArmedScope = scopeItem;
+            if (!pointInItemBounds(scopeItem, inFrame, x, localY))
+                m_outsidePressArmedScope = scopeItem;
             break;
         }
     }
@@ -471,12 +464,9 @@ void InputRouter::routeMouse(int button, int x, int y, bool release, bool motion
         Item* scopeItem = scope->asItem();
         if (!scopeItem) continue;
 
-        QPoint absPos = scopeItem->absolutePosition();
-        bool inside = (inFrame && x >= absPos.x() && x < absPos.x() + scopeItem->width() &&
-                       localY >= absPos.y() && localY < absPos.y() + scopeItem->height());
-
-        if (inside) {
+        if (pointInItemBounds(scopeItem, inFrame, x, localY)) {
             m_outsidePressArmedScope = nullptr;
+            const QPoint absPos = scopeItem->absolutePosition();
             int parentAbsX = absPos.x() - scopeItem->x();
             int parentAbsY = absPos.y() - scopeItem->y();
             Item* target = hitTestItem(scopeItem, x, localY, parentAbsX, parentAbsY);

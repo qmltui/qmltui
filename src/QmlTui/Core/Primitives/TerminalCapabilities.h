@@ -21,8 +21,8 @@ enum class ColorDepth : uint8_t {
 };
 
 // Environment-derived defaults, refined by output-session query replies.
-// Override with QMLTUI_COLOR_DEPTH (mono|16|256|truecolor) and QMLTUI_SYNC_OUTPUT
-// (0|1).
+// Override with QMLTUI_COLOR_DEPTH (mono|16|256|truecolor), QMLTUI_SYNC_OUTPUT,
+// QMLTUI_KITTY_KEYBOARD, and QMLTUI_KITTY_GRAPHICS (0|1).
 struct QMLTUI_CORE_EXPORT TerminalCapabilities {
     Q_GADGET
     QML_VALUE_TYPE(terminalCapabilities)
@@ -55,6 +55,11 @@ public:
     // from TERM, TERM_PROGRAM, and terminal environment variables; not a
     // capability of its own and not exposed to QML.
     bool mayProbeGraphics = false;
+    ColorDepth colorDepth = ColorDepth::TrueColor;
+    bool syncOutput = true; // DEC private mode 2026 frame bracketing
+    bool isTty = true;
+    QString termProgram;
+
     bool supportsKittyKeyboard() const { return kittyKeyboard; }
     bool supportsKittyGraphics() const { return kittyGraphics; }
     bool supportsSixelGraphics() const { return sixelGraphics; }
@@ -82,11 +87,6 @@ public:
                isTty == other.isTty && termProgram == other.termProgram;
     }
     bool operator!=(const TerminalCapabilities& other) const noexcept { return !(*this == other); }
-
-    ColorDepth colorDepth = ColorDepth::TrueColor;
-    bool syncOutput = true; // DEC private mode 2026 frame bracketing
-    bool isTty = true;
-    QString termProgram;
 
     static TerminalCapabilities
     detect(const QProcessEnvironment& environment = QProcessEnvironment::systemEnvironment(),

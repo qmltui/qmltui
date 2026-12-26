@@ -232,8 +232,6 @@ private slots:
 private:
     void applyOutputPolicy();
     void finishClipboardRead(const QString& text, const QString& code);
-    class ClockTimer* m_clipboardTimer = nullptr;
-    bool m_clipboardReadPending = false;
     friend class ::TestScrollView;
     friend class ::TestTerminalFramework; // reaches renderFrame() and mouse-motion state
     friend class ::TestQtMessageRouting;
@@ -286,6 +284,8 @@ private:
     // On the QmlTui Clock: the lone-Escape flush is a time-semantic behaviour a
     // virtual-clock scenario must be able to step deterministically.
     class ClockTimer* m_escapeTimer = nullptr;
+    class ClockTimer* m_clipboardTimer = nullptr;
+    bool m_clipboardReadPending = false;
     QByteArray m_controlSequences;
     QByteArray m_postControlSequences;
     QList<QRect> m_invalidatedCommittedRects;

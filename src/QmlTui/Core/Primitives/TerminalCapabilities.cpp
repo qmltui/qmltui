@@ -75,7 +75,7 @@ TerminalCapabilities TerminalCapabilities::detect(const QProcessEnvironment& env
                term == QLatin1String("xterm-color") || term.endsWith(QLatin1String("-16color"))) {
         capabilities.colorDepth = ColorDepth::Basic16;
     } else {
-        capabilities.colorDepth = ColorDepth::TrueColor; // previous unconditional behaviour
+        capabilities.colorDepth = ColorDepth::TrueColor;
     }
 
     // Synchronized output: unknown private modes are ignored by modern terminals,

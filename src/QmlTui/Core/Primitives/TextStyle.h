@@ -77,8 +77,9 @@ public:
     // Overwrites only the colors and attributes that overlay explicitly specifies.
     void applyOverlay(const TextStyle& overlay);
     // Applies style properties from a QVariantMap ({ color, backgroundColor, bold, dim, italic,
-    // underline, reversed }).
-    void applyVariantMap(const QVariantMap& map, bool warnOnInvalid = false);
+    // underline, reversed, strikethrough }).
+    void applyVariantMap(const QVariantMap& map, bool warnOnInvalid = false,
+                         QLatin1StringView warnPrefix = QLatin1StringView("TextStyle"));
 
     friend bool operator==(const TextStyle& lhs, const TextStyle& rhs) noexcept {
         return lhs.m_color == rhs.m_color && lhs.m_backgroundColor == rhs.m_backgroundColor &&

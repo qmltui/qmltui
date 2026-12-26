@@ -1,7 +1,6 @@
 #include <QmlTui/Core/Primitives/TextGridBuffer.h>
 #include <QmlTui/Core/Primitives/UnicodeText.h>
 #include <algorithm>
-#include <limits>
 #include <utility>
 
 namespace qmltui {
@@ -171,7 +170,7 @@ int TextGridBuffer::setGrapheme(int x, int y, QByteArrayView utf8, int width, ui
         }
         return 0;
     }
-    if (width > 0 && x + width > m_width) return -1;
+    if (x + width > m_width) return -1;
     if (x < leftBound || x >= m_width) return width;
 
     splitWideGlyphSpan(x, y, width);
@@ -197,6 +196,20 @@ int TextGridBuffer::setGrapheme(int x, int y, QByteArrayView utf8, int width, ui
     return width;
 }
 
+void TextGridBuffer::writeSingleCell(int x, int y, QByteArrayView glyph, uint32_t fgColor,
+                                     uint32_t bgColor) {
+    if (!contains(x, y)) return;
+    splitWideGlyphSpan(x, y, 1);
+    Cell& cell = cellAt(x, y);
+    cell.fgColor = fgColor;
+    if ((bgColor >> 24) != 0) cell.bgColor = bgColor;
+    cell.attributes = TextAttribute::None;
+    cell.linkId = m_activeLinkId;
+    cell.setCharacter(glyph);
+    cell.displayWidth = 1;
+    cell.continuation = false;
+}
+
 void TextGridBuffer::drawLine(int x1, int y1, int x2, int y2, const char* character,
                               uint32_t fgColor, uint32_t bgColor) {
     fgColor = Color::fromArgb32(fgColor).paintedArgb32();
@@ -208,22 +221,8 @@ void TextGridBuffer::drawLine(int x1, int y1, int x2, int y2, const char* charac
     int err = dx - dy;
 
     const QByteArrayView glyph(character); // measured once, not per cell
-    auto setChar = [&](int cx, int cy) {
-        if (cx >= 0 && cx < m_width && cy >= 0 && cy < m_height) {
-            splitWideGlyphSpan(cx, cy, 1);
-            Cell& cell = cellAt(cx, cy);
-            cell.fgColor = fgColor;
-            if ((bgColor >> 24) != 0) cell.bgColor = bgColor;
-            cell.attributes = TextAttribute::None;
-            cell.linkId = m_activeLinkId;
-            cell.setCharacter(glyph);
-            cell.displayWidth = 1;
-            cell.continuation = false;
-        }
-    };
-
     while (true) {
-        setChar(x1, y1);
+        writeSingleCell(x1, y1, glyph, fgColor, bgColor);
         if (x1 == x2 && y1 == y2) break;
         int e2 = 2 * err;
         if (e2 > -dy) {
@@ -279,17 +278,7 @@ void TextGridBuffer::drawBox(int x, int y, int width, int height, uint32_t fgCol
     const QByteArrayView vertical("\xE2\x94\x82");    // │
 
     auto setCellChar = [&](int cx, int cy, QByteArrayView glyph) {
-        if (cx >= 0 && cx < m_width && cy >= 0 && cy < m_height) {
-            splitWideGlyphSpan(cx, cy, 1);
-            Cell& cell = cellAt(cx, cy);
-            cell.fgColor = fgColor;
-            if ((bgColor >> 24) != 0) cell.bgColor = bgColor;
-            cell.attributes = TextAttribute::None;
-            cell.linkId = m_activeLinkId;
-            cell.setCharacter(glyph);
-            cell.displayWidth = 1;
-            cell.continuation = false;
-        }
+        writeSingleCell(cx, cy, glyph, fgColor, bgColor);
     };
 
     if (width == 1 && height == 1) {

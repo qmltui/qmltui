@@ -20,9 +20,9 @@ struct AnsiEncodeOptions {
 // 2D character cell grid backing a rendered terminal frame.
 //
 // Visual items paint into a back TextGridBuffer during each frame commit, and
-// the renderer compares front and back buffers via diff() or diffRelative() to
-// emit minimal VT/ANSI escape sequences for modified cells. Main/engine thread
-// only.
+// the renderer compares front and back buffers via diff() (or writes inline
+// rows via appendRowAnsi()) to emit minimal VT/ANSI escape sequences.
+// Main/engine thread only.
 class QMLTUI_CORE_EXPORT TextGridBuffer {
 public:
     TextGridBuffer();
@@ -124,8 +124,8 @@ public:
     void diff(const TextGridBuffer& nextBuffer, std::string& out,
               const AnsiEncodeOptions& options = {}) const;
 
-    // Like diff(), but uses cursor movement relative to (0, 0) for inline
-    // stream rendering.
+    // Like diff(), but emits relative cursor movements from (0, 0) instead of
+    // absolute screen coordinates.
     std::string diffRelative(const TextGridBuffer& nextBuffer) const;
     void diffRelative(const TextGridBuffer& nextBuffer, std::string& out,
                       const AnsiEncodeOptions& options = {}) const;
@@ -151,6 +151,7 @@ public:
     uint8_t activeLinkId() const { return m_activeLinkId; }
 
 private:
+    void writeSingleCell(int x, int y, QByteArrayView glyph, uint32_t fgColor, uint32_t bgColor);
     void diffInternal(const TextGridBuffer& nextBuffer, bool absolute, std::string& out,
                       const AnsiEncodeOptions& options) const;
 

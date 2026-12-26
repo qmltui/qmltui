@@ -76,12 +76,12 @@ void CanvasPainter::setPixel(int x, int y, bool value) {
             m_canvas.m_cells[idx] &= static_cast<uint8_t>(~bitMask);
         }
     } else {
-        const uint32_t color =
-            value ? m_canvas.defaultColorAt(x, y)
-                  : (!m_canvas.m_fillColor.isValid() ? 0x00000000 : m_canvas.m_resolvedFillColor);
+        const bool hasFill =
+            m_canvas.m_fillColor.isValid() && !m_canvas.m_fillColor.isTransparent();
+        const uint32_t color = value ? m_canvas.defaultColorAt(x, y)
+                                     : (hasFill ? m_canvas.m_resolvedFillColor : 0x00000000);
         setPixelColorHex(x, y, color);
-        if (!value && (m_canvas.m_resolvedFillColor >> 24) == 0 && x >= 0 && y >= 0 &&
-            x < pixelWidth() && y < pixelHeight()) {
+        if (!value && !hasFill && x >= 0 && y >= 0 && x < pixelWidth() && y < pixelHeight()) {
             m_canvas.m_pixelSet[static_cast<size_t>(y * pixelWidth() + x)] = false;
         }
     }
@@ -118,16 +118,16 @@ void CanvasPainter::setPixelColorHex(int x, int y, uint32_t color) {
 }
 
 void CanvasPainter::clear() {
-    const uint32_t clearBg =
-        !m_canvas.m_fillColor.isValid() ? 0x00000000 : m_canvas.m_resolvedFillColor;
+    const bool hasFill = m_canvas.m_fillColor.isValid() && !m_canvas.m_fillColor.isTransparent();
+    const uint32_t clearBg = hasFill ? m_canvas.m_resolvedFillColor : 0x00000000;
     std::fill(m_canvas.m_cells.begin(), m_canvas.m_cells.end(), 0x00);
     std::fill(m_canvas.m_cellColors.begin(), m_canvas.m_cellColors.end(), 0x00000000);
     std::fill(m_canvas.m_cellAccumulators.begin(), m_canvas.m_cellAccumulators.end(),
               Canvas::CellAccumulator{});
     std::fill(m_canvas.m_pixelColors.begin(), m_canvas.m_pixelColors.end(), clearBg);
-    // A transparent fill clears to holes, while a drawn default-color pixel
-    // is occupied and uses the terminal's foreground.
-    std::fill(m_canvas.m_pixelSet.begin(), m_canvas.m_pixelSet.end(), (clearBg >> 24) != 0);
+    // An invalid or transparent fill clears to holes, while a valid fill
+    // (including "default") occupies every pixel.
+    std::fill(m_canvas.m_pixelSet.begin(), m_canvas.m_pixelSet.end(), hasFill);
     std::fill(m_canvas.m_cellAttributes.begin(), m_canvas.m_cellAttributes.end(),
               TextAttribute::None);
     std::fill(m_canvas.m_cellHasCustomAttributes.begin(), m_canvas.m_cellHasCustomAttributes.end(),
@@ -199,7 +199,7 @@ void Canvas::setDim(bool dim) {
 }
 
 TextAttribute Canvas::baseAttributes() const {
-    return m_dim ? TextAttribute::Dim : TextAttribute::None;
+    return (m_dim || !isEffectivelyEnabled()) ? TextAttribute::Dim : TextAttribute::None;
 }
 
 void Canvas::setRenderMode(RenderMode mode) {
@@ -293,6 +293,8 @@ void Canvas::paint(TextGridBuffer& buffer, int absX, int absY, const ClipRect& c
     surface.setActiveAttributes(TextAttribute::None, false);
 
     const TextAttribute baseAttr = baseAttributes();
+    const TextAttribute disabledAttr =
+        !isEffectivelyEnabled() ? TextAttribute::Dim : TextAttribute::None;
 
     if (m_renderMode == RenderMode::Braille) {
         for (int y = 0; y < height(); ++y) {
@@ -302,13 +304,16 @@ void Canvas::paint(TextGridBuffer& buffer, int absX, int absY, const ClipRect& c
                 if (cellValue == 0) continue;
                 Cell* targetCell = buffer.tryCellAt(absX + x, absY + y);
                 if (!targetCell) continue;
+                buffer.splitWideGlyphSpan(absX + x, absY + y, 1);
                 Cell& cell = *targetCell;
                 cell.setCharacter(braille::utf8(cellValue));
                 cell.displayWidth = 1;
                 cell.continuation = false;
+                cell.linkId = 0;
                 const size_t cellIdx = static_cast<size_t>(y * width() + x);
                 cell.attributes =
-                    m_cellHasCustomAttributes[cellIdx] ? m_cellAttributes[cellIdx] : baseAttr;
+                    (m_cellHasCustomAttributes[cellIdx] ? m_cellAttributes[cellIdx] : baseAttr) |
+                    disabledAttr;
                 const uint32_t ink = m_cellColors[cellIdx];
                 cell.fgColor = ink ? ink : defaultColorAt(x * braille::DotsX, y * braille::DotsY);
                 if (m_cellColorMode == CellColorMode::Average &&
@@ -344,12 +349,15 @@ void Canvas::paint(TextGridBuffer& buffer, int absX, int absY, const ClipRect& c
 
                 Cell* targetCell = buffer.tryCellAt(absX + cellX, absY + cellY);
                 if (!targetCell) continue;
+                buffer.splitWideGlyphSpan(absX + cellX, absY + cellY, 1);
                 Cell& cell = *targetCell;
                 cell.displayWidth = 1;
                 cell.continuation = false;
+                cell.linkId = 0;
                 const size_t cellIdx = static_cast<size_t>(cellY * w + cellX);
                 cell.attributes =
-                    m_cellHasCustomAttributes[cellIdx] ? m_cellAttributes[cellIdx] : baseAttr;
+                    (m_cellHasCustomAttributes[cellIdx] ? m_cellAttributes[cellIdx] : baseAttr) |
+                    disabledAttr;
 
                 if (topSet && bottomSet && (topColor >> 24) == 0 && (bottomColor >> 24) == 0) {
                     // SGR 49 is the default background, not the default ink.
@@ -437,14 +445,6 @@ void CanvasShape::setGradient(Gradient* gradient) {
     }
     emit gradientChanged();
     if (parentItem()) parentItem()->markDirty();
-}
-
-uint32_t CanvasShape::resolvedColor(const CanvasPainter& painter) const {
-    if (m_gradient && !m_gradient->stopsList().isEmpty()) {
-        return Color::paintedArgb32(m_gradient->colorArgbAt(0.0));
-    }
-    if (m_hasCustomColor) return m_resolvedColor;
-    return painter.defaultColor();
 }
 
 uint32_t CanvasShape::resolvePixelColor(const CanvasPainter& painter, int px, int py, int minX,

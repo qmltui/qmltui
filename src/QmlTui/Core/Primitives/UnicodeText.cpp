@@ -9,8 +9,7 @@ namespace qmltui {
 namespace {
 
 // Decodes the code point at position and advances past it. A lone surrogate
-// becomes '?', which is what QString::toUtf8 produced for the previous
-// UTF-8-based implementation, so cluster counts and widths are unchanged.
+// becomes '?' so cluster counts and widths match UTF-8 decoding.
 inline char32_t decodeAt(QStringView text, qsizetype& position) noexcept {
     const char16_t first = text[position].unicode();
     ++position;
@@ -24,8 +23,8 @@ inline char32_t decodeAt(QStringView text, qsizetype& position) noexcept {
     return first;
 }
 
-// Same rules as the previous clusterWidth(): the widest code point wins,
-// emoji presentation, regional indicators and keycaps force two columns.
+// The widest code point wins; emoji presentation, regional indicators, and
+// keycaps force two columns.
 struct WidthAccumulator {
     int width = 0;
     bool emojiPresentation = false;
@@ -130,6 +129,7 @@ bool GraphemeIterator::next(GraphemeRef& cluster) noexcept {
 
 int UnicodeText::encodeUtf8(QStringView cluster, char* out, int capacity,
                             bool sanitizeControls) noexcept {
+    if (capacity < 0) return -1;
     if (cluster.size() == 1 && capacity >= 1) {
         const char16_t u0 = cluster[0].unicode();
         if ((u0 >= 0x20 && u0 < 0x7F) || (!sanitizeControls && u0 < 0x80)) {
@@ -138,14 +138,24 @@ int UnicodeText::encodeUtf8(QStringView cluster, char* out, int capacity,
         }
     }
 
-    int length = 0;
+    // Validate capacity up front so overflow leaves out untouched.
+    int totalLength = 0;
     qsizetype position = 0;
     while (position < cluster.size()) {
         char32_t codePoint = decodeAt(cluster, position);
         if (sanitizeControls) codePoint = sanitizeCodePoint(codePoint);
         char bytes[4];
+        totalLength += encodeCodePointUtf8(codePoint, bytes);
+        if (totalLength > capacity) return -1;
+    }
+
+    int length = 0;
+    position = 0;
+    while (position < cluster.size()) {
+        char32_t codePoint = decodeAt(cluster, position);
+        if (sanitizeControls) codePoint = sanitizeCodePoint(codePoint);
+        char bytes[4];
         const int count = encodeCodePointUtf8(codePoint, bytes);
-        if (length + count > capacity) return -1;
         std::memcpy(out + length, bytes, static_cast<size_t>(count));
         length += count;
     }
@@ -190,8 +200,7 @@ QString UnicodeText::elideText(QStringView text, int maxColumns) {
 
 int UnicodeText::nextBoundary(QStringView text, int utf16Position) {
     const qsizetype position = std::clamp<qsizetype>(utf16Position, 0, text.size());
-    const qsizetype lineStart =
-        position > 0 ? text.lastIndexOf(u'\n', (std::max)(qsizetype(0), position - 1)) + 1 : 0;
+    const qsizetype lineStart = position > 0 ? text.lastIndexOf(u'\n', position - 1) + 1 : 0;
     GraphemeIterator iterator(text.sliced(lineStart));
     GraphemeRef cluster;
     while (iterator.next(cluster)) {

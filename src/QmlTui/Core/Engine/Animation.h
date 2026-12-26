@@ -131,6 +131,7 @@ protected:
     Easing::Type m_easing = Easing::Linear;
     bool m_initialized = false;
     qint64 m_accumulatedTime = 0;
+    int m_completedLoops = 0;
 };
 
 // Numeric property interpolator (integer and floating-point QML properties).

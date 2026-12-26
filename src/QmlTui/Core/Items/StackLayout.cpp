@@ -6,7 +6,7 @@ namespace qmltui {
 
 StackLayout::StackLayout(QObject* parent) : Item(parent) {
     setItemFlag(ItemFlag::NonPaintingContainer);
-    auto refresh = [this] {
+    auto relayout = [this] {
         const int currentCount = count();
         if (m_lastCount != currentCount) {
             m_lastCount = currentCount;
@@ -14,17 +14,25 @@ StackLayout::StackLayout(QObject* parent) : Item(parent) {
         }
         layoutChildren();
         notifyImplicitSizeIfChanged();
-        markDirty(DirtyFlag::LayoutDirty | DirtyFlag::SelfDirty);
+        markDirty(DirtyFlag::SelfDirty);
+    };
+    auto onPaddingChanged = [this] {
+        if (leftPadding() == m_appliedLeftPadding && rightPadding() == m_appliedRightPadding &&
+            topPadding() == m_appliedTopPadding && bottomPadding() == m_appliedBottomPadding) {
+            return;
+        }
+        layoutChildren();
+        notifyImplicitSizeIfChanged();
+        markDirty(DirtyFlag::SelfDirty);
     };
 
-    connect(this, &Item::childrenChanged, this, refresh);
-    connect(this, &Item::widthChanged, this, refresh);
-    connect(this, &Item::heightChanged, this, refresh);
-    connect(this, &Item::paddingChanged, this, refresh);
-    connect(this, &Item::leftPaddingChanged, this, refresh);
-    connect(this, &Item::rightPaddingChanged, this, refresh);
-    connect(this, &Item::topPaddingChanged, this, refresh);
-    connect(this, &Item::bottomPaddingChanged, this, refresh);
+    connect(this, &Item::childrenChanged, this, relayout);
+    connect(this, &Item::widthChanged, this, relayout);
+    connect(this, &Item::heightChanged, this, relayout);
+    connect(this, &Item::leftPaddingChanged, this, onPaddingChanged);
+    connect(this, &Item::rightPaddingChanged, this, onPaddingChanged);
+    connect(this, &Item::topPaddingChanged, this, onPaddingChanged);
+    connect(this, &Item::bottomPaddingChanged, this, onPaddingChanged);
 }
 
 void StackLayout::setCurrentIndex(int index) {
@@ -33,7 +41,7 @@ void StackLayout::setCurrentIndex(int index) {
     emit currentIndexChanged();
     layoutChildren();
     notifyImplicitSizeIfChanged();
-    markDirty(DirtyFlag::LayoutDirty | DirtyFlag::SelfDirty);
+    markDirty(DirtyFlag::SelfDirty);
 }
 
 void StackLayout::layoutChildren() {
@@ -42,6 +50,10 @@ void StackLayout::layoutChildren() {
     const int contentY = topPadding();
     const int contentWidth = (std::max)(0, width() - leftPadding() - rightPadding());
     const int contentHeight = (std::max)(0, height() - topPadding() - bottomPadding());
+    m_appliedLeftPadding = leftPadding();
+    m_appliedRightPadding = rightPadding();
+    m_appliedTopPadding = topPadding();
+    m_appliedBottomPadding = bottomPadding();
 
     for (qsizetype i = 0; i < children.size(); ++i) {
         Item* child = children.at(i);

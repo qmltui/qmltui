@@ -41,8 +41,8 @@ inline bool hasAttribute(const Cell& cell, TextAttribute attribute) {
 inline void paintBlockCursor(Cell& cell, std::optional<uint32_t> color) {
     if (cell.character().isEmpty()) cell.setCharacter(" ");
     if (color) {
-        cell.bgColor = *color;
-        cell.fgColor = 0xFF000000u;
+        cell.fgColor = *color;
+        cell.attributes = cell.attributes | TextAttribute::Reversed;
     } else {
         cell.attributes = static_cast<TextAttribute>(static_cast<uint8_t>(cell.attributes) ^
                                                      static_cast<uint8_t>(TextAttribute::Reversed));

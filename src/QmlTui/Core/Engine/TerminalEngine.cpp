@@ -11,7 +11,6 @@
 #include <QmlTui/Core/Primitives/AnsiEncoder_p.h>
 #include <QmlTui/Core/Primitives/TextGridBuffer.h>
 #include <QmlTui/Core/Primitives/UnicodeText.h>
-#include <QCoreApplication>
 #include <QLoggingCategory>
 #include <QMetaObject>
 #include <QProcessEnvironment>
@@ -158,8 +157,9 @@ TerminalEngine::TerminalEngine(Terminal* rootWindow, QObject* parent)
         m_device.hideCursor();
     }
 
+    TerminalBackend* backend = m_device.backend();
     m_capabilities = TerminalCapabilities::detect(QProcessEnvironment::systemEnvironment(),
-                                                  m_device.backend()->isInteractive());
+                                                  backend && backend->isInteractive());
 
     m_renderer = new AltScreenRenderer();
     m_renderer->setOutputEnabled(m_terminalOutputEnabled);
@@ -180,12 +180,13 @@ TerminalEngine::TerminalEngine(Terminal* rootWindow, QObject* parent)
 
     // Raw VT bytes and geometry changes come from the platform backend; the
     // decoder and renderers never see platform details.
-    TerminalBackend* backend = m_device.backend();
-    connect(backend, &TerminalBackend::inputReceived, this,
-            [this](const QByteArray& bytes) { feedInput(bytes); });
-    connect(backend, &TerminalBackend::resized, this, &TerminalEngine::readResizeSignal);
-    connect(backend, &TerminalBackend::resumed, this, &TerminalEngine::handleResume);
-    backend->startInput();
+    if (backend) {
+        connect(backend, &TerminalBackend::inputReceived, this,
+                [this](const QByteArray& bytes) { feedInput(bytes); });
+        connect(backend, &TerminalBackend::resized, this, &TerminalEngine::readResizeSignal);
+        connect(backend, &TerminalBackend::resumed, this, &TerminalEngine::handleResume);
+        backend->startInput();
+    }
 
     queryInitialBackgroundColor();
 
@@ -241,7 +242,6 @@ void TerminalEngine::stop() {
             commitScrollbackRows(std::move(m_pendingScrollbackRows));
         m_scrollback.clear();
         m_pendingScrollbackRows.clear();
-        m_device.showCursor();
         const bool flushed = m_device.finishOutput();
         m_device.disableRawMode();
         if (!flushed)
@@ -658,7 +658,8 @@ void TerminalEngine::handleResume() {
     // The SIGTSTP handler wrote the reset sequence and the SIGCONT handler took
     // raw mode back. Everything else the terminal held for us is gone: re-enable
     // each mode in the order the constructor uses, then repaint from scratch.
-    if (m_device.backend()->needsUtf8Designation()) m_device.write("\033%G");
+    const TerminalBackend* backend = m_device.backend();
+    if (backend && backend->needsUtf8Designation()) m_device.write("\033%G");
     m_device.hideCursor();
     m_device.write("\033[?2004h\033[?1004h\033[?2031h");
     applyMouseModes();
@@ -903,7 +904,6 @@ void TerminalEngine::setTerminalOutputEnabled(bool enabled) {
             m_terminalProgressActive = false;
         }
         m_device.write(ansi::kDisableReportingModes);
-        m_device.showCursor();
         const bool flushed = m_device.finishOutput();
         m_device.disableRawMode();
         if (!flushed)
@@ -917,6 +917,7 @@ void TerminalEngine::setTerminalOutputEnabled(bool enabled) {
         m_device.hideCursor();
         m_device.write("\033[?2004h\033[?1004h\033[?2031h");
         applyMouseModes();
+        if (!m_title.isEmpty()) m_device.write(titleSequence(m_title));
         queryInitialBackgroundColor();
         updateBackgroundColor();
         syncTerminalProgress();
@@ -978,7 +979,6 @@ bool TerminalEngine::submitScrollback(const TextGridBuffer& painted) {
         bytes += "\033[0m\r\n";
         if (m_scrollbackHistoryEnabled) rows.push_back(trimmedRow(painted, y));
     }
-    if (bytes.size() > m_scrollbackQueueLimit) return false;
     return enqueueScrollback(std::move(bytes), std::move(rows));
 }
 

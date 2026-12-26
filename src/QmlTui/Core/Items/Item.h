@@ -5,10 +5,8 @@
 #include <QmlTui/Core/Primitives/TextGridBuffer.h>
 #include <QObject>
 #include <QQmlEngine>
-#include <QPointer>
 #include <QPoint>
 #include <QRect>
-#include <QMetaObject>
 #include <algorithm>
 #include <memory>
 

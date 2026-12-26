@@ -61,7 +61,7 @@ void Gradient::clearStops() {
 }
 
 void Gradient::setOffset(qreal offset) {
-    if (qFuzzyCompare(m_offset, offset)) return;
+    if (qFuzzyCompare(m_offset + 1.0, offset + 1.0)) return;
     m_offset = offset;
     emit offsetChanged();
     emit updated();

@@ -31,7 +31,7 @@ Span QmlTuiGlobal::span(const QString& text, const QVariantMap& options) const {
         }
     }
     TextStyle style;
-    style.applyVariantMap(styleOptions, /*warnOnInvalid=*/true);
+    style.applyVariantMap(styleOptions, /*warnOnInvalid=*/true, QLatin1StringView("QmlTui.span"));
     return Span(text, style, std::move(link));
 }
 

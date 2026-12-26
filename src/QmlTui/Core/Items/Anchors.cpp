@@ -295,66 +295,46 @@ void Anchors::resolve() {
     ResolvingGuard guard(m_resolving);
     const bool useParentPadding = !m_owner->ignoresParentPadding();
 
-    if (m_fillTarget) {
-        int targetW = m_fillTarget->width();
-        int targetH = m_fillTarget->height();
-
-        int lm = leftMargin();
-        int rm = rightMargin();
-        int tm = topMargin();
-        int bm = bottomMargin();
-
+    auto resolveTargetRect = [&](Item* target) -> QRect {
         int targetX = 0;
         int targetY = 0;
-        if (m_fillTarget.data() == m_owner->parentItem()) {
+        int targetW = target->width();
+        int targetH = target->height();
+        if (target == m_owner->parentItem()) {
             if (useParentPadding) {
-                const int lp = m_fillTarget->leftPadding();
-                const int rp = m_fillTarget->rightPadding();
-                const int tp = m_fillTarget->topPadding();
-                const int bp = m_fillTarget->bottomPadding();
+                const int lp = target->leftPadding();
+                const int rp = target->rightPadding();
+                const int tp = target->topPadding();
+                const int bp = target->bottomPadding();
                 targetX = lp;
                 targetY = tp;
                 targetW = (std::max)(0, targetW - lp - rp);
                 targetH = (std::max)(0, targetH - tp - bp);
             }
         } else {
-            targetX = m_fillTarget->x();
-            targetY = m_fillTarget->y();
+            targetX = target->x();
+            targetY = target->y();
         }
+        return QRect(targetX, targetY, targetW, targetH);
+    };
 
-        m_owner->setDefaultX(targetX + lm);
-        m_owner->setDefaultY(targetY + tm);
-        m_owner->setWidth((std::max)(0, targetW - lm - rm));
-        m_owner->setHeight((std::max)(0, targetH - tm - bm));
+    if (m_fillTarget) {
+        const QRect target = resolveTargetRect(m_fillTarget.data());
+        const int lm = leftMargin();
+        const int rm = rightMargin();
+        const int tm = topMargin();
+        const int bm = bottomMargin();
+        m_owner->setDefaultX(target.x() + lm);
+        m_owner->setDefaultY(target.y() + tm);
+        m_owner->setWidth((std::max)(0, target.width() - lm - rm));
+        m_owner->setHeight((std::max)(0, target.height() - tm - bm));
         return;
     }
 
     if (m_centerInTarget) {
-        int targetW = m_centerInTarget->width();
-        int targetH = m_centerInTarget->height();
-        int ownerW = m_owner->width();
-        int ownerH = m_owner->height();
-
-        int targetX = 0;
-        int targetY = 0;
-        if (m_centerInTarget.data() == m_owner->parentItem()) {
-            if (useParentPadding) {
-                const int lp = m_centerInTarget->leftPadding();
-                const int rp = m_centerInTarget->rightPadding();
-                const int tp = m_centerInTarget->topPadding();
-                const int bp = m_centerInTarget->bottomPadding();
-                targetX = lp;
-                targetY = tp;
-                targetW = (std::max)(0, targetW - lp - rp);
-                targetH = (std::max)(0, targetH - tp - bp);
-            }
-        } else {
-            targetX = m_centerInTarget->x();
-            targetY = m_centerInTarget->y();
-        }
-
-        m_owner->setDefaultX(targetX + (targetW - ownerW) / 2);
-        m_owner->setDefaultY(targetY + (targetH - ownerH) / 2);
+        const QRect target = resolveTargetRect(m_centerInTarget.data());
+        m_owner->setDefaultX(target.x() + (target.width() - m_owner->width()) / 2);
+        m_owner->setDefaultY(target.y() + (target.height() - m_owner->height()) / 2);
         return;
     }
 

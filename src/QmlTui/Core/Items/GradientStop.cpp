@@ -5,7 +5,7 @@ namespace qmltui {
 GradientStop::GradientStop(QObject* parent) : QObject(parent) {}
 
 void GradientStop::setPosition(qreal pos) {
-    if (qFuzzyCompare(m_position, pos)) return;
+    if (qFuzzyCompare(m_position + 1.0, pos + 1.0)) return;
     m_position = pos;
     emit positionChanged();
     emit updated();

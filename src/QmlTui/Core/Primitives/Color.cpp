@@ -298,8 +298,8 @@ QString Color::toString() const {
     if (!m_valid) return {};
     if (isAnsiIndex()) return QLatin1String(ansiCanonicalNames[m_argb & 0x0FU]);
     if (isTransparent()) return QStringLiteral("transparent");
-    // Alpha 0 with no RGB is the terminal's own colour, and "default" is the
-    // spelling that parses back to it; "#00000000" would not.
+    // Alpha 0 with no RGB is the terminal's own colour; emit the canonical
+    // "default" spelling rather than "#00000000".
     if (m_argb == DefaultTag) return QStringLiteral("default");
     if ((m_argb >> 24) == 0xffU)
         return QStringLiteral("#%1").arg(m_argb & 0x00ffffffU, 6, 16, QLatin1Char('0'));

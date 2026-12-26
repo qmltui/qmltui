@@ -23,7 +23,6 @@ using DelegateUtils::setPropertyIfExists;
 TreeView::TreeView(QObject* parent) : Item(parent) {
     setItemFlag(ItemFlag::BoundedSelfPaint);
     setFocusPolicy(Qt::StrongFocus);
-    setFocus(true);
     setImplicitWidth(30);
     setImplicitHeight(10);
 }
@@ -71,16 +70,26 @@ void TreeView::setModel(const QVariant& model) {
         m_claimedNames = NumericItemRoles::claimedNames(m_cppModel.data());
         ModelSignalConnections::record(
             m_modelConnections, m_cppModel.data(), &QObject::destroyed, this, [this]() {
+                const bool hadCurrent = m_selectedIndex != -1;
                 m_modelConnections.clear();
                 m_cppModel.clear();
                 m_modelVariant.clear();
                 m_visibleNodes.clear();
+                m_visibleLookup.clear();
+                m_expandedIndexes.clear();
+                m_expandedSnapshot.clear();
+                m_currentModelIndex = QPersistentModelIndex();
+                m_rootIndex = QPersistentModelIndex();
+                m_selectedIndex = -1;
+                m_scrollTop = 0;
                 m_roleNameStrings.clear();
                 m_claimedNames = 0;
                 clearDelegateItems();
                 emit modelChanged();
-                emit currentIndexChanged();
-                emit currentItemDataChanged();
+                if (hadCurrent) {
+                    emit currentIndexChanged();
+                    emit currentItemDataChanged();
+                }
                 markDirty(DirtyFlags(DirtyFlag::LayoutDirty) | DirtyFlag::SelfDirty);
             });
         const auto invalidate = [this]() {
@@ -180,7 +189,7 @@ void TreeView::setNodeFormat(const QJSValue& format) {
     for (VisibleNode& node : m_visibleNodes)
         if (node.d) node.d->format.reset();
     emit nodeFormatChanged();
-    markDirty(DirtyFlag::SelfDirty);
+    markDirty(DirtyFlags(DirtyFlag::LayoutDirty) | DirtyFlag::SelfDirty);
 }
 
 void TreeView::callbackWarning(const QString& message, QSet<QString>& errors) const {
@@ -191,15 +200,7 @@ void TreeView::callbackWarning(const QString& message, QSet<QString>& errors) co
 }
 
 Color TreeView::resolveCachedColor(const QString& name) const {
-    if (name.isEmpty()) return Color::Invalid;
-    const auto cached = m_colorCache.constFind(name);
-    if (cached != m_colorCache.cend()) return Color::fromArgb32(cached.value());
-    const Color parsed = Color::fromString(name);
-    if (!parsed.isValid()) return Color::Invalid;
-    const uint32_t resolved = parsed.argb32();
-    if (m_colorCache.size() >= 256) m_colorCache.clear();
-    m_colorCache.insert(name, resolved);
-    return parsed;
+    return detail::resolveCachedColorString(name, m_colorCache);
 }
 
 void TreeView::adjustScrollTop() {
@@ -277,47 +278,47 @@ QVariantMap TreeView::currentItemData() const {
 void TreeView::setSelectionColor(Color color) {
     if (m_selectionColor == color) return;
     m_selectionColor = color;
-    m_resolvedSelectionColor = Color::resolve(m_selectionColor, 0);
+    m_resolvedSelectionColor = Color::paintedArgb32(Color::resolve(m_selectionColor, 0));
     emit selectionColorChanged();
-    markDirty(DirtyFlags(DirtyFlag::LayoutDirty) | DirtyFlag::SelfDirty);
+    markDirty(DirtyFlag::SelfDirty);
 }
 
 void TreeView::setSelectedTextColor(Color color) {
     if (m_selectedTextColor == color) return;
     m_selectedTextColor = color;
-    m_resolvedSelectedTextColor = Color::resolve(m_selectedTextColor, 0);
+    m_resolvedSelectedTextColor = Color::paintedArgb32(Color::resolve(m_selectedTextColor, 0));
     emit selectedTextColorChanged();
-    markDirty(DirtyFlags(DirtyFlag::LayoutDirty) | DirtyFlag::SelfDirty);
+    markDirty(DirtyFlag::SelfDirty);
 }
 
 void TreeView::setTextColor(Color color) {
     if (m_textColor == color) return;
     m_textColor = color;
-    m_resolvedTextColor = Color::resolve(m_textColor, 0);
+    m_resolvedTextColor = Color::paintedArgb32(Color::resolve(m_textColor, 0));
     emit textColorChanged();
-    markDirty(DirtyFlags(DirtyFlag::LayoutDirty) | DirtyFlag::SelfDirty);
+    markDirty(DirtyFlag::SelfDirty);
 }
 
 void TreeView::setBranchColor(Color color) {
     if (m_branchColor == color) return;
     m_branchColor = color;
-    m_resolvedBranchColor = Color::resolve(m_branchColor, 0);
+    m_resolvedBranchColor = Color::paintedArgb32(Color::resolve(m_branchColor, 0));
     emit branchColorChanged();
-    markDirty(DirtyFlags(DirtyFlag::LayoutDirty) | DirtyFlag::SelfDirty);
+    markDirty(DirtyFlag::SelfDirty);
 }
 
 void TreeView::setExpandedIcon(const QString& icon) {
     if (m_expandedIcon == icon) return;
     m_expandedIcon = icon;
     emit expandedIconChanged();
-    markDirty(DirtyFlags(DirtyFlag::LayoutDirty) | DirtyFlag::SelfDirty);
+    markDirty(DirtyFlag::SelfDirty);
 }
 
 void TreeView::setCollapsedIcon(const QString& icon) {
     if (m_collapsedIcon == icon) return;
     m_collapsedIcon = icon;
     emit collapsedIconChanged();
-    markDirty(DirtyFlags(DirtyFlag::LayoutDirty) | DirtyFlag::SelfDirty);
+    markDirty(DirtyFlag::SelfDirty);
 }
 
 void TreeView::expand(int index) {
@@ -1289,22 +1290,6 @@ void TreeView::generateDelegateItems(QList<Item*> oldItems, QList<QPersistentMod
                 m_delegateSchemaResolved = true;
             }
 
-            setDelegateProperty(item, "index", i);
-            setDelegateProperty(item, "row", i);
-            setDelegateProperty(item, "column", 0);
-            setDelegateProperty(item, "current", isCurr);
-            setDelegateProperty(item, "selected", isCurr);
-            setDelegateProperty(item, "treeView", QVariant::fromValue(this));
-            setDelegateProperty(item, "isTreeNode", true);
-            setDelegateProperty(item, "depth", node.depth);
-            setDelegateProperty(item, "expanded", node.expanded);
-            setDelegateProperty(item, "hasChildren", node.hasChildren);
-            setDelegateProperty(item, "display", np.text);
-            setDelegateProperty(item, "text", np.text);
-            setDelegateProperty(item, "path", np.path);
-            if (!compBound || !m_delegateSchemaResolved || m_delegateNeedsModelMap)
-                setDelegateProperty(item, "modelData", np.rawData);
-
             m_delegateItems.append(item);
             m_delegateModelIndexes.append(node.modelIndex);
             m_delegatePaths.append(np.key);
@@ -1373,7 +1358,17 @@ void TreeView::updateLayout() {
                               std::move(oldNodes), oldStartIndex, /*treeRebuilt=*/false);
     }
 
-    if (m_delegate) layoutChildren();
+    if (m_delegate) {
+        layoutChildren();
+    } else {
+        const int availH = height();
+        const bool hasNodeFormat = m_nodeFormat.isCallable();
+        for (int idx = m_scrollTop; idx < m_visibleNodes.size() && (idx - m_scrollTop) < availH;
+             ++idx) {
+            ensureLoaded(m_visibleNodes[idx]);
+            if (hasNodeFormat) ensureFormatted(m_visibleNodes[idx], idx);
+        }
+    }
 }
 
 void TreeView::paint(TextGridBuffer& buffer, int absX, int absY, const ClipRect& clipRect) const {
@@ -1398,15 +1393,14 @@ void TreeView::paint(TextGridBuffer& buffer, int absX, int absY, const ClipRect&
     const int clipTop = effective.y;
     const int clipBottom = effective.y + effective.height;
 
-    // Default Rendering (No Delegate)
-    auto* self = const_cast<TreeView*>(this);
+    // Default Rendering (No Delegate) — nodes were preloaded/formatted in updateLayout().
     const bool hasNodeFormat = m_nodeFormat.isCallable();
+    const TextAttribute disabledAttr =
+        !isEffectivelyEnabled() ? TextAttribute::Dim : TextAttribute::None;
     for (int idx = m_scrollTop; idx < m_visibleNodes.size() && (idx - m_scrollTop) < availH;
          ++idx) {
         const int rowY = startY + (idx - m_scrollTop);
         if (rowY < clipTop || rowY >= clipBottom) continue;
-        self->ensureLoaded(self->m_visibleNodes[idx]);
-        if (hasNodeFormat) self->ensureFormatted(self->m_visibleNodes[idx], idx);
         const VisibleNode& node = m_visibleNodes[idx];
         bool isSelected = (idx == m_selectedIndex);
 
@@ -1417,7 +1411,8 @@ void TreeView::paint(TextGridBuffer& buffer, int absX, int absY, const ClipRect&
             (isSelected ? TextAttribute::Bold : TextAttribute::None) |
             (isSelected && !m_selectedTextColor.isValid() && !m_selectionColor.isValid()
                  ? TextAttribute::Reversed
-                 : TextAttribute::None);
+                 : TextAttribute::None) |
+            disabledAttr;
 
         if (isSelected) {
             buffer.fillRect(clipLeft, rowY, clipRight - clipLeft, 1, " ", fg, bg);
@@ -1573,7 +1568,7 @@ void TreeView::keyPressEvent(KeyEvent* event) {
     } else if (event->key() == Qt::Key_Return || event->key() == Qt::Key_Enter ||
                event->key() == Qt::Key_Space) {
         toggleExpanded(m_selectedIndex);
-        if (m_selectedIndex >= 0 && m_selectedIndex < total) {
+        if (m_selectedIndex >= 0 && m_selectedIndex < m_visibleNodes.size()) {
             ensureLoaded(m_visibleNodes[m_selectedIndex]);
             emit nodeActivated(m_visibleNodes[m_selectedIndex].payload().path);
             emit itemActivated(m_selectedIndex);
@@ -1583,6 +1578,9 @@ void TreeView::keyPressEvent(KeyEvent* event) {
 }
 
 void TreeView::mousePressEvent(MouseEvent* event) {
+    if (event->button() != Qt::LeftButton || event->x() < 0 || event->x() >= width() ||
+        event->y() < 0 || event->y() >= height())
+        return;
     setFocus(true);
     int row = event->y() + m_scrollTop;
     updateTree();
@@ -1590,9 +1588,11 @@ void TreeView::mousePressEvent(MouseEvent* event) {
     if (row >= 0 && row < m_visibleNodes.size()) {
         setCurrentIndex(row);
         toggleExpanded(row);
-        ensureLoaded(m_visibleNodes[row]);
-        emit nodeActivated(m_visibleNodes[row].payload().path);
-        emit itemActivated(row);
+        if (row >= 0 && row < m_visibleNodes.size()) {
+            ensureLoaded(m_visibleNodes[row]);
+            emit nodeActivated(m_visibleNodes[row].payload().path);
+            emit itemActivated(row);
+        }
         event->setAccepted(true);
     }
 }

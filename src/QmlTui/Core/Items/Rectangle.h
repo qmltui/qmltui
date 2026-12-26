@@ -30,8 +30,6 @@ public:
     Gradient* gradient() const { return m_gradient.data(); }
     void setGradient(Gradient* gradient);
 
-    uint32_t resolvedBackgroundColor() const { return m_resolvedBackgroundColor; }
-
     Border* border() const { return const_cast<Border*>(&m_border); }
 
     int leftPadding() const override;

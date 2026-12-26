@@ -7,27 +7,21 @@
 namespace qmltui {
 
 StateGroup::StateGroup(QObject* parent)
-    : QObject(parent), m_stateController(std::make_unique<StateController>(this)) {
+    : QObject(parent), m_stateController(new StateController(this)) {
     m_stateController->setDefaultTarget(nullptr);
-    connect(m_stateController.get(), &StateController::stateChanged, this,
+    connect(m_stateController.data(), &StateController::stateChanged, this,
             &StateGroup::stateChanged);
 }
 
 StateGroup::~StateGroup() {
-    if (m_stateController) {
-        m_stateController->setParent(nullptr);
-        m_stateController.reset();
-    }
+    delete m_stateController.data();
 }
 
 void StateGroup::childEvent(QChildEvent* event) {
     QObject::childEvent(event);
     if (!event->removed()) return;
     QObject* child = event->child();
-    if (child == m_stateController.get()) {
-        (void)m_stateController.release();
-        return;
-    }
+    if (child == m_stateController.data()) return;
     if (m_stateController) {
         if (State* state = qobject_cast<State*>(child))
             m_stateController->stateRemoved(state);

@@ -33,16 +33,7 @@ Clock::Clock() {
     (void)realOrigin();
 }
 
-Clock::~Clock() {
-    if (m_driverKeepalive) {
-        m_driverKeepalive->stop();
-    }
-    if (m_driver) {
-        m_driver->uninstall();
-        delete m_driver;
-        m_driver = nullptr;
-    }
-}
+Clock::~Clock() = default;
 
 Clock* Clock::instance() {
     static Clock* clock = new Clock();

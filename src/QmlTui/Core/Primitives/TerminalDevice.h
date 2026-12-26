@@ -49,8 +49,6 @@ public:
     int width() const;
     int height() const;
 
-    int outputFd() const { return m_outputFd; }
-
     // Non-blocking output with an event-loop drained queue. Requires a
     // QCoreApplication and a backend that supports it. If disabling times out,
     // returns false and leaves async mode and the queue intact so delivery can

@@ -107,32 +107,22 @@ QVariant ListView::itemData(int index, const QString& role) const {
     if (auto* model = qobject_cast<QAbstractItemModel*>(m_objectModel.data())) {
         const QModelIndex modelIndex = model->index(index, 0, m_rootIndex);
         if (!modelIndex.isValid()) return {};
-        const QHash<int, QByteArray> roles = model->roleNames();
         if (!role.isEmpty()) {
-            const QByteArray roleBytes = role.toUtf8();
-            for (auto it = roles.cbegin(); it != roles.cend(); ++it) {
-                if (it.value() == roleBytes) return model->data(modelIndex, it.key());
+            for (auto it = m_roleMap.cbegin(); it != m_roleMap.cend(); ++it) {
+                if (it.value() == role) return model->data(modelIndex, it.key());
             }
-            if (role == QLatin1String("display") &&
-                NumericItemRoles::hasStandardNumericRole(roles, Qt::DisplayRole, "display")) {
-                return model->data(modelIndex, Qt::DisplayRole);
-            }
-            if (role == QLatin1String("edit") &&
-                NumericItemRoles::hasStandardNumericRole(roles, Qt::EditRole, "edit")) {
-                return model->data(modelIndex, Qt::EditRole);
-            }
+            if (role == QLatin1String("display")) return model->data(modelIndex, Qt::DisplayRole);
+            if (role == QLatin1String("edit")) return model->data(modelIndex, Qt::EditRole);
             return {};
         }
         QVariantMap rowValues;
-        for (auto it = roles.cbegin(); it != roles.cend(); ++it)
-            rowValues.insert(QString::fromUtf8(it.value()), model->data(modelIndex, it.key()));
-        if (!rowValues.contains(QStringLiteral("display")) &&
-            NumericItemRoles::hasStandardNumericRole(roles, Qt::DisplayRole, "display")) {
+        for (auto it = m_roleMap.cbegin(); it != m_roleMap.cend(); ++it)
+            rowValues.insert(it.value(), model->data(modelIndex, it.key()));
+        if (!rowValues.contains(QStringLiteral("display"))) {
             const QVariant displayValue = model->data(modelIndex, Qt::DisplayRole);
             if (displayValue.isValid()) rowValues.insert(QStringLiteral("display"), displayValue);
         }
-        NumericItemRoles::apply(model, modelIndex, rowValues, false,
-                                NumericItemRoles::claimedNames(model));
+        NumericItemRoles::apply(model, modelIndex, rowValues, false, m_claimedNames);
         return rowValues;
     }
 
@@ -509,7 +499,7 @@ void ListView::generateItems() {
                 markDirty();
             },
             [this](QAbstractItemModel* liveModel, int first, int last) {
-                insertModelRows(liveModel, first, last, m_roleMap);
+                insertModelRows(liveModel, first, last);
             },
             [this](int first, int last) { removeModelRows(first, last); },
             [this](int first, int last, int destination) {
@@ -538,9 +528,7 @@ void ListView::generateItems() {
     rebuildViewport(true);
 }
 
-void ListView::insertModelRows(QAbstractItemModel* model, int first, int last,
-                               const QHash<int, QString>& roleMap) {
-    Q_UNUSED(roleMap)
+void ListView::insertModelRows(QAbstractItemModel* model, int first, int last) {
     if (!model || first < 0 || first > last) return;
     const QHash<int, QByteArray> roles = model->roleNames();
     if (m_roleMap.size() != roles.size()) {
@@ -566,7 +554,7 @@ void ListView::insertModelRows(QAbstractItemModel* model, int first, int last,
             newCreatedItems.insert(idx, it.value());
         }
     }
-    m_createdItems = newCreatedItems;
+    m_createdItems = std::move(newCreatedItems);
 
     if (m_modelCount != previousCount) emit countChanged();
     emit modelDataChanged();
@@ -606,7 +594,7 @@ void ListView::removeModelRows(int first, int last) {
             newCreatedItems.insert(idx, it.value());
         }
     }
-    m_createdItems = newCreatedItems;
+    m_createdItems = std::move(newCreatedItems);
 
     if (m_modelCount != previousCount) emit countChanged();
     emit modelDataChanged();

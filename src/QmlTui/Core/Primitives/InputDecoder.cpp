@@ -431,13 +431,27 @@ bool InputDecoder::dispatchKittyKey(const ControlSequence& sequence, KeyAction a
 }
 
 bool InputDecoder::hasPendingEscape() const {
-    return !m_bracketedPaste && !m_discardKind && m_buffer == "\033";
+    if (m_bracketedPaste || m_discardKind) return false;
+    if (m_buffer == "\033") return true;
+    if (m_buffer.size() == 2 && m_buffer[0] == '\033') {
+        const char next = m_buffer[1];
+        return next == 'O' || next == '_' || next == ']' || next == 'P';
+    }
+    return false;
 }
 
 void InputDecoder::flushPendingEscape() {
     if (!hasPendingEscape()) return;
-    m_buffer.clear();
+    if (m_buffer.size() == 1) {
+        m_buffer.clear();
+        emitKey(Qt::Key_Escape, "", 0);
+        return;
+    }
+    // Two-byte ambiguous prefix (\033O, \033_, \033], \033P) timed out with no
+    // payload byte: emit Escape and decode the second byte as regular input.
+    m_buffer.erase(0, 1);
     emitKey(Qt::Key_Escape, "", 0);
+    processBuffer();
 }
 
 void InputDecoder::decode(const char* buffer, size_t size) {

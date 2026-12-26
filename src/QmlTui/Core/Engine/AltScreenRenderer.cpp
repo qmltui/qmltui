@@ -168,16 +168,14 @@ bool AltScreenRenderer::renderFrame(Terminal* rootWindow, TerminalDevice& device
     }
     const size_t prefixSize = m_ansi.size();
     bool backgroundUpdated = false;
-    if (outputEnabled()) {
-        if (TerminalEngine* bgEngine = rootWindow->engine()) {
-            const size_t beforeBg = m_ansi.size();
-            bgEngine->appendBackgroundColorUpdate(m_ansi);
-            backgroundUpdated = (m_ansi.size() != beforeBg);
-        }
+    if (outputEnabled() && engine) {
+        const size_t beforeBg = m_ansi.size();
+        engine->appendBackgroundColorUpdate(m_ansi);
+        backgroundUpdated = (m_ansi.size() != beforeBg);
     }
     const QByteArray controls = rootWindow->takeControlSequences();
     if (outputEnabled()) m_ansi.append(controls.constData(), controls.size());
-    if (TerminalEngine* engine = rootWindow->engine()) {
+    if (engine) {
         const QList<QRect> invalidated = engine->takeInvalidatedCommittedRects();
         if (outputEnabled()) {
             for (const QRect& rect : invalidated) {
@@ -201,16 +199,14 @@ bool AltScreenRenderer::renderFrame(Terminal* rootWindow, TerminalDevice& device
     // Cursor-painted graphics (sixel) go on top of the cells just written.
     const QByteArray postControls = rootWindow->takePostControlSequences();
     if (outputEnabled()) m_ansi.append(postControls.constData(), postControls.size());
-    if (outputEnabled()) {
-        if (const TerminalEngine* engine = rootWindow->engine()) {
-            if (const auto cursor = engine->hardwareCursorPosition();
-                cursor.has_value() && m_nextBuffer.contains(cursor->x(), cursor->y())) {
-                m_ansi += "\033[";
-                ansi::appendInt(m_ansi, cursor->y() + 1);
-                m_ansi += ';';
-                ansi::appendInt(m_ansi, cursor->x() + 1);
-                m_ansi += 'H';
-            }
+    if (outputEnabled() && engine) {
+        if (const auto cursor = engine->hardwareCursorPosition();
+            cursor.has_value() && m_nextBuffer.contains(cursor->x(), cursor->y())) {
+            m_ansi += "\033[";
+            ansi::appendInt(m_ansi, cursor->y() + 1);
+            m_ansi += ';';
+            ansi::appendInt(m_ansi, cursor->x() + 1);
+            m_ansi += 'H';
         }
     }
     if (!repaintingAll && m_ansi.size() == prefixSize)

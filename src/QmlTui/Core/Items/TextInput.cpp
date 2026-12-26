@@ -1,5 +1,6 @@
 #include <QmlTui/Core/Items/TextInput.h>
 #include <QmlTui/Core/Items/TextEditorClipboard_p.h>
+#include <QmlTui/Core/Items/TextEditSupport_p.h>
 #include <QmlTui/Core/Items/TextEditorState.h>
 #include <QmlTui/Core/Engine/Clock_p.h>
 
@@ -162,11 +163,9 @@ void TextInput::setCursorShape(CursorShape shape) {
 }
 
 void TextInput::setCursorColor(Color color) {
-    if (m_cursorColor == color) return;
-    m_cursorColor = color;
-    const std::optional<uint32_t> resolved = detail::resolveCursorColor(m_cursorColor);
-    m_hasResolvedCursorColor = resolved.has_value();
-    m_resolvedCursorColor = resolved.value_or(0);
+    if (!detail::updateOptionalEditorColor(m_cursorColor, color, m_hasResolvedCursorColor,
+                                           m_resolvedCursorColor))
+        return;
     emit cursorColorChanged();
     markDirty();
 }
@@ -203,36 +202,26 @@ void TextInput::setCursorDelegate(const QString& delegate) {
 }
 
 void TextInput::setSelectionColor(Color color) {
-    if (m_selectionColor == color) return;
-    m_selectionColor = color;
-    const std::optional<uint32_t> resolved = detail::resolveCursorColor(m_selectionColor);
-    m_hasResolvedSelectionColor = resolved.has_value();
-    m_resolvedSelectionColor = resolved.value_or(0);
+    if (!detail::updateOptionalEditorColor(m_selectionColor, color, m_hasResolvedSelectionColor,
+                                           m_resolvedSelectionColor))
+        return;
     emit selectionColorChanged();
     markDirty();
 }
 
 void TextInput::setSelectedTextColor(Color color) {
-    if (m_selectedTextColor == color) return;
-    m_selectedTextColor = color;
-    const std::optional<uint32_t> resolved = detail::resolveCursorColor(m_selectedTextColor);
-    m_hasResolvedSelectedTextColor = resolved.has_value();
-    m_resolvedSelectedTextColor = resolved.value_or(0);
+    if (!detail::updateOptionalEditorColor(m_selectedTextColor, color,
+                                           m_hasResolvedSelectedTextColor,
+                                           m_resolvedSelectedTextColor))
+        return;
     emit selectedTextColorChanged();
     markDirty();
 }
 
 void TextInput::setPlaceholderColor(Color color) {
-    if (m_placeholderColor == color) return;
-    m_placeholderColor = color;
-    if (!m_placeholderColor.isValid()) {
-        m_hasResolvedPlaceholderColor = false;
-        m_resolvedPlaceholderColor = 0;
-    } else {
-        m_hasResolvedPlaceholderColor = true;
-        m_resolvedPlaceholderColor =
-            Color::resolve(m_placeholderColor, Color::fromAnsiIndex(8).argb32());
-    }
+    if (!detail::updatePlaceholderColor(m_placeholderColor, color, m_hasResolvedPlaceholderColor,
+                                        m_resolvedPlaceholderColor))
+        return;
     emit placeholderColorChanged();
     markDirty();
 }
@@ -535,45 +524,24 @@ void TextInput::keyPressEvent(KeyEvent* event) {
 }
 
 void TextInput::mousePressEvent(MouseEvent* event) {
-    m_mouseSelecting = false;
-    setFocus(true);
     const EditorStatus before = editorStatus();
-    const int pos = positionAtMouse(event->x());
-    const qint64 now = Clock::instance()->elapsed();
-    TextEditorState::Change change;
-    if (event->button() == Qt::LeftButton && m_lastClickMs >= 0 && now - m_lastClickMs <= 400 &&
-        pos == m_lastClickPos) {
-        change = m_editor->selectWordAt(pos);
-        m_lastClickMs = -1;
-        m_lastClickPos = -1;
-    } else {
-        change = m_editor->moveCursor(pos);
-        if (event->button() == Qt::LeftButton) {
-            m_lastClickMs = now;
-            m_lastClickPos = pos;
-            m_mouseSelecting = true;
-        } else {
-            m_lastClickMs = -1;
-            m_lastClickPos = -1;
-        }
-    }
-    applyEditorChange(change, before);
-    event->setAccepted(true);
+    detail::handleEditorMousePress(this, *m_editor, event, positionAtMouse(event->x()),
+                                   m_lastClickMs, m_lastClickPos, m_mouseSelecting,
+                                   [this, before](const TextEditorState::Change& change) {
+                                       applyEditorChange(change, before);
+                                   });
 }
 
 void TextInput::mouseMoveEvent(MouseEvent* event) {
-    if (!m_mouseSelecting || event->button() != Qt::LeftButton) return;
     const EditorStatus before = editorStatus();
-    applyEditorChange(m_editor->moveCursor(positionAtMouse(event->x()), true), before);
-    event->setAccepted(true);
+    detail::handleEditorMouseMove(*m_editor, event, positionAtMouse(event->x()), m_mouseSelecting,
+                                  [this, before](const TextEditorState::Change& change) {
+                                      applyEditorChange(change, before);
+                                  });
 }
 
 void TextInput::mouseReleaseEvent(MouseEvent* event) {
-    if (!m_mouseSelecting) return;
-    if (event->button() == Qt::LeftButton || event->button() == Qt::NoButton) {
-        m_mouseSelecting = false;
-        event->setAccepted(true);
-    }
+    detail::handleEditorMouseRelease(event, m_mouseSelecting);
 }
 
 void TextInput::paint(TextGridBuffer& buffer, int absX, int absY, const ClipRect& clipRect) const {
@@ -645,13 +613,7 @@ void TextInput::paint(TextGridBuffer& buffer, int absX, int absY, const ClipRect
         const int x =
             contentLeft + displayColumnForPosition(m_editor->cursorPosition()) - m_contentX;
         if (contentClip.contains(x, y)) {
-            if (!m_readOnly) {
-                if (Terminal* term = terminal()) {
-                    if (TerminalEngine* eng = term->engine()) {
-                        eng->setHardwareCursorPosition(x, y);
-                    }
-                }
-            }
+            detail::publishHardwareCursorIfEditable(this, m_readOnly, x, y);
             const bool appActive = !terminal() || terminal()->applicationActive();
             if (m_cursorVisible && (m_blinkState || !appActive)) {
                 Cell* cursorCell = buffer.tryCellAt(x, y);

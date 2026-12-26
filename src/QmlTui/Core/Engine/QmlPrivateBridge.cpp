@@ -2,6 +2,7 @@
 #include <QmlTui/Core/Engine/PropertyChanges_p.h>
 #include <QmlTui/Core/Engine/State.h>
 #include <QmlTui/Core/Primitives/Color.h>
+#include <QmlTui/Core/Primitives/ColorVariant_p.h>
 
 #include <QCoreApplication>
 #include <QMetaProperty>
@@ -116,21 +117,14 @@ void writePropertyBypassingInterceptor(QObject* target, const QString& name,
                 definingMeta->d.static_metacall(target, QMetaObject::WriteProperty, relativeId,
                                                 argv);
             } else if (typeId == QMetaType::QString) {
-                QString val = (value.userType() == QMetaType::fromType<Color>().id())
+                QString val = (value.metaType() == QMetaType::fromType<Color>())
                                   ? value.value<Color>().toString()
                                   : value.toString();
                 void* argv[] = {&val, nullptr, &status, &flags};
                 definingMeta->d.static_metacall(target, QMetaObject::WriteProperty, relativeId,
                                                 argv);
             } else if (typeId == QMetaType::fromType<Color>().id()) {
-                Color col;
-                if (value.userType() == typeId) {
-                    col = value.value<Color>();
-                } else if (value.userType() == QMetaType::QString) {
-                    col = Color::fromString(value.toString());
-                } else {
-                    col = Color::fromArgb32(Color::resolve(value.toString()));
-                }
+                Color col = detail::extractColorOrResolve(value);
                 void* argv[] = {&col, nullptr, &status, &flags};
                 definingMeta->d.static_metacall(target, QMetaObject::WriteProperty, relativeId,
                                                 argv);
@@ -346,6 +340,12 @@ void PropertyChangesPrivate::setBindings(const QQmlRefPointer<QV4::ExecutableCom
     decode();
 }
 
+static bool isImmediatePropertyChangesKey(QStringView name) {
+    return name == QLatin1String("target") || name == QLatin1String("restoreEntryValues") ||
+           name == QLatin1String("explicit") || name == QLatin1String("properties") ||
+           name == QLatin1String("objectName");
+}
+
 void PropertyChangesPrivate::decodeBinding(
     const QString& propertyPrefix, const QQmlRefPointer<QV4::ExecutableCompilationUnit>& unit,
     const QV4::CompiledData::Binding* binding) {
@@ -366,10 +366,7 @@ void PropertyChangesPrivate::decodeBinding(
         break;
     }
 
-    if (propertyName == QLatin1String("target") ||
-        propertyName == QLatin1String("restoreEntryValues") ||
-        propertyName == QLatin1String("explicit") || propertyName == QLatin1String("properties") ||
-        propertyName == QLatin1String("objectName")) {
+    if (isImmediatePropertyChangesKey(propertyName)) {
         return;
     }
 
@@ -419,8 +416,7 @@ void PropertyChangesParser::verifyList(
     QString name = compilationUnit->stringAt(binding->propertyNameIndex);
     if (name == QLatin1String("properties")) {
         hasPropertiesMap = true;
-    } else if (name != QLatin1String("target") && name != QLatin1String("restoreEntryValues") &&
-               name != QLatin1String("explicit") && name != QLatin1String("objectName")) {
+    } else if (!isImmediatePropertyChangesKey(name)) {
         hasDirectProps = true;
     }
 

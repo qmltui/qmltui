@@ -175,14 +175,14 @@ inline Item* finalizeCreatedItem(QQmlComponent* component, QObject* object, QQml
     }
 
     item->setParentItem(parentItem);
-    item->setParent(parentItem);
+    item->setParent(parentItem ? static_cast<QObject*>(parentItem) : owner);
     if (ownsContext) context->setParent(item);
     return item;
 }
 
 inline Item* createItem(QQmlComponent* component, const QVariantMap& initialProperties,
                         QQmlContext* context, Item* parentItem, QObject* owner) {
-    if (!component || !context || !parentItem || !owner) return nullptr;
+    if (!component || !context || !owner) return nullptr;
 
     const bool ownsContext = context != component->creationContext();
     QObject* object = component->beginCreate(context);

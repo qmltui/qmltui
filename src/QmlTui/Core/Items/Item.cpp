@@ -53,6 +53,9 @@ Item::~Item() {
             damageLastPaintedSubtree();
         }
     }
+    if (Item* parent = m_d->parentItem) {
+        parent->unregisterChildItem(this);
+    }
     m_d->parentItem = nullptr;
 }
 
@@ -341,7 +344,7 @@ void Item::setDefaultY(int y) {
 }
 
 void Item::setZ(qreal z) {
-    if (qFuzzyCompare(m_d->z, z)) return;
+    if (qFuzzyCompare(m_d->z + 1.0, z + 1.0)) return;
     m_d->z = z;
     if (Item* p = parentItem()) p->invalidateStackingOrder();
     emit zChanged();

@@ -43,8 +43,6 @@ public:
     void startInput() override;
     void stopInput() override;
 
-    int outputFd() const { return m_outputFd; }
-
 private:
     int m_outputFd;
     int m_inputFd;

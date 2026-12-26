@@ -161,60 +161,52 @@ void LinearLayout::layoutChildren() {
     }
 
     int position = m_direction == Horizontal ? leftPadding() : topPadding();
+    const bool horiz = (m_direction == Horizontal);
+    const int crossPadStart = horiz ? topPadding() : leftPadding();
     for (qsizetype i = 0; i < count; ++i) {
         Item* child = children[i];
         const LayoutAttached* info = infos[i];
-        if (m_direction == Horizontal) {
-            const int minH = info ? info->minimumHeight : 0;
-            const int maxH =
-                info ? (std::max)(minH, info->maximumHeight) : (std::numeric_limits<int>::max)();
-            if (info && info->fillHeight) {
-                child->setHeight(std::clamp(crossAvailable, minH, maxH));
-            } else if (info && info->preferredHeight >= 0) {
-                child->setHeight(
-                    std::clamp((std::min)(info->preferredHeight, crossAvailable), minH, maxH));
-            } else if (info && (info->minimumHeight > 0 ||
-                                info->maximumHeight < (std::numeric_limits<int>::max)())) {
-                child->setHeight(
-                    std::clamp((std::min)(child->height(), crossAvailable), minH, maxH));
-            }
+        const int minCross = minimumCrossSize(child);
+        const int maxCross = maximumCrossSize(child);
+        const bool fillCross = info ? (horiz ? info->fillHeight : info->fillWidth) : false;
+        const int prefCross = info ? (horiz ? info->preferredHeight : info->preferredWidth) : -1;
+        const bool hasCrossBounds =
+            info && (minCross > 0 || maxCross < (std::numeric_limits<int>::max)());
 
-            int yPos = topPadding();
-            if (info && !info->fillHeight) {
-                const int slack = (std::max)(0, crossAvailable - child->height());
-                if (info->alignment & Qt::AlignBottom)
-                    yPos += slack;
-                else if (info->alignment & Qt::AlignVCenter)
-                    yPos += slack / 2;
-            }
+        if (fillCross) {
+            const int target = std::clamp(crossAvailable, minCross, maxCross);
+            horiz ? child->setHeight(target) : child->setWidth(target);
+        } else if (prefCross >= 0) {
+            const int target =
+                std::clamp((std::min)(prefCross, crossAvailable), minCross, maxCross);
+            horiz ? child->setHeight(target) : child->setWidth(target);
+        } else if (hasCrossBounds) {
+            const int naturalCross =
+                horiz ? (child->implicitHeight() > 0 ? child->implicitHeight() : child->height())
+                      : (child->implicitWidth() > 0 ? child->implicitWidth() : child->width());
+            const int target =
+                std::clamp((std::min)(naturalCross, crossAvailable), minCross, maxCross);
+            horiz ? child->setHeight(target) : child->setWidth(target);
+        }
 
+        const int childCross = horiz ? child->height() : child->width();
+        int crossPos = crossPadStart;
+        if (info && !fillCross) {
+            const int slack = (std::max)(0, crossAvailable - childCross);
+            const Qt::Alignment endAlign = horiz ? Qt::AlignBottom : Qt::AlignRight;
+            const Qt::Alignment midAlign = horiz ? Qt::AlignVCenter : Qt::AlignHCenter;
+            if (info->alignment & endAlign)
+                crossPos += slack;
+            else if (info->alignment & midAlign)
+                crossPos += slack / 2;
+        }
+
+        if (horiz) {
             child->setX(position);
-            child->setY(yPos);
+            child->setY(crossPos);
             child->setWidth(sizes[i]);
         } else {
-            const int minW = info ? info->minimumWidth : 0;
-            const int maxW =
-                info ? (std::max)(minW, info->maximumWidth) : (std::numeric_limits<int>::max)();
-            if (info && info->fillWidth) {
-                child->setWidth(std::clamp(crossAvailable, minW, maxW));
-            } else if (info && info->preferredWidth >= 0) {
-                child->setWidth(
-                    std::clamp((std::min)(info->preferredWidth, crossAvailable), minW, maxW));
-            } else if (info && (info->minimumWidth > 0 ||
-                                info->maximumWidth < (std::numeric_limits<int>::max)())) {
-                child->setWidth(std::clamp((std::min)(child->width(), crossAvailable), minW, maxW));
-            }
-
-            int xPos = leftPadding();
-            if (info && !info->fillWidth) {
-                const int slack = (std::max)(0, crossAvailable - child->width());
-                if (info->alignment & Qt::AlignRight)
-                    xPos += slack;
-                else if (info->alignment & Qt::AlignHCenter)
-                    xPos += slack / 2;
-            }
-
-            child->setX(xPos);
+            child->setX(crossPos);
             child->setY(position);
             child->setHeight(sizes[i]);
         }

@@ -5,7 +5,6 @@
 #include <QmlTui/Core/Items/Item.h>
 #include <QmlTui/Core/Primitives/Span.h>
 #include <QVariantMap>
-#include <QVariantList>
 #include <QSet>
 #include <QHash>
 #include <QString>

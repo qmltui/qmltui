@@ -333,7 +333,7 @@ QList<Popup*> Terminal::orderedPopups() const {
     QList<Popup*> result = m_d->popups;
     std::stable_sort(result.begin(), result.end(), [](const Popup* a, const Popup* b) {
         if (!a || !b) return a != nullptr;
-        if (!qFuzzyCompare(a->z(), b->z())) return a->z() < b->z();
+        if (!qFuzzyCompare(a->z() + 1.0, b->z() + 1.0)) return a->z() < b->z();
         return a->openSerial() < b->openSerial();
     });
     Popup* modalBarrier = nullptr;

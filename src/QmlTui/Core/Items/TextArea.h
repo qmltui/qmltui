@@ -27,6 +27,8 @@ class QMLTUI_CORE_EXPORT TextArea : public Item {
     Q_PROPERTY(qmltui::Color color READ color WRITE setColor NOTIFY colorChanged)
     Q_PROPERTY(QString placeholderText READ placeholderText WRITE setPlaceholderText NOTIFY
                    placeholderTextChanged)
+    Q_PROPERTY(qmltui::Color placeholderColor READ placeholderColor WRITE setPlaceholderColor NOTIFY
+                   placeholderColorChanged)
     Q_PROPERTY(
         int cursorPosition READ cursorPosition WRITE setCursorPosition NOTIFY cursorPositionChanged)
     Q_PROPERTY(int selectionStart READ selectionStart NOTIFY selectionChanged)
@@ -79,6 +81,8 @@ public:
     void setColor(Color color);
     QString placeholderText() const { return m_placeholderText; }
     void setPlaceholderText(const QString& text);
+    Color placeholderColor() const { return m_placeholderColor; }
+    void setPlaceholderColor(Color color);
     int cursorPosition() const;
     void setCursorPosition(int pos);
     int selectionStart() const;
@@ -145,6 +149,7 @@ signals:
     void textChanged();
     void colorChanged();
     void placeholderTextChanged();
+    void placeholderColorChanged();
     void cursorPositionChanged();
     void selectionChanged();
     void readOnlyChanged();
@@ -207,6 +212,9 @@ private:
     std::unique_ptr<TextEditorState> m_editor;
     Color m_color;
     QString m_placeholderText;
+    Color m_placeholderColor = Color::Invalid;
+    uint32_t m_resolvedPlaceholderColor = 0;
+    bool m_hasResolvedPlaceholderColor = false;
     uint32_t m_resolvedColor = Color::resolve(m_color, Color::DefaultTag);
     Color m_cursorColor = Color::Invalid;
     uint32_t m_resolvedCursorColor = 0;

@@ -2,7 +2,6 @@
 
 // Internal: Qt for WebAssembly embind/JS callback implementation of TerminalBackend.
 
-#include <QmlTui/Core/Primitives/QmlTuiExport.h>
 #include <QmlTui/Core/Primitives/TerminalBackend.h>
 
 #include <QByteArray>
@@ -21,7 +20,7 @@ namespace qmltui {
 // TerminalDevice, and the bridge forwards input to the most recently
 // constructed backend. Output is synchronous (supportsAsyncOutput() is false),
 // which is exact for a callback that copies the bytes out immediately.
-class QMLTUI_CORE_EXPORT WasmTerminalBackend final : public TerminalBackend {
+class WasmTerminalBackend final : public TerminalBackend {
     Q_OBJECT
 
 public:

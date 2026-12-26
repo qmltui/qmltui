@@ -43,7 +43,7 @@ struct QMLTUI_CORE_EXPORT Cell {
     static constexpr size_t MaxInternedGlyphs = 16384;
 
     uint32_t fgColor = 0x00000000; // Terminal default foreground
-    uint32_t bgColor = 0x00000000; // Default background (Transparent)
+    uint32_t bgColor = 0x00000000; // Terminal default background (Color::DefaultTag)
     uint8_t displayWidth = 1;
     bool continuation = false;
     TextAttribute attributes = TextAttribute::None;

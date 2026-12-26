@@ -40,6 +40,7 @@ signals:
 private:
     QQmlProperty m_property;
     QPointer<Animation> m_animation;
+    QMetaObject::Connection m_animationDestroyed;
 };
 
 } // namespace qmltui

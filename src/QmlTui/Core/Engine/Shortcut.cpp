@@ -196,7 +196,7 @@ void Shortcut::setSequence(const QVariant& sequence) {
                              << "\"; expected a single key chord such as \"Ctrl+S\" or an "
                                 "integer Qt.Key combination.";
         }
-    } else if (sequence.userType() == QMetaType::fromType<QKeyCombination>().id()) {
+    } else if (sequence.metaType() == QMetaType::fromType<QKeyCombination>()) {
         parsed = sequence.value<QKeyCombination>().toCombined();
     } else {
         bool ok = false;

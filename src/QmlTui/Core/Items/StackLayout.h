@@ -33,6 +33,10 @@ signals:
 private:
     int m_currentIndex = 0;
     int m_lastCount = 0;
+    int m_appliedLeftPadding = 0;
+    int m_appliedRightPadding = 0;
+    int m_appliedTopPadding = 0;
+    int m_appliedBottomPadding = 0;
 };
 
 } // namespace qmltui

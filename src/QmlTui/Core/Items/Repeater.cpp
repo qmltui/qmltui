@@ -2,9 +2,7 @@
 #include <QmlTui/Core/Items/DelegateUtils.h>
 #include <QmlTui/Core/Items/ModelSignalConnections_p.h>
 #include <QmlTui/Core/Items/NumericItemRoles_p.h>
-#include <QQmlEngine>
 #include <QQmlContext>
-#include <QJSValue>
 #include <QAbstractItemModel>
 #include <utility>
 
@@ -114,45 +112,16 @@ void Repeater::generateItems() {
     if (isStatic) {
         const bool hasList = !list.isEmpty();
         const int total = hasList ? static_cast<int>(list.size()) : count;
+        const DelegateUtils::FlatRowSource source{hasList ? &list : nullptr, nullptr, QModelIndex{},
+                                                  nullptr, 0};
         for (int i = 0; i < total; ++i) {
-            const QVariant itemVal = hasList ? list.at(i) : QVariant(i);
-            const QVariantMap rowValues =
-                hasList ? DelegateUtils::extractVariantMap(itemVal) : QVariantMap{};
-
-            QVariantMap resolverMap = rowValues;
-            resolverMap.insert(QStringLiteral("index"), i);
-            resolverMap.insert(QStringLiteral("modelData"), itemVal);
-            QQmlComponent* comp = DelegateUtils::resolveDelegate(m_delegate, i, 0, resolverMap);
-            if (!DelegateUtils::isReady(comp, this)) {
-                m_createdItems.append(nullptr);
-                m_contexts.append(nullptr);
-                continue;
-            }
-
-            QQmlContext* context = DelegateUtils::createContext(comp, this);
-            if (!context) {
-                m_createdItems.append(nullptr);
-                m_contexts.append(nullptr);
-                continue;
-            }
-
-            QVariantMap initialProps;
-            initialProps[QStringLiteral("index")] = i;
-            initialProps[QStringLiteral("model")] = itemVal;
-            initialProps[QStringLiteral("modelData")] = itemVal;
-
-            DelegateUtils::setContextProperty(comp, context, QStringLiteral("index"), i);
-            DelegateUtils::setContextProperty(comp, context, QStringLiteral("model"), itemVal);
-            DelegateUtils::setContextProperty(comp, context, QStringLiteral("modelData"), itemVal);
-
-            for (auto it = rowValues.cbegin(); it != rowValues.cend(); ++it) {
-                initialProps[it.key()] = it.value();
-                DelegateUtils::setContextProperty(comp, context, it.key(), it.value());
-            }
-
-            Item* item = DelegateUtils::createItem(comp, initialProps, context, parentVis, this);
+            QQmlContext* unboundContext = nullptr;
+            Item* item = DelegateUtils::createFlatRowItem(
+                m_delegate, source, i, parentVis, this, m_delegateSchemaResolved,
+                m_delegateProperties, m_delegateStandardMask, m_delegateNeedsModelMap,
+                &unboundContext);
             m_createdItems.append(item);
-            m_contexts.append(item && !comp->isBound() ? context : nullptr);
+            m_contexts.append(unboundContext);
         }
     } else if (auto* model = qobject_cast<QAbstractItemModel*>(m_model.value<QObject*>())) {
         DelegateUtils::warnIfNested(model, m_rootIndex, this, m_nestedWarned);

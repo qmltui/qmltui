@@ -111,27 +111,15 @@ struct RouterState {
     QtMessageSink presentationSink;
     bool hasExplicitPresentationSink = false;
 
-    int activeDiagnosticDeliveries = 0;
-    int activePresentationDeliveries = 0;
     QVarLengthArray<Qt::HANDLE, 4> activeDeliveryThreads;
 
     uint64_t nextSequenceNumber = 0;
     QList<PresentationRecord> presentationQueue;
     bool isDraining = false;
 
-    void beginDelivery(bool diagnostic) {
-        if (diagnostic)
-            ++activeDiagnosticDeliveries;
-        else
-            ++activePresentationDeliveries;
-        activeDeliveryThreads.push_back(QThread::currentThreadId());
-    }
+    void beginDelivery() { activeDeliveryThreads.push_back(QThread::currentThreadId()); }
 
-    void endDelivery(bool diagnostic) {
-        if (diagnostic)
-            --activeDiagnosticDeliveries;
-        else
-            --activePresentationDeliveries;
+    void endDelivery() {
         const Qt::HANDLE self = QThread::currentThreadId();
         for (qsizetype i = activeDeliveryThreads.size() - 1; i >= 0; --i) {
             if (activeDeliveryThreads[i] == self) {
@@ -211,7 +199,7 @@ void drainPresentationQueue(RouterState& router, QMutexLocker<QMutex>& lock) {
         }
 
         if (sink) {
-            router.beginDelivery(false);
+            router.beginDelivery();
         }
 
         lock.unlock();
@@ -232,10 +220,24 @@ void drainPresentationQueue(RouterState& router, QMutexLocker<QMutex>& lock) {
         lock.relock();
 
         if (sink) {
-            router.endDelivery(false);
+            router.endDelivery();
         }
     }
     router.isDraining = false;
+}
+
+QtMessage buildQtMessage(QtMsgType type, const QMessageLogContext& context,
+                         const QString& message) {
+    QtMessage msg;
+    msg.type = type;
+    msg.message = message;
+    msg.timestampUtc = QDateTime::currentDateTimeUtc();
+    if (context.category) msg.category = QByteArray(context.category);
+    if (context.file) msg.file = QByteArray(context.file);
+    if (context.function) msg.function = QByteArray(context.function);
+    msg.line = context.line;
+    msg.formattedText = qFormatLogMessage(type, context, message);
+    return msg;
 }
 
 void routeMessage(QtMsgType type, const QMessageLogContext& context, const QString& message) {
@@ -249,15 +251,7 @@ void routeMessage(QtMsgType type, const QMessageLogContext& context, const QStri
     RouterState& router = state();
 
     if (type == QtFatalMsg) {
-        QtMessage msg;
-        msg.type = type;
-        msg.message = message;
-        msg.timestampUtc = QDateTime::currentDateTimeUtc();
-        if (context.category) msg.category = QByteArray(context.category);
-        if (context.file) msg.file = QByteArray(context.file);
-        if (context.function) msg.function = QByteArray(context.function);
-        msg.line = context.line;
-        msg.formattedText = qFormatLogMessage(type, context, message);
+        const QtMessage msg = buildQtMessage(type, context, message);
 
         QtMessageSink diagSink = nullptr;
         QtMessageSink presSink = nullptr;
@@ -269,8 +263,8 @@ void routeMessage(QtMsgType type, const QMessageLogContext& context, const QStri
             } else {
                 presSink = stderrPresentationSink();
             }
-            if (diagSink) router.beginDelivery(true);
-            if (presSink) router.beginDelivery(false);
+            if (diagSink) router.beginDelivery();
+            if (presSink) router.beginDelivery();
         }
 
         {
@@ -290,14 +284,14 @@ void routeMessage(QtMsgType type, const QMessageLogContext& context, const QStri
         appendToConfiguredLogFile(msg);
         {
             QMutexLocker lock(&router.mutex);
-            if (presSink) router.endDelivery(false);
-            if (diagSink) router.endDelivery(true);
+            if (presSink) router.endDelivery();
+            if (diagSink) router.endDelivery();
         }
         return;
     }
 
     uint64_t seq = 0;
-    QtMessage msg;
+    const QtMessage msg = buildQtMessage(type, context, message);
     QtMessageSink diagSink = nullptr;
     bool hasPresentation = false;
     uint64_t regId = 0;
@@ -305,14 +299,6 @@ void routeMessage(QtMsgType type, const QMessageLogContext& context, const QStri
     {
         QMutexLocker lock(&router.mutex);
         seq = ++router.nextSequenceNumber;
-        msg.type = type;
-        msg.message = message;
-        msg.timestampUtc = QDateTime::currentDateTimeUtc();
-        if (context.category) msg.category = QByteArray(context.category);
-        if (context.file) msg.file = QByteArray(context.file);
-        if (context.function) msg.function = QByteArray(context.function);
-        msg.line = context.line;
-        msg.formattedText = qFormatLogMessage(type, context, message);
 
         regId = router.activeRegistrationId;
         if (router.regState == RegistrationState::Active) {
@@ -332,7 +318,7 @@ void routeMessage(QtMsgType type, const QMessageLogContext& context, const QStri
         }
 
         if (diagSink) {
-            router.beginDelivery(true);
+            router.beginDelivery();
         }
     }
 
@@ -354,7 +340,7 @@ void routeMessage(QtMsgType type, const QMessageLogContext& context, const QStri
     {
         QMutexLocker lock(&router.mutex);
         if (diagSink) {
-            router.endDelivery(true);
+            router.endDelivery();
         }
 
         if (hasPresentation) {

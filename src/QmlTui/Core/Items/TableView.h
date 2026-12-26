@@ -300,9 +300,14 @@ private:
         QString formatAlignment;
         int leftPadding = -1;
         int rightPadding = -1;
+        bool hasColumnFg = false;
+        bool hasColumnBg = false;
+        uint32_t columnFg = 0;
+        uint32_t columnBg = 0;
     };
     QModelIndex sourceIndex(int row, int column) const;
-    const BuiltInCell& resolveBuiltInCell(int row, int column) const;
+    const BuiltInCell& resolveBuiltInCell(int row, const ColumnGeometry& geometry);
+    void prepareBuiltInCells();
     void updateDelegate(DelegateRecord& record, int row, int column);
     void updateDelegateState(DelegateRecord& record, int row, int column);
     void refreshDelegateStates(Position previous);
@@ -313,7 +318,7 @@ private:
                            const QList<int>& roles);
     QVariant cellRawValue(int row, int col) const;
     QString cellText(int row, int col) const;
-    uint32_t resolveCachedColor(const QString& name, uint32_t fallback) const;
+    uint32_t resolveCachedColor(const QString& name, uint32_t fallback);
     QVariant modelHeader(int column, int role) const;
     void refreshModelRoles();
     // Calls a column's colour function for one cell and parses what it
@@ -321,13 +326,12 @@ private:
     // the cell to the model's role: a view can decide some rows and defer on
     // the rest.
     std::optional<uint32_t> columnColor(const QJSValue& callback, int row, int column,
-                                        const QString& text) const;
+                                        const QString& text);
     void refreshModelHeader();
-    static QString alignmentName(const QVariant& alignment);
     void resolveColumns();
     int resolveColumnWidth(int column, const QVariantMap& descriptor);
     void updateImplicitWidth();
-    void callbackWarning(const QString& message, QSet<QString>& errors) const;
+    void callbackWarning(const QString& message, QSet<QString>& errors);
 
     void disconnectModelSignals();
     void clearDelegateItems();
@@ -379,13 +383,13 @@ private:
     quint16 m_claimedNames = 0;
     QList<ColumnGeometry> m_geometry;
     QList<int> m_separators;
-    mutable QSet<QString> m_widthErrors;
+    QSet<QString> m_widthErrors;
     // Colour strings a column function returned, already parsed. Callbacks
     // return a handful of distinct colours across thousands of cells.
-    mutable QHash<QString, uint32_t> m_columnColorCache;
-    mutable QSet<QString> m_columnColorErrors;
-    mutable QSet<QString> m_formatErrors;
-    mutable QHash<Position, BuiltInCell> m_builtInCells;
+    QHash<QString, uint32_t> m_columnColorCache;
+    QSet<QString> m_columnColorErrors;
+    QSet<QString> m_formatErrors;
+    QHash<Position, BuiltInCell> m_builtInCells;
     QHash<QPersistentModelIndex, QHash<int, QVariant>> m_fetchedRoles;
 
     Color m_headerColor;
@@ -403,7 +407,7 @@ private:
     Color m_rowBackgroundColor = Color::Transparent;
     uint32_t m_resolvedRowBackgroundColor = 0x00000000;
 
-    Color m_alternatingRowBackgroundColor;
+    Color m_alternatingRowBackgroundColor = Color::Transparent;
     uint32_t m_resolvedAltRowBackgroundColor = 0;
 
     Color m_gridColor = Color::Invalid;

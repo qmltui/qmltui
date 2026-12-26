@@ -205,7 +205,9 @@ void Scrollback::clearDelegateCache() {
 }
 
 Scrollback::CachedDelegate Scrollback::getOrCreateDelegate(QQmlComponent* component,
-                                                           const QVariantMap& initialProperties) {
+                                                           const QVariantMap& initialProperties,
+                                                           bool& created) {
+    created = false;
     if (!component) return {nullptr, nullptr, false};
     auto it = m_delegateCache.find(component);
     if (it != m_delegateCache.end() && it.value().item) {
@@ -219,14 +221,13 @@ Scrollback::CachedDelegate Scrollback::getOrCreateDelegate(QQmlComponent* compon
         DelegateUtils::setContextProperty(component, context, itProp.key(), itProp.value());
     }
 
-    Item* item = DelegateUtils::createItem(component, initialProperties, context, terminal(), this);
+    Item* item = DelegateUtils::createItem(component, initialProperties, context, nullptr, this);
     if (!item) return {nullptr, nullptr, false};
-    item->setParentItem(nullptr);
-    item->setParent(this);
 
     const bool usesTerminalWidth = !item->hasExplicitWidth();
     CachedDelegate cached{item, context, usesTerminalWidth};
     m_delegateCache.insert(component, cached);
+    created = true;
     return cached;
 }
 
@@ -240,10 +241,8 @@ Scrollback::CachedDelegate Scrollback::getOrCreateSeparator() {
     QQmlContext* context = DelegateUtils::createContext(m_separator, this);
     if (!context) return {nullptr, nullptr, false};
 
-    Item* item = DelegateUtils::createItem(m_separator, {}, context, terminal(), this);
+    Item* item = DelegateUtils::createItem(m_separator, {}, context, nullptr, this);
     if (!item) return {nullptr, nullptr, false};
-    item->setParentItem(nullptr);
-    item->setParent(this);
 
     const bool usesTerminalWidth = !item->hasExplicitWidth();
     m_cachedSeparator = CachedDelegate{item, context, usesTerminalWidth};
@@ -279,9 +278,8 @@ Item* Scrollback::separatorItem(Terminal* output, std::unique_ptr<Item>& owned,
 
     QQmlContext* context = DelegateUtils::createContext(m_separator, this);
     if (!context) return nullptr;
-    Item* item = DelegateUtils::createItem(m_separator, {}, context, output, this);
+    Item* item = DelegateUtils::createItem(m_separator, {}, context, nullptr, this);
     if (!item) return nullptr;
-    item->setParentItem(nullptr);
     outUsesTerminalWidth = !item->hasExplicitWidth();
     owned.reset(item);
     return item;
@@ -407,9 +405,11 @@ bool Scrollback::submitDelegateRow(QQmlComponent* rowDelegate, int rowIndex,
     std::unique_ptr<Item> itemCleanup;
 
     if (m_reuseItems) {
-        CachedDelegate cd = getOrCreateDelegate(rowDelegate, properties);
+        bool created = false;
+        CachedDelegate cd = getOrCreateDelegate(rowDelegate, properties, created);
         if (!cd.item) return false;
-        applyModelDataToDelegate(cd.item, cd.context, rowDelegate, rowIndex, modelMap, rawData);
+        if (!created)
+            applyModelDataToDelegate(cd.item, cd.context, rowDelegate, rowIndex, modelMap, rawData);
         itemToRender = cd.item;
         usesTerminalWidth = cd.usesTerminalWidth;
     } else {
@@ -422,9 +422,8 @@ bool Scrollback::submitDelegateRow(QQmlComponent* rowDelegate, int rowIndex,
         for (auto it = modelMap.cbegin(); it != modelMap.cend(); ++it)
             DelegateUtils::setContextProperty(rowDelegate, context, it.key(), it.value());
 
-        Item* item = DelegateUtils::createItem(rowDelegate, properties, context, output, this);
+        Item* item = DelegateUtils::createItem(rowDelegate, properties, context, nullptr, this);
         if (!item) return false;
-        item->setParentItem(nullptr);
         usesTerminalWidth = !item->hasExplicitWidth();
         itemCleanup.reset(item);
         itemToRender = item;

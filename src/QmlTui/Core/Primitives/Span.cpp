@@ -26,14 +26,6 @@ bool Span::tryExtractList(const QVariant& rawData, bool allowVariantMap, QList<S
         rawType == QMetaType::fromType<bool>()) {
         return false;
     }
-    if (rawType == QMetaType::fromType<Span>()) {
-        outSpans = {rawData.value<Span>()};
-        return true;
-    }
-    if (rawType == QMetaType::fromType<QList<Span>>()) {
-        outSpans = rawData.value<QList<Span>>();
-        return true;
-    }
     const QVariant data = rawType == QMetaType::fromType<QJSValue>()
                               ? rawData.value<QJSValue>().toVariant()
                               : rawData;

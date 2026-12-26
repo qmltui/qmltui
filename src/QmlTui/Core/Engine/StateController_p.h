@@ -3,7 +3,6 @@
 // Internal: state machine engine backing Item::states and StateGroup.
 
 #include <QmlTui/Core/Engine/QmlPrivateBridge_p.h>
-#include <QmlTui/Core/Primitives/QmlTuiExport.h>
 
 #include <QObject>
 #include <QString>
@@ -56,17 +55,13 @@ public:
     void setState(const QString& newState);
 
     QQmlListProperty<State> statesProperty();
-    const QList<QPointer<State>>& statesList() const { return m_statesList; }
-
     QQmlListProperty<Transition> transitionsProperty();
-    const QList<QPointer<Transition>>& transitionsList() const { return m_transitionsList; }
 
     void evaluateStateConditions();
 
     QObject* defaultTarget() const { return m_defaultTarget.data(); }
     void setDefaultTarget(QObject* target);
 
-    bool isComponentComplete() const { return m_componentComplete; }
     void setComponentComplete(bool complete);
 
     void stateRemoved(State* state);
@@ -104,6 +99,12 @@ private:
         bool restore = true;
     };
 
+    struct StagedAppliedChanges {
+        QMap<PropertyChanges*, QVariantMap> maps;
+        QMap<PropertyChanges*, QPointer<QObject>> targets;
+        QMap<PropertyChanges*, QSet<CanonicalProperty>> customProperties;
+    };
+
     void watchTarget(QObject* target);
     void disconnectStateChanges(State* state);
     void captureBaseRecord(const CanonicalProperty& key, QObject* target, bool restore);
@@ -113,7 +114,8 @@ private:
                                 QMap<CanonicalProperty, PropertyOverride>& outOverrides,
                                 QSet<CanonicalProperty>* outAppliedKeys = nullptr);
     void collectOverridesForState(State* state,
-                                  QMap<CanonicalProperty, PropertyOverride>& outOverrides);
+                                  QMap<CanonicalProperty, PropertyOverride>& outOverrides,
+                                  StagedAppliedChanges& staged);
     void revertProperty(const CanonicalProperty& key, Transition* transitionObj = nullptr,
                         QSet<CanonicalProperty>* animatedProperties = nullptr);
     void applyOverride(const CanonicalProperty& key, const PropertyOverride& override,
@@ -137,7 +139,6 @@ private:
     bool m_componentComplete = true;
 
     bool m_isAutomatic = false;
-    QString m_automaticState;
     bool m_evaluatingWhenConditions = false;
 
     QList<QPointer<State>> m_statesList;

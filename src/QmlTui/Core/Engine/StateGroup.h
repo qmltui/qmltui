@@ -3,10 +3,10 @@
 #include <QmlTui/Core/Primitives/QmlTuiExport.h>
 
 #include <QObject>
+#include <QPointer>
 #include <QQmlEngine>
 #include <QQmlParserStatus>
 #include <QQmlListProperty>
-#include <memory>
 
 namespace qmltui {
 
@@ -36,9 +36,6 @@ public:
     QQmlListProperty<State> statesProperty();
     QQmlListProperty<Transition> transitionsProperty();
 
-    QQmlListProperty<State> states() { return statesProperty(); }
-    QQmlListProperty<Transition> transitions() { return transitionsProperty(); }
-
     void classBegin() override;
     void componentComplete() override;
 
@@ -49,7 +46,7 @@ protected:
     void childEvent(QChildEvent* event) override;
 
 private:
-    std::unique_ptr<StateController> m_stateController;
+    QPointer<StateController> m_stateController;
 };
 
 } // namespace qmltui

@@ -1,5 +1,6 @@
 #include <QmlTui/Core/Items/TextArea.h>
 #include <QmlTui/Core/Items/TextEditorClipboard_p.h>
+#include <QmlTui/Core/Items/TextEditSupport_p.h>
 #include <QmlTui/Core/Items/TextEditorState.h>
 #include <QmlTui/Core/Engine/Clock_p.h>
 
@@ -24,12 +25,52 @@ static_assert(int(TextArea::Block) == int(detail::TextCursorShape::Block) &&
               int(TextArea::Beam) == int(detail::TextCursorShape::Beam) &&
               int(TextArea::HollowBlock) == int(detail::TextCursorShape::HollowBlock));
 
+namespace {
+
+// Visual width of a cluster within a line, expanding literal '\t' to the next tab stop.
+int clusterTabWidth(QStringView cluster, int clusterWidth, int currentColumn, int tabStopDistance) {
+    if (cluster == u"\t") {
+        const int stop = (std::max)(1, tabStopDistance);
+        const int rem = stop - (currentColumn % stop);
+        return rem > 0 ? rem : stop;
+    }
+    return clusterWidth;
+}
+
+int lineDisplayWidthWithTabs(QStringView lineView, int tabStopDistance) {
+    int col = 0;
+    GraphemeIterator iterator(lineView, /*sanitizeControls=*/true);
+    GraphemeRef cluster;
+    while (iterator.next(cluster)) {
+        col += clusterTabWidth(cluster.utf16, cluster.width, col, tabStopDistance);
+    }
+    return col;
+}
+
+int positionForLineColumnWithTabs(QStringView lineView, int targetColumn, int tabStopDistance) {
+    const int clampedTarget = (std::max)(0, targetColumn);
+    int col = 0;
+    GraphemeIterator iterator(lineView, /*sanitizeControls=*/true);
+    GraphemeRef cluster;
+    while (iterator.next(cluster)) {
+        const int w = clusterTabWidth(cluster.utf16, cluster.width, col, tabStopDistance);
+        if (col + w > clampedTarget) return cluster.utf16Start;
+        col += w;
+    }
+    return static_cast<int>(lineView.size());
+}
+
+} // namespace
+
 TextArea::TextArea(QObject* parent) : Item(parent), m_editor(std::make_unique<TextEditorState>()) {
     setItemFlag(ItemFlag::BoundedSelfPaint);
     setFocusPolicy(Qt::StrongFocus);
     setClip(true);
     setImplicitWidth(20);
     setImplicitHeight(5);
+    connect(this, &Item::widthChanged, this, &TextArea::ensureCursorVisible);
+    connect(this, &Item::heightChanged, this, &TextArea::ensureCursorVisible);
+    connect(this, &Item::paddingChanged, this, &TextArea::ensureCursorVisible);
 
     m_blinkTimer = new ClockTimer(this);
     connect(m_blinkTimer, &ClockTimer::timeout, this, [this]() {
@@ -100,17 +141,17 @@ void TextArea::applyEditorChange(const TextEditorState::Change& change) {
         for (int i = 0; i < len; ++i) {
             if (chars[i] == u'\n') {
                 maximumWidth =
-                    (std::max)(maximumWidth, UnicodeText::displayWidth(
+                    (std::max)(maximumWidth, lineDisplayWidthWithTabs(
                                                  QStringView(chars + lineBegin, i - lineBegin),
-                                                 /*sanitizeControls=*/true));
+                                                 m_tabStopDistance));
                 lineBegin = i + 1;
                 m_lineOffsets.append(lineBegin);
             }
         }
         maximumWidth =
             (std::max)(maximumWidth,
-                       UnicodeText::displayWidth(QStringView(chars + lineBegin, len - lineBegin),
-                                                 /*sanitizeControls=*/true));
+                       lineDisplayWidthWithTabs(QStringView(chars + lineBegin, len - lineBegin),
+                                                m_tabStopDistance));
         setImplicitWidth((std::max)(1, maximumWidth + leftPadding() + rightPadding()));
         setImplicitHeight(
             (std::max)(1, static_cast<int>(m_lineOffsets.size()) + topPadding() + bottomPadding()));
@@ -163,6 +204,14 @@ void TextArea::setPlaceholderText(const QString& text) {
     markDirty();
 }
 
+void TextArea::setPlaceholderColor(Color color) {
+    if (!detail::updatePlaceholderColor(m_placeholderColor, color, m_hasResolvedPlaceholderColor,
+                                        m_resolvedPlaceholderColor))
+        return;
+    emit placeholderColorChanged();
+    markDirty();
+}
+
 void TextArea::setCursorPosition(int pos) {
     moveCursor(pos, false);
 }
@@ -211,11 +260,9 @@ void TextArea::setCursorShape(CursorShape shape) {
 }
 
 void TextArea::setCursorColor(Color color) {
-    if (m_cursorColor == color) return;
-    m_cursorColor = color;
-    const std::optional<uint32_t> resolved = detail::resolveCursorColor(m_cursorColor);
-    m_hasResolvedCursorColor = resolved.has_value();
-    m_resolvedCursorColor = resolved.value_or(0);
+    if (!detail::updateOptionalEditorColor(m_cursorColor, color, m_hasResolvedCursorColor,
+                                           m_resolvedCursorColor))
+        return;
     emit cursorColorChanged();
     markDirty();
 }
@@ -245,21 +292,18 @@ void TextArea::setCursorVisible(bool visible) {
 }
 
 void TextArea::setSelectionColor(Color color) {
-    if (m_selectionColor == color) return;
-    m_selectionColor = color;
-    const std::optional<uint32_t> resolved = detail::resolveCursorColor(m_selectionColor);
-    m_hasResolvedSelectionColor = resolved.has_value();
-    m_resolvedSelectionColor = resolved.value_or(0);
+    if (!detail::updateOptionalEditorColor(m_selectionColor, color, m_hasResolvedSelectionColor,
+                                           m_resolvedSelectionColor))
+        return;
     emit selectionColorChanged();
     markDirty();
 }
 
 void TextArea::setSelectedTextColor(Color color) {
-    if (m_selectedTextColor == color) return;
-    m_selectedTextColor = color;
-    const std::optional<uint32_t> resolved = detail::resolveCursorColor(m_selectedTextColor);
-    m_hasResolvedSelectedTextColor = resolved.has_value();
-    m_resolvedSelectedTextColor = resolved.value_or(0);
+    if (!detail::updateOptionalEditorColor(m_selectedTextColor, color,
+                                           m_hasResolvedSelectedTextColor,
+                                           m_resolvedSelectedTextColor))
+        return;
     emit selectedTextColorChanged();
     markDirty();
 }
@@ -275,6 +319,8 @@ void TextArea::setTabStopDistance(int distance) {
     if (m_tabStopDistance == distance) return;
     m_tabStopDistance = distance;
     emit tabStopDistanceChanged();
+    ensureCursorVisible();
+    markDirty();
 }
 
 void TextArea::setShowWhitespace(bool show) {
@@ -337,8 +383,8 @@ void TextArea::lineColumnForPosition(int position, int& line, int& column) const
     const auto it = std::upper_bound(m_lineOffsets.cbegin(), m_lineOffsets.cend(), clamped);
     line = static_cast<int>(std::distance(m_lineOffsets.cbegin(), it)) - 1;
     const int start = m_lineOffsets[line];
-    column = UnicodeText::displayWidth(QStringView(currentText).sliced(start, clamped - start),
-                                       /*sanitizeControls=*/true);
+    column = lineDisplayWidthWithTabs(QStringView(currentText).sliced(start, clamped - start),
+                                      m_tabStopDistance);
 }
 
 int TextArea::positionForLineColumn(int line, int column) const {
@@ -346,8 +392,8 @@ int TextArea::positionForLineColumn(int line, int column) const {
     if (currentText.isEmpty()) return 0;
     const int clampedLine = std::clamp(line, 0, static_cast<int>(m_lineOffsets.size()) - 1);
     const int start = m_lineOffsets[clampedLine];
-    return start + TextEditorState::positionForColumn(lineViewAt(clampedLine), column,
-                                                      /*sanitizeControls=*/true);
+    return start +
+           positionForLineColumnWithTabs(lineViewAt(clampedLine), column, m_tabStopDistance);
 }
 
 int TextArea::lineStart(int position) const {
@@ -392,6 +438,7 @@ void TextArea::keyPressEvent(KeyEvent* event) {
     const bool shift = event->modifiers() & Qt::ShiftModifier;
     const bool control = event->modifiers() & Qt::ControlModifier;
     const bool alt = event->modifiers() & Qt::AltModifier;
+    const bool wordModifier = control || alt;
 
     if (m_tabChangesFocus && (key == Qt::Key_Tab || key == Qt::Key_Backtab)) return;
 
@@ -441,9 +488,11 @@ void TextArea::keyPressEvent(KeyEvent* event) {
         if (!m_editor->hasSelection()) return;
         copy();
     } else if (control && key == Qt::Key_X) {
-        if (m_readOnly || !m_editor->hasSelection()) return;
-        copy();
-        change = m_editor->deleteSelection();
+        if (!m_editor->hasSelection()) return;
+        if (!m_readOnly) {
+            copy();
+            change = m_editor->deleteSelection();
+        }
     } else if (control && key == Qt::Key_V) {
         if (!m_readOnly) {
             detail::requestAsyncClipboardPaste(this, terminal(),
@@ -458,23 +507,24 @@ void TextArea::keyPressEvent(KeyEvent* event) {
     } else if (control && key == Qt::Key_Y) {
         if (!m_readOnly) change = m_editor->redo();
     } else if (key == Qt::Key_Left) {
-        const int position = m_editor->hasSelection() && !shift
-                                 ? m_editor->selectionStart()
-                                 : (control ? m_editor->previousWordPosition()
-                                            : UnicodeText::previousBoundary(
-                                                  m_editor->text(), m_editor->cursorPosition()));
+        const int position =
+            m_editor->hasSelection() && !shift
+                ? m_editor->selectionStart()
+                : (wordModifier ? m_editor->previousWordPosition()
+                                : UnicodeText::previousBoundary(m_editor->text(),
+                                                                m_editor->cursorPosition()));
         change = m_editor->moveCursor(position, shift);
     } else if (key == Qt::Key_Right) {
         const int position =
             m_editor->hasSelection() && !shift
                 ? m_editor->selectionEnd()
-                : (control
+                : (wordModifier
                        ? (shift ? m_editor->nextWordEndPosition() : m_editor->nextWordPosition())
                        : UnicodeText::nextBoundary(m_editor->text(), m_editor->cursorPosition()));
         change = m_editor->moveCursor(position, shift);
     } else if (key == Qt::Key_Home) {
         change = m_editor->moveCursor(lineStart(m_editor->cursorPosition()), shift);
-    } else if (key == Qt::Key_End) {
+    } else if (key == Qt::Key_End || (control && key == Qt::Key_E)) {
         change = m_editor->moveCursor(lineEnd(m_editor->cursorPosition()), shift);
     } else if (key == Qt::Key_Up || key == Qt::Key_Down) {
         int line = 0, column = 0;
@@ -487,24 +537,28 @@ void TextArea::keyPressEvent(KeyEvent* event) {
         const int page = (std::max)(1, height() - topPadding() - bottomPadding());
         change = m_editor->moveCursor(
             positionForLineColumn(line + (key == Qt::Key_PageUp ? -page : page), column), shift);
-    } else if (!m_readOnly && key == Qt::Key_Backspace) {
-        change = control ? m_editor->deletePreviousWord() : m_editor->deletePreviousCharacter();
-    } else if (!m_readOnly && key == Qt::Key_Delete) {
-        change = control ? m_editor->deleteNextWord() : m_editor->deleteNextCharacter();
-    } else if (!m_readOnly && control && key == Qt::Key_W) {
-        change = m_editor->deletePreviousWord();
-    } else if (!m_readOnly && control && key == Qt::Key_U) {
-        change = m_editor->deleteToStart();
-    } else if (!m_readOnly && control && key == Qt::Key_K) {
-        change = m_editor->deleteToEnd();
+    } else if (key == Qt::Key_Backspace || (control && key == Qt::Key_H)) {
+        if (!m_readOnly)
+            change = wordModifier && key == Qt::Key_Backspace ? m_editor->deletePreviousWord()
+                                                              : m_editor->deletePreviousCharacter();
+    } else if (key == Qt::Key_Delete || (control && key == Qt::Key_D)) {
+        if (!m_readOnly)
+            change = wordModifier && key == Qt::Key_Delete ? m_editor->deleteNextWord()
+                                                           : m_editor->deleteNextCharacter();
+    } else if (control && key == Qt::Key_W) {
+        if (!m_readOnly) change = m_editor->deletePreviousWord();
+    } else if (control && key == Qt::Key_U) {
+        if (!m_readOnly) change = m_editor->deleteToStart();
+    } else if (control && key == Qt::Key_K) {
+        if (!m_readOnly) change = m_editor->deleteToEnd();
     } else if (control && (key == Qt::Key_Return || key == Qt::Key_Enter)) {
         emit accepted();
         event->setAccepted(true);
         return;
-    } else if (!m_readOnly && (key == Qt::Key_Return || key == Qt::Key_Enter)) {
-        change = m_editor->replaceSelection("\n");
-    } else if (!m_readOnly && !control && !alt && !event->text().isEmpty()) {
-        change = m_editor->replaceSelection(event->text());
+    } else if (key == Qt::Key_Return || key == Qt::Key_Enter) {
+        if (!m_readOnly) change = m_editor->replaceSelection("\n");
+    } else if (!control && !alt && !event->text().isEmpty()) {
+        if (!m_readOnly) change = m_editor->replaceSelection(event->text());
     } else {
         return;
     }
@@ -513,43 +567,20 @@ void TextArea::keyPressEvent(KeyEvent* event) {
 }
 
 void TextArea::mousePressEvent(MouseEvent* event) {
-    m_mouseSelecting = false;
-    setFocus(true);
-    const int pos = positionAtMouse(event->x(), event->y());
-    const qint64 now = Clock::instance()->elapsed();
-    TextEditorState::Change change;
-    if (event->button() == Qt::LeftButton && m_lastClickMs >= 0 && now - m_lastClickMs <= 400 &&
-        pos == m_lastClickPos) {
-        change = m_editor->selectWordAt(pos);
-        m_lastClickMs = -1;
-        m_lastClickPos = -1;
-    } else {
-        change = m_editor->moveCursor(pos);
-        if (event->button() == Qt::LeftButton) {
-            m_lastClickMs = now;
-            m_lastClickPos = pos;
-            m_mouseSelecting = true;
-        } else {
-            m_lastClickMs = -1;
-            m_lastClickPos = -1;
-        }
-    }
-    applyEditorChange(change);
-    event->setAccepted(true);
+    detail::handleEditorMousePress(
+        this, *m_editor, event, positionAtMouse(event->x(), event->y()), m_lastClickMs,
+        m_lastClickPos, m_mouseSelecting,
+        [this](const TextEditorState::Change& change) { applyEditorChange(change); });
 }
 
 void TextArea::mouseMoveEvent(MouseEvent* event) {
-    if (!m_mouseSelecting || event->button() != Qt::LeftButton) return;
-    moveCursor(positionAtMouse(event->x(), event->y()), true);
-    event->setAccepted(true);
+    detail::handleEditorMouseMove(
+        *m_editor, event, positionAtMouse(event->x(), event->y()), m_mouseSelecting,
+        [this](const TextEditorState::Change& change) { applyEditorChange(change); });
 }
 
 void TextArea::mouseReleaseEvent(MouseEvent* event) {
-    if (!m_mouseSelecting) return;
-    if (event->button() == Qt::LeftButton || event->button() == Qt::NoButton) {
-        m_mouseSelecting = false;
-        event->setAccepted(true);
-    }
+    detail::handleEditorMouseRelease(event, m_mouseSelecting);
 }
 
 void TextArea::wheelEvent(MouseEvent* event) {
@@ -822,10 +853,14 @@ void TextArea::paint(TextGridBuffer& buffer, int absX, int absY, const ClipRect&
     const ClipRect contentClip = clipRect.intersected(
         ClipRect{absX + leftPadding(), absY + topPadding(), viewportWidth, viewportHeight});
 
-    const bool isPlaceholder = m_editor->text().isEmpty() && !activeFocus();
-    const uint32_t displayColor = m_resolvedColor;
+    const bool isPlaceholder = m_editor->text().isEmpty() && !m_placeholderText.isEmpty();
+    const uint32_t displayColor = isPlaceholder && m_hasResolvedPlaceholderColor
+                                      ? m_resolvedPlaceholderColor
+                                      : m_resolvedColor;
     const TextAttribute displayAttributes =
-        !isEffectivelyEnabled() || isPlaceholder ? TextAttribute::Dim : TextAttribute::None;
+        !isEffectivelyEnabled() || (isPlaceholder && !m_hasResolvedPlaceholderColor)
+            ? TextAttribute::Dim
+            : TextAttribute::None;
 
     const bool useRuns = !isPlaceholder && !m_composedRuns.empty();
     auto runIt = m_composedRuns.cend();
@@ -846,55 +881,89 @@ void TextArea::paint(TextGridBuffer& buffer, int absX, int absY, const ClipRect&
         GraphemeIterator iterator(lineView, /*sanitizeControls=*/true);
         GraphemeRef cluster;
         while (iterator.next(cluster)) {
+            const bool isTab = cluster.utf16 == u"\t";
             const bool isLeadingSpace = leadingWhitespace && cluster.utf16 == u" ";
-            if (cluster.utf16 != u" " && cluster.utf16 != u"\t") {
+            if (cluster.utf16 != u" " && !isTab) {
                 leadingWhitespace = false;
             }
+            const int advance =
+                clusterTabWidth(cluster.utf16, cluster.width, displayColumn, m_tabStopDistance);
             const int x = absX + leftPadding() + displayColumn - m_contentX;
-            const int width = (std::max)(1, cluster.width);
-            if (x >= absX + leftPadding() && x + width <= absX + leftPadding() + viewportWidth &&
-                contentClip.contains(x, y) && contentClip.contains(x + width - 1, y)) {
-                const int clusterStart = globalOffset + cluster.utf16Start;
-                const int clusterEnd = clusterStart + cluster.utf16Length();
+            const int clusterStart = globalOffset + cluster.utf16Start;
+            const int clusterEnd = clusterStart + cluster.utf16Length();
 
-                uint32_t fg = displayColor;
-                uint32_t bg = 0;
-                TextAttribute attrs = displayAttributes;
-                uint8_t linkId = 0;
+            uint32_t fg = displayColor;
+            uint32_t bg = 0;
+            TextAttribute attrs = displayAttributes;
+            uint8_t linkId = 0;
 
-                if (!isPlaceholder && runIt != m_composedRuns.cend()) {
-                    while (runIt != m_composedRuns.cend() && runIt->end <= clusterStart)
-                        ++runIt;
-                    if (runIt != m_composedRuns.cend() && runIt->start < clusterEnd) {
-                        if (runIt->style.color().isValid()) fg = runIt->style.color().argb32();
-                        if (runIt->style.backgroundColor().isValid())
-                            bg = runIt->style.backgroundColor().argb32();
-                        attrs = runIt->style.resolveAttributes(TextAttribute::None);
-                        if (!isEffectivelyEnabled()) attrs = attrs | TextAttribute::Dim;
-                        if (!runIt->link.isEmpty()) linkId = buffer.registerLink(runIt->link);
+            if (!isPlaceholder && runIt != m_composedRuns.cend()) {
+                while (runIt != m_composedRuns.cend() && runIt->end <= clusterStart)
+                    ++runIt;
+                if (runIt != m_composedRuns.cend() && runIt->start < clusterEnd) {
+                    if (runIt->style.color().isValid()) fg = runIt->style.color().argb32();
+                    if (runIt->style.backgroundColor().isValid())
+                        bg = runIt->style.backgroundColor().argb32();
+                    attrs = runIt->style.resolveAttributes(TextAttribute::None);
+                    if (!isEffectivelyEnabled()) attrs = attrs | TextAttribute::Dim;
+                    if (!runIt->link.isEmpty()) linkId = buffer.registerLink(runIt->link);
+                }
+            }
+
+            if (isTab) {
+                const bool selected = !m_editor->text().isEmpty() &&
+                                      clusterEnd > selectionStart() &&
+                                      clusterStart < selectionEnd();
+                buffer.setActiveLinkId(linkId);
+                for (int dx = 0; dx < advance; ++dx) {
+                    const int cellX = x + dx;
+                    if (cellX < absX + leftPadding() ||
+                        cellX >= absX + leftPadding() + viewportWidth ||
+                        !contentClip.contains(cellX, y))
+                        continue;
+                    const bool markTab = m_showWhitespace && !isPlaceholder && dx == 0;
+                    const QStringView tabGlyph = markTab ? QStringView(u"→") : QStringView(u" ");
+                    const TextAttribute cellAttrs = markTab ? (attrs | TextAttribute::Dim) : attrs;
+                    buffer.setGrapheme(cellX, y, tabGlyph, 1, fg, bg, cellAttrs,
+                                       (std::max)(absX + leftPadding(), contentClip.x));
+                    if (selected) {
+                        if (Cell* selectionCell = buffer.tryCellAt(cellX, y)) {
+                            detail::paintSelectionCell(*selectionCell, m_hasResolvedSelectionColor,
+                                                       m_resolvedSelectionColor,
+                                                       m_hasResolvedSelectedTextColor,
+                                                       m_resolvedSelectedTextColor);
+                        }
                     }
                 }
-
-                const QStringView graphemeView = isLeadingSpace ? QStringView(u"·") : cluster.utf16;
-                const TextAttribute cellAttrs =
-                    isLeadingSpace ? (attrs | TextAttribute::Dim) : attrs;
-                buffer.setActiveLinkId(linkId);
-                buffer.setGrapheme(x, y, graphemeView, cluster.width, fg, bg, cellAttrs,
-                                   (std::max)(absX + leftPadding(), contentClip.x));
                 buffer.setActiveLinkId(0);
+            } else {
+                const int width = (std::max)(1, cluster.width);
+                if (x >= absX + leftPadding() &&
+                    x + width <= absX + leftPadding() + viewportWidth &&
+                    contentClip.contains(x, y) && contentClip.contains(x + width - 1, y)) {
+                    const QStringView graphemeView =
+                        isLeadingSpace ? QStringView(u"·") : cluster.utf16;
+                    const TextAttribute cellAttrs =
+                        isLeadingSpace ? (attrs | TextAttribute::Dim) : attrs;
+                    buffer.setActiveLinkId(linkId);
+                    buffer.setGrapheme(x, y, graphemeView, cluster.width, fg, bg, cellAttrs,
+                                       (std::max)(absX + leftPadding(), contentClip.x));
+                    buffer.setActiveLinkId(0);
 
-                if (!m_editor->text().isEmpty() && clusterEnd > selectionStart() &&
-                    clusterStart < selectionEnd()) {
-                    for (int dx = 0; dx < width; ++dx) {
-                        Cell* selectionCell = buffer.tryCellAt(x + dx, y);
-                        if (!selectionCell) continue;
-                        detail::paintSelectionCell(
-                            *selectionCell, m_hasResolvedSelectionColor, m_resolvedSelectionColor,
-                            m_hasResolvedSelectedTextColor, m_resolvedSelectedTextColor);
+                    if (!m_editor->text().isEmpty() && clusterEnd > selectionStart() &&
+                        clusterStart < selectionEnd()) {
+                        for (int dx = 0; dx < width; ++dx) {
+                            Cell* selectionCell = buffer.tryCellAt(x + dx, y);
+                            if (!selectionCell) continue;
+                            detail::paintSelectionCell(*selectionCell, m_hasResolvedSelectionColor,
+                                                       m_resolvedSelectionColor,
+                                                       m_hasResolvedSelectedTextColor,
+                                                       m_resolvedSelectedTextColor);
+                        }
                     }
                 }
             }
-            displayColumn += cluster.width;
+            displayColumn += advance;
         }
     };
 
@@ -926,13 +995,7 @@ void TextArea::paint(TextGridBuffer& buffer, int absX, int absY, const ClipRect&
         const int x = absX + leftPadding() + column - m_contentX;
         const int y = absY + topPadding() + line - m_contentY;
         if (contentClip.contains(x, y)) {
-            if (!m_readOnly) {
-                if (Terminal* term = terminal()) {
-                    if (TerminalEngine* eng = term->engine()) {
-                        eng->setHardwareCursorPosition(x, y);
-                    }
-                }
-            }
+            detail::publishHardwareCursorIfEditable(this, m_readOnly, x, y);
             const bool appActive = !terminal() || terminal()->applicationActive();
             if (m_cursorVisible && (m_blinkState || !appActive)) {
                 if (Cell* cell = buffer.tryCellAt(x, y)) {

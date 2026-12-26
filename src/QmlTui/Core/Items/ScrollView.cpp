@@ -55,9 +55,9 @@ void ScrollView::setContentHeight(int h) {
     m_contentHeight = h;
     emit contentHeightChanged();
 
-    int viewportH = height() - topPadding() - bottomPadding();
-    int effectiveH = effectiveContentHeight();
-    int maxScroll = (std::max)(0, effectiveH - viewportH);
+    const int viewportH = (std::max)(0, height() - topPadding() - bottomPadding());
+    const int effectiveH = effectiveContentHeight();
+    const int maxScroll = (std::max)(0, effectiveH - viewportH);
     if (m_contentY > maxScroll) {
         setContentY(maxScroll);
     }
@@ -77,10 +77,10 @@ void ScrollView::setContentX(int x) {
 }
 
 void ScrollView::setContentY(int y) {
-    int viewportH = height() - topPadding() - bottomPadding();
-    int effectiveH = effectiveContentHeight();
-    int maxScroll = (std::max)(0, effectiveH - viewportH);
-    int clamped = std::clamp(y, 0, maxScroll);
+    const int viewportH = (std::max)(0, height() - topPadding() - bottomPadding());
+    const int effectiveH = effectiveContentHeight();
+    const int maxScroll = (std::max)(0, effectiveH - viewportH);
+    const int clamped = std::clamp(y, 0, maxScroll);
     if (m_contentY == clamped) return;
     m_contentY = clamped;
     invalidateSubtreeBounds();
@@ -98,8 +98,8 @@ void ScrollView::setScrollBarVisible(bool visible) {
 
 void ScrollView::keyPressEvent(KeyEvent* event) {
     int key = event->key();
-    int viewportH = height() - topPadding() - bottomPadding();
-    int effectiveH = effectiveContentHeight();
+    const int viewportH = (std::max)(0, height() - topPadding() - bottomPadding());
+    const int effectiveH = effectiveContentHeight();
 
     if (key == Qt::Key_Up) {
         setContentY(m_contentY - 1);
@@ -148,45 +148,56 @@ void ScrollView::ensureChildVisible(Item* childItem) {
             setContentX(childX + childW - viewportW);
         }
     }
-    int viewportH = height() - topPadding() - bottomPadding();
-    int childY = childItem->y() - topPadding();
-    int childH = childItem->height();
-    if (childY < m_contentY) {
-        setContentY(childY);
-    } else if (childY + childH > m_contentY + viewportH) {
-        setContentY(childY + childH - viewportH);
+    const int viewportH = (std::max)(0, height() - topPadding() - bottomPadding());
+    const int childY = childItem->y() - topPadding();
+    const int childH = childItem->height();
+    if (viewportH > 0) {
+        if (childY < m_contentY) {
+            setContentY(childY);
+        } else if (childY + childH > m_contentY + viewportH) {
+            setContentY(childY + childH - viewportH);
+        }
     }
 }
 
 void ScrollView::paintOverlay(TextGridBuffer& buffer, int absX, int absY,
                               const ClipRect& clipRect) const {
-    int w = width();
-    int h = height();
+    const int w = width();
+    const int h = height();
 
-    int rp = rightPadding();
-    int tp = topPadding();
-    int bp = bottomPadding();
-    int viewportH = h - tp - bp;
+    const int rp = rightPadding();
+    const int tp = topPadding();
+    const int bp = bottomPadding();
+    const int viewportH = (std::max)(0, h - tp - bp);
+    if (viewportH <= 0) return;
+
     // Draw vertical scrollbar if content exceeds viewport and scrollBarVisible is true
     if (m_scrollBarVisible) {
-        int effectiveH = effectiveContentHeight();
+        const int effectiveH = effectiveContentHeight();
         if (effectiveH > viewportH) {
-            int sbH = (std::max)(1, (viewportH * viewportH) / effectiveH);
-            int maxScroll = effectiveH - viewportH;
-            int sbPos = (m_contentY * (viewportH - sbH)) / (std::max)(1, maxScroll);
-            int sbX = absX + w - rp; // just inside border / right padding
+            const int sbH = (std::max)(1, (viewportH * viewportH) / effectiveH);
+            const int maxScroll = effectiveH - viewportH;
+            const int sbPos = (m_contentY * (viewportH - sbH)) / (std::max)(1, maxScroll);
+            const int sbX = absX + w - rp; // just inside border / right padding
+            const TextAttribute thumbAttr =
+                !isEffectivelyEnabled() ? TextAttribute::Dim : TextAttribute::None;
+            const TextAttribute trackAttr = TextAttribute::Dim;
 
             for (int dy = 0; dy < viewportH; ++dy) {
-                int cy = absY + tp + dy;
-                if (clipRect.contains(sbX, cy)) {
-                    if (sbX >= 0 && sbX < buffer.width() && cy >= 0 && cy < buffer.height()) {
-                        Cell& cell = buffer.cellAt(sbX, cy);
-                        cell.fgColor = 0xFF888888;
-                        if (dy >= sbPos && dy < sbPos + sbH) {
-                            cell.setCharacter("\xE2\x96\x88"); // █
-                        } else {
-                            cell.setCharacter("\xE2\x96\x91"); // ░
-                        }
+                const int cy = absY + tp + dy;
+                if (clipRect.contains(sbX, cy) && buffer.contains(sbX, cy)) {
+                    buffer.splitWideGlyphSpan(sbX, cy, 1);
+                    Cell& cell = buffer.cellAt(sbX, cy);
+                    cell.fgColor = Color::DefaultTag;
+                    cell.displayWidth = 1;
+                    cell.continuation = false;
+                    cell.linkId = 0;
+                    if (dy >= sbPos && dy < sbPos + sbH) {
+                        cell.attributes = thumbAttr;
+                        cell.setCharacter("\xE2\x96\x88"); // █
+                    } else {
+                        cell.attributes = trackAttr;
+                        cell.setCharacter("\xE2\x96\x91"); // ░
                     }
                 }
             }

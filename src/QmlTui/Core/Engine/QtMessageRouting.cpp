@@ -10,7 +10,7 @@ std::atomic<uint64_t> s_nextRegistrationId{1};
 
 } // namespace
 
-QtMessageRouting::QtMessageRouting(Token, uint64_t registrationId)
+QtMessageRouting::QtMessageRouting(uint64_t registrationId)
     : m_active(true), m_registrationId(registrationId) {}
 
 QtMessageRouting::~QtMessageRouting() {
@@ -28,7 +28,7 @@ std::unique_ptr<QtMessageRouting> QtMessageRouting::install(QtMessageSink diagno
         return nullptr;
     }
 
-    return std::make_unique<QtMessageRouting>(Token{}, regId);
+    return std::unique_ptr<QtMessageRouting>(new QtMessageRouting(regId));
 }
 
 QtMessageSink QtMessageRouting::stderrPresentationSink() {

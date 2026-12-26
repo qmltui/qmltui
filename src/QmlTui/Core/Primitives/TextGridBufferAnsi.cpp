@@ -13,8 +13,8 @@ namespace {
 // True when the cell shows as an untouched blank: erase-to-end-of-line can
 // stand in for a run of these.
 inline bool isDefaultBlank(const Cell& cell) {
-    // A never-painted cell carries the transparent tag and shows the terminal
-    // default, exactly like an alpha-0 one, so both count as blank here.
+    // An untouched cell has bgColor == Color::DefaultTag (0x00000000); treat a
+    // stray TransparentTag the same way since both display the terminal default.
     const bool defaultBg = cell.bgColor == 0 || Color::isTransparent(cell.bgColor);
     if (cell.continuation || !defaultBg || cell.attributes != TextAttribute::None ||
         cell.linkId != 0)
@@ -181,7 +181,8 @@ int TextGridBuffer::lastContentColumn(int row) const {
         const Cell& cell = cellAt(column, row);
         if (!cell.continuation && !cell.character().isEmpty() && cell.character() != " ")
             return column;
-        if ((cell.bgColor >> 24) != 0 || cell.attributes != TextAttribute::None || cell.linkId != 0)
+        const bool hasPaintedBg = cell.bgColor != 0 && !Color::isTransparent(cell.bgColor);
+        if (hasPaintedBg || cell.attributes != TextAttribute::None || cell.linkId != 0)
             return column;
     }
     return -1;

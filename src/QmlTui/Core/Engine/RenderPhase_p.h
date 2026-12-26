@@ -2,7 +2,6 @@
 
 // Internal: frame execution phase tracker used by Item::markDirty.
 
-#include <QmlTui/Core/Primitives/QmlTuiExport.h>
 #include <QtGlobal>
 #include <cstdint>
 
@@ -21,7 +20,7 @@ class Item;
 //          but do not schedule a frame; they are counted and, with
 //          QMLTUI_DEBUG_PAINT_DIRTY=1, reported once per item class/name.
 //
-// Rendering is single-threaded; the state is process-global.
+// Stored per-thread via QThreadStorage so rendering threads stay isolated.
 class RenderPhase final {
 public:
     enum Phase : uint8_t {

@@ -19,9 +19,6 @@ public:
     explicit InputRouter(Terminal* terminal = nullptr);
     ~InputRouter() = default;
 
-    void setTerminal(Terminal* terminal);
-    Terminal* terminal() const { return m_terminal; }
-
     // Dispatches a key or bracketed-paste event; returns true if accepted.
     bool routeKey(int key, const QString& text, int modifiers, bool paste = false,
                   bool autoRepeat = false);

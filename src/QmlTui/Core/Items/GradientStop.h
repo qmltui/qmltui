@@ -3,7 +3,6 @@
 #include <QmlTui/Core/Primitives/QmlTuiExport.h>
 
 #include <QObject>
-#include <QString>
 #include <QtQml/qqmlregistration.h>
 #include <cstdint>
 

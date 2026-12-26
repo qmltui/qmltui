@@ -1,6 +1,7 @@
 #include <QmlTui/Core/Engine/Behavior.h>
 #include <QmlTui/Core/Engine/QmlPrivateBridge_p.h>
 #include <QmlTui/Core/Primitives/Color.h>
+#include <QmlTui/Core/Primitives/ColorVariant_p.h>
 
 namespace qmltui {
 
@@ -8,11 +9,17 @@ Behavior::Behavior(QObject* parent) : QObject(parent) {}
 
 void Behavior::setAnimation(Animation* anim) {
     if (m_animation == anim) return;
+    if (m_animation && m_animation->running()) {
+        m_animation->stop();
+    }
+    if (m_animationDestroyed) {
+        disconnect(m_animationDestroyed);
+        m_animationDestroyed = {};
+    }
     m_animation = anim;
     if (m_animation) {
-        const QPointer<Animation> observedAnimation = m_animation;
-        connect(m_animation, &QObject::destroyed, this, [this, observedAnimation]() {
-            if (m_animation && m_animation != observedAnimation) return;
+        m_animationDestroyed = connect(m_animation, &QObject::destroyed, this, [this]() {
+            m_animationDestroyed = {};
             m_animation.clear();
             emit animationChanged();
         });
@@ -47,12 +54,8 @@ void Behavior::write(const QVariant& value) {
     if (currentVal == value) return;
 
     if (m_property.propertyType() == QMetaType::fromType<Color>().id()) {
-        Color c1 = (currentVal.userType() == QMetaType::fromType<Color>().id())
-                       ? currentVal.value<Color>()
-                       : Color::fromString(currentVal.toString());
-        Color c2 = (value.userType() == QMetaType::fromType<Color>().id())
-                       ? value.value<Color>()
-                       : Color::fromString(value.toString());
+        const Color c1 = detail::extractColorFromVariant(currentVal);
+        const Color c2 = detail::extractColorFromVariant(value);
         if (c1.isValid() && c2.isValid() && c1 == c2) return;
     }
 
@@ -69,7 +72,7 @@ void Behavior::write(const QVariant& value) {
 
         propAnim->setTarget(m_property.object());
         propAnim->setProperty(m_property.name());
-        propAnim->setFrom(m_property.read());
+        propAnim->setFrom(currentVal);
         propAnim->setTo(value);
         propAnim->start();
     } else {

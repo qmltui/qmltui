@@ -344,7 +344,7 @@ void Loader::setStatus(Status status) {
 
 void Loader::setProgress(qreal progress) {
     progress = std::clamp(progress, 0.0, 1.0);
-    if (qFuzzyCompare(m_progress, progress)) return;
+    if (qFuzzyCompare(m_progress + 1.0, progress + 1.0)) return;
     m_progress = progress;
     emit progressChanged();
 }

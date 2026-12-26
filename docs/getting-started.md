@@ -53,7 +53,7 @@ include(FetchContent)
 FetchContent_Declare(
     QmlTui
     GIT_REPOSITORY https://github.com/qmltui/qmltui.git
-    GIT_TAG        main # Pin a release tag (e.g. v0.7.0)
+    GIT_TAG        main # Pin a release tag (e.g. v0.7.1)
     GIT_SHALLOW    TRUE
 )
 FetchContent_MakeAvailable(QmlTui)

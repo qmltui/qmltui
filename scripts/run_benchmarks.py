@@ -1074,7 +1074,7 @@ def main() -> int:
                     "-G",
                     "Ninja",
                     "-DCMAKE_BUILD_TYPE=Release",
-                    "-DQMLTUI_BUILD_TESTS=ON",
+                    "-DQMLTUI_BUILD_TESTS=OFF",
                     "-DQMLTUI_BUILD_EXAMPLES=OFF",
                     "-DQMLTUI_BUILD_BENCHMARKS=ON",
                 ],
@@ -1083,16 +1083,18 @@ def main() -> int:
         if args.build:
             targets = [
                 "benchmark_render",
-                "benchmark_view_compare",
                 "benchmark_table_view",
                 "benchmark_view_phases",
                 "benchmark_runtime",
                 "benchmark_startup_qmltui",
             ]
-            # Build optional Qt Quick startup probe when Qt6::Quick was configured.
+            # Build optional Qt6::Gui / Qt6::Quick comparison benchmarks only when configured.
             cache_file = build_dir / "CMakeCache.txt"
             if cache_file.is_file():
                 cache_text = cache_file.read_text(encoding="utf-8", errors="replace")
+                gui_match = re.search(r"^Qt6Gui_DIR:PATH=(.+)$", cache_text, re.MULTILINE)
+                if gui_match and not gui_match.group(1).strip().endswith("-NOTFOUND"):
+                    targets.append("benchmark_view_compare")
                 quick_match = re.search(r"^Qt6Quick_DIR:PATH=(.+)$", cache_text, re.MULTILINE)
                 if quick_match and not quick_match.group(1).strip().endswith("-NOTFOUND"):
                     targets.append("benchmark_startup_qtquick")

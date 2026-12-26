@@ -43,10 +43,18 @@ jobs:
           fi
           echo "version=${cmake_ver}" >> "$GITHUB_OUTPUT"
           echo "pkg_tag=${pkg_tag}" >> "$GITHUB_OUTPUT"
-          python3 - "$tag" "${GITHUB_REPOSITORY}" <<'PY'
+          python3 - "$tag" "${cmake_ver}" "${GITHUB_REPOSITORY}" <<'PY'
           import posixpath, re, sys
-          tag, repo = sys.argv[1], sys.argv[2]
+          tag, ver, repo = sys.argv[1], sys.argv[2], sys.argv[3]
           text = open("docs/changes/changelog.md", encoding="utf-8").read()
+          heading_re = re.compile(r"^# Changes in ([0-9]+\.[0-9]+\.[0-9]+)\b.*$", re.MULTILINE)
+          headings = list(heading_re.finditer(text))
+          section = text
+          for idx, match in enumerate(headings):
+              if match.group(1) == ver:
+                  end = headings[idx + 1].start() if idx + 1 < len(headings) else len(text)
+                  section = text[match.start():end].strip() + "\n"
+                  break
           def repl(m):
               label, target = m.group(1), m.group(2)
               if re.match(r"^(?:https?:|mailto:|#)", target):
@@ -55,7 +63,7 @@ jobs:
               norm = posixpath.normpath(posixpath.join("docs/changes", path))
               kind = "tree" if path.endswith("/") else "blob"
               return f"[{label}](https://github.com/{repo}/{kind}/{tag}/{norm}{sep}{frag})"
-          out = re.sub(r"\[([^\]]+)\]\(([^)]+)\)", repl, text)
+          out = re.sub(r"\[([^\]]+)\]\(([^)]+)\)", repl, section)
           open("release-notes.md", "w", encoding="utf-8").write(out)
           PY
 
@@ -303,6 +311,8 @@ jobs:
     runs-on: ubuntu-24.04
     permissions:
       contents: write
+    env:
+      WEBSITE_DISPATCH_TOKEN: ${{ secrets.WEBSITE_DISPATCH_TOKEN }}
     steps:
       - name: Download artifacts
         uses: actions/download-artifact@v4
@@ -327,8 +337,6 @@ jobs:
 
       - name: Trigger website deployment (optional)
         if: env.WEBSITE_DISPATCH_TOKEN != ''
-        env:
-          WEBSITE_DISPATCH_TOKEN: ${{ secrets.WEBSITE_DISPATCH_TOKEN }}
         shell: bash
         run: |
           curl -fsSL -X POST \

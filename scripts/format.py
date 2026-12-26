@@ -9,6 +9,7 @@ import os
 import shutil
 import subprocess
 import sys
+import tempfile
 from pathlib import Path
 
 
@@ -44,7 +45,6 @@ def _find_clang_tool(env_var: str, base_name: str, extra_paths: tuple[str, ...] 
         base_name,
         *(f"{base_name}-{ver}" for ver in range(23, 16, -1)),
         f"/usr/bin/{base_name}",
-        f"/usr/bin/{base_name}-18",
         f"/opt/homebrew/bin/{base_name}",
         f"/usr/local/bin/{base_name}",
         *extra_paths,
@@ -197,6 +197,57 @@ def check_file_formatted(tool_bin: str, tool_name: str, file_path: Path) -> tupl
         original_text.splitlines(keepends=True),
         formatted_text.splitlines(keepends=True),
         fromfile=str(file_path),
+        tofile=f"{file_path} (formatted)",
+    )
+    return False, "".join(diff_lines)
+
+
+def check_staged_qml_formatted(tool_bin: str, file_path: Path) -> tuple[bool, str]:
+    blob_res = subprocess.run(
+        ["git", "show", f":{file_path.as_posix()}"],
+        cwd=REPO_ROOT,
+        capture_output=True,
+        check=False,
+    )
+    if blob_res.returncode != 0:
+        err = blob_res.stderr.decode("utf-8", errors="replace").strip()
+        print(f"Error reading staged blob for {file_path}: {err}", file=sys.stderr)
+        return False, ""
+
+    original_text = blob_res.stdout.decode("utf-8", errors="replace").replace("\r\n", "\n")
+    with tempfile.NamedTemporaryFile(
+        mode="wb", suffix=".qml", prefix="qmltui-fmt-", dir=REPO_ROOT, delete=False
+    ) as tmp:
+        tmp.write(blob_res.stdout)
+        tmp_path = Path(tmp.name)
+    try:
+        res = subprocess.run(
+            [tool_bin, str(tmp_path)],
+            cwd=REPO_ROOT,
+            capture_output=True,
+            check=False,
+        )
+    finally:
+        tmp_path.unlink(missing_ok=True)
+
+    if res.returncode != 0:
+        err = res.stderr.decode("utf-8", errors="replace").strip()
+        if err:
+            print(err, file=sys.stderr)
+        print(f"Error: qmlformat failed on staged {file_path}", file=sys.stderr)
+        return False, ""
+
+    formatted_text = res.stdout.decode("utf-8", errors="replace").replace("\r\n", "\n")
+    if formatted_text and not formatted_text.endswith("\n"):
+        formatted_text += "\n"
+
+    if original_text == formatted_text:
+        return True, ""
+
+    diff_lines = difflib.unified_diff(
+        original_text.splitlines(keepends=True),
+        formatted_text.splitlines(keepends=True),
+        fromfile=f"{file_path} (staged)",
         tofile=f"{file_path} (formatted)",
     )
     return False, "".join(diff_lines)
@@ -448,7 +499,7 @@ def main(argv: list[str] | None = None) -> int:
             qf_bin = require_qmlformat(qml_format_bin)
             qml_violations: list[tuple[Path, str]] = []
             for file_path in staged_qml:
-                ok, diff_out = check_file_formatted(qf_bin, "qmlformat", file_path)
+                ok, diff_out = check_staged_qml_formatted(qf_bin, file_path)
                 if not ok:
                     qml_violations.append((file_path, diff_out))
 
@@ -508,17 +559,21 @@ def main(argv: list[str] | None = None) -> int:
         if filter_mode != "qml":
             cf_bin = require_clang_format(clang_format_bin)
             for file_path in collect_files_in_dirs(all_dirs, CPP_EXTENSIONS):
-                ok, _ = check_file_formatted(cf_bin, "clang-format", file_path)
+                ok, diff_out = check_file_formatted(cf_bin, "clang-format", file_path)
                 if not ok:
                     print(f"Unformatted C++ file: {file_path}", file=sys.stderr)
+                    if diff_out:
+                        print(first_n_lines(diff_out, 20), file=sys.stderr)
                     failed = True
 
         if filter_mode != "cpp":
             qf_bin = require_qmlformat(qml_format_bin)
             for file_path in collect_files_in_dirs(all_dirs, QML_EXTENSIONS):
-                ok, _ = check_file_formatted(qf_bin, "qmlformat", file_path)
+                ok, diff_out = check_file_formatted(qf_bin, "qmlformat", file_path)
                 if not ok:
                     print(f"Unformatted QML file: {file_path}", file=sys.stderr)
+                    if diff_out:
+                        print(first_n_lines(diff_out, 20), file=sys.stderr)
                     failed = True
 
         if failed:

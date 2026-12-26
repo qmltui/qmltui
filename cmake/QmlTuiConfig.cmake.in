@@ -1,7 +1,7 @@
 @PACKAGE_INIT@
 
 # QML import root holding the installed QmlTui, QmlTui.Controls, ... modules.
-# qmltui_add_scenario_test() defaults QML_IMPORT_PATH to this, and consumers can
+# qmltui_add_scenario() defaults QML_IMPORT_PATH to this, and consumers can
 # pass it to anything else needing a QML import path. Capture prefix paths before
 # any find_dependency() call below: PACKAGE_PREFIX_DIR is a plain variable, so a
 # nested package configuration file overwrites it with its own prefix.

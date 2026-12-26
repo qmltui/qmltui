@@ -129,8 +129,6 @@ def iter_doc_files(include_historical: bool = False, include_extra_md: bool = Fa
         if not include_historical:
             if rel.startswith("docs/contributing/"):
                 continue
-            if re.match(r"^docs/changes/0\.\d+\.md$", rel):
-                continue
         files.append(md_path)
     if include_extra_md:
         examples_dir = REPO_ROOT / "examples"
@@ -400,7 +398,7 @@ def _collect_namespace_cpp_types(
             if tok == "namespace":
                 j = i + 1
                 parts: list[str] = []
-                while j < n and tokens[j][0].isalpha() or (j < n and tokens[j][0] == "_"):
+                while j < n and (tokens[j][0].isalpha() or tokens[j][0] == "_"):
                     parts.append(tokens[j])
                     j += 1
                     if j < n and tokens[j] == "::":

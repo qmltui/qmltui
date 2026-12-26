@@ -3,7 +3,7 @@
 # Retained-mode terminal UI framework (Qt 6.8+, C++17)
 Language: Cpp
 BasedOnStyle: LLVM
-Standard: c++20
+Standard: c++17
 
 # Indentation & Alignment
 IndentWidth: 4

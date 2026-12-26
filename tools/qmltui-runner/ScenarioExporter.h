@@ -6,11 +6,13 @@
 
 namespace qmltui::runner_cli {
 
+// One recorded interactive command and its JSON arguments for .js export.
 struct RecordedStep {
     QString cmd;
     QJsonObject args;
 };
 
+// Session metadata embedded in the exported scenario header comment.
 struct ExportMetadata {
     QString clock;
     int columns = 0;

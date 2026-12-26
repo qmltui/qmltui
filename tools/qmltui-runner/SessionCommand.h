@@ -6,6 +6,7 @@
 
 namespace qmltui::runner_cli {
 
+// Parsed CLI options shared across session verbs, console sessions, and batch scripts.
 struct StepOptions {
     QString sessionId;
     bool showRuler = true;
@@ -36,6 +37,7 @@ struct StepOptions {
     QStringList explicitFlags;
 };
 
+// Validated session verb lowered into a Runner IPC JSON request plus output formatting flags.
 struct ParsedSessionStep {
     QString verb;
     QString cmd;

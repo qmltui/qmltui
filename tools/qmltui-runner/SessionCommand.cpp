@@ -161,56 +161,79 @@ bool parseStepArgs(const QStringList& rawArgs, StepOptions* opts, QStringList* p
             return true;
         };
 
+        const auto rejectInline = [&]() -> bool {
+            if (hasInline) {
+                *error = QStringLiteral("Option %1 does not take a value.").arg(flag);
+                return false;
+            }
+            return true;
+        };
+
         if (flag == QLatin1String("--session") || flag == QLatin1String("-s")) {
             if (!takeValue(&opts->sessionId)) return false;
             recordFlag(QStringLiteral("--session"));
         } else if (flag == QLatin1String("--ruler")) {
+            if (!rejectInline()) return false;
             opts->showRuler = true;
             opts->includeFrame = true;
             opts->frameFlagExplicit = true;
             recordFlag(QStringLiteral("--ruler"));
         } else if (flag == QLatin1String("--no-ruler") || flag == QLatin1String("--plain")) {
+            if (!rejectInline()) return false;
             opts->showRuler = false;
             recordFlag(flag);
         } else if (flag == QLatin1String("--no-frame")) {
+            if (!rejectInline()) return false;
             opts->includeFrame = false;
             opts->frameFlagExplicit = true;
             recordFlag(QStringLiteral("--no-frame"));
         } else if (flag == QLatin1String("--diff")) {
+            if (!rejectInline()) return false;
             opts->showDiff = true;
             opts->diffFlagExplicit = true;
             recordFlag(QStringLiteral("--diff"));
         } else if (flag == QLatin1String("--styled")) {
+            if (!rejectInline()) return false;
             opts->showStyled = true;
             recordFlag(QStringLiteral("--styled"));
         } else if (flag == QLatin1String("--scrollback")) {
+            if (!rejectInline()) return false;
             opts->showScrollback = true;
             recordFlag(QStringLiteral("--scrollback"));
         } else if (flag == QLatin1String("--tree")) {
+            if (!rejectInline()) return false;
             opts->showTree = true;
             recordFlag(QStringLiteral("--tree"));
         } else if (flag == QLatin1String("--include-hidden")) {
+            if (!rejectInline()) return false;
             opts->includeHidden = true;
             recordFlag(QStringLiteral("--include-hidden"));
         } else if (flag == QLatin1String("--no-record")) {
+            if (!rejectInline()) return false;
             opts->noRecord = true;
             recordFlag(QStringLiteral("--no-record"));
         } else if (flag == QLatin1String("--quiet") || flag == QLatin1String("-q")) {
+            if (!rejectInline()) return false;
             opts->quiet = true;
             recordFlag(QStringLiteral("--quiet"));
         } else if (flag == QLatin1String("--fit")) {
+            if (!rejectInline()) return false;
             opts->fit = true;
             recordFlag(QStringLiteral("--fit"));
         } else if (flag == QLatin1String("--json")) {
+            if (!rejectInline()) return false;
             opts->json = true;
             recordFlag(QStringLiteral("--json"));
         } else if (flag == QLatin1String("--batch")) {
+            if (!rejectInline()) return false;
             opts->batch = true;
             recordFlag(QStringLiteral("--batch"));
         } else if (flag == QLatin1String("--continue-on-error")) {
+            if (!rejectInline()) return false;
             opts->continueOnError = true;
             recordFlag(QStringLiteral("--continue-on-error"));
         } else if (flag == QLatin1String("--all")) {
+            if (!rejectInline()) return false;
             opts->allLogs = true;
             opts->stopAll = true;
             recordFlag(QStringLiteral("--all"));
@@ -258,6 +281,502 @@ bool parseStepArgs(const QStringList& rawArgs, StepOptions* opts, QStringList* p
     return true;
 }
 
+namespace {
+
+struct LoweredStep {
+    QString cmd;
+    QJsonObject cmdArgs;
+    bool defaultIncludeFrame = true;
+    bool showTree = false;
+    bool showStyled = false;
+    bool showScrollback = false;
+};
+
+QStringList baseCommonFlags() {
+    return {QStringLiteral("--session"), QStringLiteral("--json"), QStringLiteral("--quiet")};
+}
+
+QStringList frameOutputFlags(bool allowFromRow) {
+    QStringList flags = baseCommonFlags();
+    flags << QStringLiteral("--ruler") << QStringLiteral("--no-ruler") << QStringLiteral("--plain")
+          << QStringLiteral("--no-frame") << QStringLiteral("--diff") << QStringLiteral("--styled")
+          << QStringLiteral("--scrollback") << QStringLiteral("--tree")
+          << QStringLiteral("--include-hidden");
+    if (allowFromRow) flags << QStringLiteral("--from-row");
+    return flags;
+}
+
+bool requirePositionalCount(const QString& verb, const QStringList& pos, int expected,
+                            const QString& usage, QString* error) {
+    if (pos.size() != expected) {
+        *error = QStringLiteral("Usage: %1 %2").arg(verb, usage);
+        return false;
+    }
+    return true;
+}
+
+bool validateWaitTimeout(const StepOptions& opts, QString* error) {
+    if (opts.timeoutMs > 30000) {
+        *error = QStringLiteral("Invalid --timeout '%1': expected integer in 1..30000.")
+                     .arg(opts.timeoutMs);
+        return false;
+    }
+    return true;
+}
+
+int lowerInputVerb(const QString& verb, const StepOptions& opts, const QStringList& pos,
+                   LoweredStep* out, QString* error) {
+    QStringList allowedFlags = frameOutputFlags(opts.showScrollback);
+    if (verb == QLatin1String("press") || verb == QLatin1String("inject-key")) {
+        allowedFlags << QStringLiteral("--modifiers") << QStringLiteral("--no-record");
+        if (!validateAllowedFlags(verb, opts.explicitFlags, allowedFlags, error) ||
+            !requirePositionalCount(verb, pos, 1, QStringLiteral("<key> [--modifiers Shift,Ctrl]"),
+                                    error)) {
+            return -1;
+        }
+        out->cmd = (verb == QLatin1String("press")) ? QStringLiteral("press")
+                                                    : QStringLiteral("injectKey");
+        out->cmdArgs.insert(QStringLiteral("key"), pos.at(0));
+        if (!opts.modifiers.isEmpty())
+            out->cmdArgs.insert(QStringLiteral("modifiers"), modifiersArray(opts.modifiers));
+        return 1;
+    }
+    if (verb == QLatin1String("type") || verb == QLatin1String("inject-text") ||
+        verb == QLatin1String("paste") || verb == QLatin1String("inject-paste")) {
+        allowedFlags << QStringLiteral("--no-record");
+        if (!validateAllowedFlags(verb, opts.explicitFlags, allowedFlags, error) ||
+            !requirePositionalCount(verb, pos, 1, QStringLiteral("<text>"), error)) {
+            return -1;
+        }
+        if (verb == QLatin1String("type"))
+            out->cmd = QStringLiteral("typeText");
+        else if (verb == QLatin1String("inject-text"))
+            out->cmd = QStringLiteral("injectText");
+        else if (verb == QLatin1String("paste"))
+            out->cmd = QStringLiteral("paste");
+        else
+            out->cmd = QStringLiteral("injectPaste");
+        out->cmdArgs.insert(QStringLiteral("text"), pos.at(0));
+        return 1;
+    }
+    if (verb == QLatin1String("click") || verb == QLatin1String("double-click") ||
+        verb == QLatin1String("mouse-down") || verb == QLatin1String("mouse-up")) {
+        allowedFlags << QStringLiteral("--button") << QStringLiteral("--modifiers")
+                     << QStringLiteral("--no-record");
+        if (!validateAllowedFlags(verb, opts.explicitFlags, allowedFlags, error) ||
+            !requirePositionalCount(
+                verb, pos, 2,
+                QStringLiteral("<x> <y> [--button left|middle|right] [--modifiers ...]"), error)) {
+            return -1;
+        }
+        int x = 0;
+        int y = 0;
+        if (!parseIntValue(pos.at(0), QStringLiteral("x"), 0, 10000, &x, error) ||
+            !parseIntValue(pos.at(1), QStringLiteral("y"), 0, 10000, &y, error)) {
+            return -1;
+        }
+        if (verb == QLatin1String("click"))
+            out->cmd = QStringLiteral("click");
+        else if (verb == QLatin1String("double-click"))
+            out->cmd = QStringLiteral("doubleClick");
+        else if (verb == QLatin1String("mouse-down"))
+            out->cmd = QStringLiteral("mouseDown");
+        else
+            out->cmd = QStringLiteral("mouseUp");
+        out->cmdArgs.insert(QStringLiteral("x"), x);
+        out->cmdArgs.insert(QStringLiteral("y"), y);
+        out->cmdArgs.insert(QStringLiteral("button"), opts.button);
+        if (!opts.modifiers.isEmpty())
+            out->cmdArgs.insert(QStringLiteral("modifiers"), modifiersArray(opts.modifiers));
+        return 1;
+    }
+    if (verb == QLatin1String("hover")) {
+        allowedFlags << QStringLiteral("--modifiers") << QStringLiteral("--no-record");
+        if (!validateAllowedFlags(verb, opts.explicitFlags, allowedFlags, error) ||
+            !requirePositionalCount(verb, pos, 2, QStringLiteral("<x> <y> [--modifiers ...]"),
+                                    error)) {
+            return -1;
+        }
+        int x = 0;
+        int y = 0;
+        if (!parseIntValue(pos.at(0), QStringLiteral("x"), 0, 10000, &x, error) ||
+            !parseIntValue(pos.at(1), QStringLiteral("y"), 0, 10000, &y, error)) {
+            return -1;
+        }
+        out->cmd = QStringLiteral("hover");
+        out->cmdArgs.insert(QStringLiteral("x"), x);
+        out->cmdArgs.insert(QStringLiteral("y"), y);
+        if (!opts.modifiers.isEmpty())
+            out->cmdArgs.insert(QStringLiteral("modifiers"), modifiersArray(opts.modifiers));
+        return 1;
+    }
+    if (verb == QLatin1String("drag")) {
+        allowedFlags << QStringLiteral("--button") << QStringLiteral("--modifiers")
+                     << QStringLiteral("--no-record");
+        if (!validateAllowedFlags(verb, opts.explicitFlags, allowedFlags, error) ||
+            !requirePositionalCount(
+                verb, pos, 4,
+                QStringLiteral("<x1> <y1> <x2> <y2> [--button ...] [--modifiers ...]"), error)) {
+            return -1;
+        }
+        int x1 = 0;
+        int y1 = 0;
+        int x2 = 0;
+        int y2 = 0;
+        if (!parseIntValue(pos.at(0), QStringLiteral("x1"), 0, 10000, &x1, error) ||
+            !parseIntValue(pos.at(1), QStringLiteral("y1"), 0, 10000, &y1, error) ||
+            !parseIntValue(pos.at(2), QStringLiteral("x2"), 0, 10000, &x2, error) ||
+            !parseIntValue(pos.at(3), QStringLiteral("y2"), 0, 10000, &y2, error)) {
+            return -1;
+        }
+        out->cmd = QStringLiteral("drag");
+        out->cmdArgs.insert(QStringLiteral("startX"), x1);
+        out->cmdArgs.insert(QStringLiteral("startY"), y1);
+        out->cmdArgs.insert(QStringLiteral("endX"), x2);
+        out->cmdArgs.insert(QStringLiteral("endY"), y2);
+        out->cmdArgs.insert(QStringLiteral("button"), opts.button);
+        if (!opts.modifiers.isEmpty())
+            out->cmdArgs.insert(QStringLiteral("modifiers"), modifiersArray(opts.modifiers));
+        return 1;
+    }
+    if (verb == QLatin1String("scroll")) {
+        allowedFlags << QStringLiteral("--modifiers") << QStringLiteral("--no-record");
+        if (!validateAllowedFlags(verb, opts.explicitFlags, allowedFlags, error) ||
+            !requirePositionalCount(verb, pos, 4,
+                                    QStringLiteral("<x> <y> <deltaX> <deltaY> [--modifiers ...]"),
+                                    error)) {
+            return -1;
+        }
+        int x = 0;
+        int y = 0;
+        int dx = 0;
+        int dy = 0;
+        if (!parseIntValue(pos.at(0), QStringLiteral("x"), 0, 10000, &x, error) ||
+            !parseIntValue(pos.at(1), QStringLiteral("y"), 0, 10000, &y, error) ||
+            !parseIntValue(pos.at(2), QStringLiteral("deltaX"), -1000, 1000, &dx, error) ||
+            !parseIntValue(pos.at(3), QStringLiteral("deltaY"), -1000, 1000, &dy, error)) {
+            return -1;
+        }
+        out->cmd = QStringLiteral("scroll");
+        out->cmdArgs.insert(QStringLiteral("x"), x);
+        out->cmdArgs.insert(QStringLiteral("y"), y);
+        out->cmdArgs.insert(QStringLiteral("deltaX"), dx);
+        out->cmdArgs.insert(QStringLiteral("deltaY"), dy);
+        if (!opts.modifiers.isEmpty())
+            out->cmdArgs.insert(QStringLiteral("modifiers"), modifiersArray(opts.modifiers));
+        return 1;
+    }
+    if (verb == QLatin1String("click-text") || verb == QLatin1String("hover-text")) {
+        allowedFlags << QStringLiteral("--occurrence") << QStringLiteral("--modifiers")
+                     << QStringLiteral("--no-record");
+        const bool isClick = (verb == QLatin1String("click-text"));
+        if (isClick) allowedFlags << QStringLiteral("--button");
+        const QString usage =
+            isClick ? QStringLiteral("<text> [--occurrence N] [--button ...] [--modifiers ...]")
+                    : QStringLiteral("<text> [--occurrence N] [--modifiers ...]");
+        if (!validateAllowedFlags(verb, opts.explicitFlags, allowedFlags, error) ||
+            !requirePositionalCount(verb, pos, 1, usage, error)) {
+            return -1;
+        }
+        out->cmd = isClick ? QStringLiteral("clickText") : QStringLiteral("hoverText");
+        out->cmdArgs.insert(QStringLiteral("text"), pos.at(0));
+        out->cmdArgs.insert(QStringLiteral("occurrence"), opts.occurrence);
+        if (isClick) out->cmdArgs.insert(QStringLiteral("button"), opts.button);
+        if (!opts.modifiers.isEmpty())
+            out->cmdArgs.insert(QStringLiteral("modifiers"), modifiersArray(opts.modifiers));
+        return 1;
+    }
+    if (verb == QLatin1String("click-item")) {
+        allowedFlags << QStringLiteral("--button") << QStringLiteral("--modifiers")
+                     << QStringLiteral("--no-record");
+        if (!validateAllowedFlags(verb, opts.explicitFlags, allowedFlags, error) ||
+            !requirePositionalCount(verb, pos, 1,
+                                    QStringLiteral("<objectName> [--button ...] [--modifiers ...]"),
+                                    error)) {
+            return -1;
+        }
+        out->cmd = QStringLiteral("clickItem");
+        out->cmdArgs.insert(QStringLiteral("objectName"), pos.at(0));
+        out->cmdArgs.insert(QStringLiteral("button"), opts.button);
+        if (!opts.modifiers.isEmpty())
+            out->cmdArgs.insert(QStringLiteral("modifiers"), modifiersArray(opts.modifiers));
+        return 1;
+    }
+    return 0;
+}
+
+int lowerTimingOrWaitVerb(const QString& verb, const StepOptions& opts, const QStringList& pos,
+                          LoweredStep* out, QString* error) {
+    QStringList allowedFlags = frameOutputFlags(opts.showScrollback);
+    if (verb == QLatin1String("resize")) {
+        allowedFlags << QStringLiteral("--no-record");
+        if (!validateAllowedFlags(verb, opts.explicitFlags, allowedFlags, error) ||
+            !requirePositionalCount(verb, pos, 2, QStringLiteral("<columns> <rows>"), error)) {
+            return -1;
+        }
+        int cols = 0;
+        int rows = 0;
+        if (!parseIntValue(pos.at(0), QStringLiteral("columns"), 1, 1000, &cols, error) ||
+            !parseIntValue(pos.at(1), QStringLiteral("rows"), 1, 1000, &rows, error)) {
+            return -1;
+        }
+        out->cmd = QStringLiteral("resize");
+        out->cmdArgs.insert(QStringLiteral("columns"), cols);
+        out->cmdArgs.insert(QStringLiteral("rows"), rows);
+        return 1;
+    }
+    if (verb == QLatin1String("advance") || verb == QLatin1String("sleep")) {
+        allowedFlags << QStringLiteral("--no-record");
+        if (!validateAllowedFlags(verb, opts.explicitFlags, allowedFlags, error) ||
+            !requirePositionalCount(verb, pos, 1, QStringLiteral("<ms>"), error)) {
+            return -1;
+        }
+        int ms = 0;
+        if (!parseIntValue(pos.at(0), QStringLiteral("ms"), 1, 30000, &ms, error)) return -1;
+        out->cmd = (verb == QLatin1String("advance")) ? QStringLiteral("advanceTime")
+                                                      : QStringLiteral("sleep");
+        out->cmdArgs.insert(QStringLiteral("durationMs"), ms);
+        return 1;
+    }
+    if (verb == QLatin1String("wait-frame") || verb == QLatin1String("expect-repaint")) {
+        allowedFlags << QStringLiteral("--timeout") << QStringLiteral("--no-record");
+        if (!validateAllowedFlags(verb, opts.explicitFlags, allowedFlags, error) ||
+            !requirePositionalCount(verb, pos, 0, QStringLiteral("[--timeout <ms>]"), error) ||
+            !validateWaitTimeout(opts, error)) {
+            return -1;
+        }
+        out->cmd = (verb == QLatin1String("wait-frame")) ? QStringLiteral("waitForFrame")
+                                                         : QStringLiteral("expectRepaint");
+        if (opts.timeoutMs > 0) out->cmdArgs.insert(QStringLiteral("timeoutMs"), opts.timeoutMs);
+        return 1;
+    }
+    if (verb == QLatin1String("wait-text") || verb == QLatin1String("expect-text") ||
+        verb == QLatin1String("expect-no-text") || verb == QLatin1String("wait-scrollback") ||
+        verb == QLatin1String("expect-scrollback") ||
+        verb == QLatin1String("expect-no-scrollback")) {
+        allowedFlags << QStringLiteral("--timeout") << QStringLiteral("--no-record");
+        if (!validateAllowedFlags(verb, opts.explicitFlags, allowedFlags, error) ||
+            !requirePositionalCount(verb, pos, 1, QStringLiteral("<text> [--timeout <ms>]"),
+                                    error) ||
+            !validateWaitTimeout(opts, error)) {
+            return -1;
+        }
+        if (verb == QLatin1String("wait-text"))
+            out->cmd = QStringLiteral("waitForText");
+        else if (verb == QLatin1String("expect-text"))
+            out->cmd = QStringLiteral("expectText");
+        else if (verb == QLatin1String("expect-no-text"))
+            out->cmd = QStringLiteral("expectNoText");
+        else if (verb == QLatin1String("wait-scrollback"))
+            out->cmd = QStringLiteral("waitForScrollbackText");
+        else if (verb == QLatin1String("expect-scrollback"))
+            out->cmd = QStringLiteral("expectScrollbackText");
+        else
+            out->cmd = QStringLiteral("expectNoScrollbackText");
+        out->cmdArgs.insert(QStringLiteral("text"), pos.at(0));
+        if (opts.timeoutMs > 0) out->cmdArgs.insert(QStringLiteral("timeoutMs"), opts.timeoutMs);
+        return 1;
+    }
+    if (verb == QLatin1String("wait-regex") || verb == QLatin1String("expect-regex")) {
+        allowedFlags << QStringLiteral("--timeout") << QStringLiteral("--no-record");
+        if (!validateAllowedFlags(verb, opts.explicitFlags, allowedFlags, error) ||
+            !requirePositionalCount(verb, pos, 1, QStringLiteral("<pattern> [--timeout <ms>]"),
+                                    error) ||
+            !validateWaitTimeout(opts, error)) {
+            return -1;
+        }
+        out->cmd = (verb == QLatin1String("wait-regex")) ? QStringLiteral("waitForRegex")
+                                                         : QStringLiteral("expectRegex");
+        out->cmdArgs.insert(QStringLiteral("pattern"), pos.at(0));
+        if (opts.timeoutMs > 0) out->cmdArgs.insert(QStringLiteral("timeoutMs"), opts.timeoutMs);
+        return 1;
+    }
+    if (verb == QLatin1String("wait-item")) {
+        allowedFlags << QStringLiteral("--timeout") << QStringLiteral("--no-record");
+        if (!validateAllowedFlags(verb, opts.explicitFlags, allowedFlags, error) ||
+            !requirePositionalCount(verb, pos, 1, QStringLiteral("<objectName> [--timeout <ms>]"),
+                                    error) ||
+            !validateWaitTimeout(opts, error)) {
+            return -1;
+        }
+        out->cmd = QStringLiteral("waitForItem");
+        out->cmdArgs.insert(QStringLiteral("objectName"), pos.at(0));
+        if (opts.timeoutMs > 0) out->cmdArgs.insert(QStringLiteral("timeoutMs"), opts.timeoutMs);
+        return 1;
+    }
+    return 0;
+}
+
+int lowerInspectionOrControlVerb(const QString& verb, StepOptions& opts, const QStringList& pos,
+                                 LoweredStep* out, QString* error) {
+    if (verb == QLatin1String("frame")) {
+        QStringList allowedFlags = frameOutputFlags(/*allowFromRow=*/true);
+        allowedFlags.removeAll(QStringLiteral("--no-frame"));
+        if (!validateAllowedFlags(verb, opts.explicitFlags, allowedFlags, error) ||
+            !requirePositionalCount(
+                verb, pos, 0,
+                QStringLiteral("[--ruler|--no-ruler|--plain] [--diff] [--styled] [--scrollback] "
+                               "[--from-row N] [--tree]"),
+                error)) {
+            return -1;
+        }
+        out->cmd = QStringLiteral("frame");
+        if (opts.diffFlagExplicit) {
+            opts.showDiff = true;
+        } else {
+            // An explicit `frame` command without `--diff` always shows the full
+            // frame even if the console default is `mode off` or `mode diff`.
+            opts.includeFrame = true;
+            opts.showDiff = false;
+        }
+        return 1;
+    }
+    if (verb == QLatin1String("scrollback")) {
+        QStringList allowedFlags = baseCommonFlags();
+        allowedFlags << QStringLiteral("--from-row") << QStringLiteral("--styled");
+        if (!validateAllowedFlags(verb, opts.explicitFlags, allowedFlags, error) ||
+            !requirePositionalCount(verb, pos, 0, QStringLiteral("[--from-row N] [--styled]"),
+                                    error)) {
+            return -1;
+        }
+        out->cmd = QStringLiteral("scrollback");
+        out->cmdArgs.insert(QStringLiteral("fromRow"), opts.fromRow);
+        out->defaultIncludeFrame = false;
+        out->showScrollback = true;
+        return 1;
+    }
+    if (verb == QLatin1String("tree")) {
+        QStringList allowedFlags = baseCommonFlags();
+        allowedFlags << QStringLiteral("--include-hidden");
+        if (!validateAllowedFlags(verb, opts.explicitFlags, allowedFlags, error) ||
+            !requirePositionalCount(verb, pos, 0, QStringLiteral("[--include-hidden]"), error)) {
+            return -1;
+        }
+        out->cmd = QStringLiteral("itemTree");
+        out->cmdArgs.insert(QStringLiteral("includeHidden"), opts.includeHidden);
+        out->defaultIncludeFrame = false;
+        out->showTree = true;
+        return 1;
+    }
+    if (verb == QLatin1String("cell")) {
+        if (!validateAllowedFlags(verb, opts.explicitFlags, baseCommonFlags(), error) ||
+            !requirePositionalCount(verb, pos, 2, QStringLiteral("<x> <y>"), error)) {
+            return -1;
+        }
+        int x = 0;
+        int y = 0;
+        if (!parseIntValue(pos.at(0), QStringLiteral("x"), 0, 10000, &x, error) ||
+            !parseIntValue(pos.at(1), QStringLiteral("y"), 0, 10000, &y, error)) {
+            return -1;
+        }
+        out->cmd = QStringLiteral("cell");
+        out->cmdArgs.insert(QStringLiteral("x"), x);
+        out->cmdArgs.insert(QStringLiteral("y"), y);
+        out->defaultIncludeFrame = false;
+        return 1;
+    }
+    if (verb == QLatin1String("find-text")) {
+        if (!validateAllowedFlags(verb, opts.explicitFlags, baseCommonFlags(), error) ||
+            !requirePositionalCount(verb, pos, 1, QStringLiteral("<text>"), error)) {
+            return -1;
+        }
+        out->cmd = QStringLiteral("findText");
+        out->cmdArgs.insert(QStringLiteral("text"), pos.at(0));
+        out->defaultIncludeFrame = false;
+        return 1;
+    }
+    if (verb == QLatin1String("item-rect")) {
+        if (!validateAllowedFlags(verb, opts.explicitFlags, baseCommonFlags(), error) ||
+            !requirePositionalCount(verb, pos, 1, QStringLiteral("<objectName>"), error)) {
+            return -1;
+        }
+        out->cmd = QStringLiteral("itemRect");
+        out->cmdArgs.insert(QStringLiteral("objectName"), pos.at(0));
+        out->defaultIncludeFrame = false;
+        return 1;
+    }
+    if (verb == QLatin1String("stats")) {
+        if (!validateAllowedFlags(verb, opts.explicitFlags, baseCommonFlags(), error) ||
+            !requirePositionalCount(verb, pos, 0, QString(), error)) {
+            return -1;
+        }
+        out->cmd = QStringLiteral("frameStats");
+        out->defaultIncludeFrame = false;
+        return 1;
+    }
+    if (verb == QLatin1String("logs")) {
+        QStringList allowedFlags = baseCommonFlags();
+        allowedFlags << QStringLiteral("--all");
+        if (!validateAllowedFlags(verb, opts.explicitFlags, allowedFlags, error) ||
+            !requirePositionalCount(verb, pos, 0, QStringLiteral("[--all]"), error)) {
+            return -1;
+        }
+        out->cmd = QStringLiteral("logs");
+        out->cmdArgs.insert(QStringLiteral("all"), opts.allLogs);
+        out->defaultIncludeFrame = false;
+        return 1;
+    }
+    if (verb == QLatin1String("eval")) {
+        QStringList allowedFlags = frameOutputFlags(opts.showScrollback);
+        allowedFlags << QStringLiteral("--timeout") << QStringLiteral("--no-record");
+        if (!validateAllowedFlags(verb, opts.explicitFlags, allowedFlags, error)) return -1;
+        if (pos.isEmpty()) {
+            *error = QStringLiteral("Usage: eval <js-code> [--timeout <ms>] [--no-record]");
+            return -1;
+        }
+        out->cmd = QStringLiteral("eval");
+        out->cmdArgs.insert(QStringLiteral("code"), pos.join(QLatin1Char(' ')));
+        return 1;
+    }
+    if (verb == QLatin1String("marker")) {
+        QStringList allowedFlags = baseCommonFlags();
+        allowedFlags << QStringLiteral("--no-record");
+        if (!validateAllowedFlags(verb, opts.explicitFlags, allowedFlags, error) ||
+            !requirePositionalCount(verb, pos, 1, QStringLiteral("<label>"), error)) {
+            return -1;
+        }
+        out->cmd = QStringLiteral("marker");
+        out->cmdArgs.insert(QStringLiteral("label"), pos.at(0));
+        out->defaultIncludeFrame = false;
+        return 1;
+    }
+    if (verb == QLatin1String("record")) {
+        QStringList allowedFlags = baseCommonFlags();
+        allowedFlags << QStringLiteral("--no-record") << QStringLiteral("--max-idle-ms");
+        if (!validateAllowedFlags(verb, opts.explicitFlags, allowedFlags, error)) return -1;
+        if (pos.size() == 2 && pos.at(0) == QLatin1String("start")) {
+            out->cmd = QStringLiteral("startRecording");
+            out->cmdArgs.insert(QStringLiteral("path"), pos.at(1));
+            if (opts.maxIdleMs > 0)
+                out->cmdArgs.insert(QStringLiteral("maxIdleMs"), opts.maxIdleMs);
+            out->defaultIncludeFrame = false;
+            return 1;
+        }
+        if (pos.size() == 1 &&
+            (pos.at(0) == QLatin1String("pause") || pos.at(0) == QLatin1String("resume") ||
+             pos.at(0) == QLatin1String("stop"))) {
+            if (opts.explicitFlags.contains(QStringLiteral("--max-idle-ms"))) {
+                *error = QStringLiteral("Option --max-idle-ms is only valid with `record start`.");
+                return -1;
+            }
+            if (pos.at(0) == QLatin1String("pause"))
+                out->cmd = QStringLiteral("pauseRecording");
+            else if (pos.at(0) == QLatin1String("resume"))
+                out->cmd = QStringLiteral("resumeRecording");
+            else
+                out->cmd = QStringLiteral("stopRecording");
+            out->defaultIncludeFrame = false;
+            return 1;
+        }
+        *error = QStringLiteral(
+            "Usage: record start <rel.cast> [--max-idle-ms <ms>] | pause | resume | stop");
+        return -1;
+    }
+    return 0;
+}
+
+} // namespace
+
 bool buildSessionStepRequest(const QString& verb, const QStringList& rawArgs,
                              const StepOptions& defaults, ParsedSessionStep* out, QString* error) {
     StepOptions opts = defaults;
@@ -270,6 +789,12 @@ bool buildSessionStepRequest(const QString& verb, const QStringList& rawArgs,
     const bool parsedOk = parseStepArgs(rawArgs, &opts, &pos, error);
     // Always propagate parsed options (notably `--json`) to `out` so callers
     // can format CLI parse/usage errors in the requested output format.
+    const bool quietExplicit = opts.explicitFlags.contains(QStringLiteral("--quiet"));
+    const bool jsonExplicit = opts.explicitFlags.contains(QStringLiteral("--json"));
+    // In `session batch --quiet` / `session connect --quiet`, an explicit
+    // per-command `--json` overrides inherited `--quiet`, while passing both on
+    // the same command remains an error.
+    if (jsonExplicit && !quietExplicit) opts.quiet = false;
     out->options = opts;
     if (!parsedOk) return false;
     if (opts.quiet && opts.json) {
@@ -277,346 +802,23 @@ bool buildSessionStepRequest(const QString& verb, const QStringList& rawArgs,
         return false;
     }
 
-    QString cmd;
-    QJsonObject cmdArgs;
-    bool defaultIncludeFrame = true;
-    bool showTree = opts.showTree;
-    bool showStyled = opts.showStyled;
-    bool showScrollback = opts.showScrollback;
-    QStringList allowedFlags = {QStringLiteral("--session"),  QStringLiteral("--json"),
-                                QStringLiteral("--quiet"),    QStringLiteral("--ruler"),
-                                QStringLiteral("--no-ruler"), QStringLiteral("--plain"),
-                                QStringLiteral("--no-frame"), QStringLiteral("--diff"),
-                                QStringLiteral("--styled"),   QStringLiteral("--scrollback"),
-                                QStringLiteral("--tree"),     QStringLiteral("--include-hidden")};
-    if (opts.showScrollback) allowedFlags << QStringLiteral("--from-row");
+    LoweredStep lowered;
+    lowered.showTree = opts.showTree;
+    lowered.showStyled = opts.showStyled;
+    lowered.showScrollback = opts.showScrollback;
 
-    const auto requireCount = [&](int n, const QString& usage) -> bool {
-        if (pos.size() != n) {
-            *error = QStringLiteral("Usage: %1 %2").arg(verb, usage);
-            return false;
-        }
-        return true;
-    };
-
-    if (verb == QLatin1String("press") || verb == QLatin1String("inject-key")) {
-        allowedFlags << QStringLiteral("--modifiers") << QStringLiteral("--no-record");
-        if (!validateAllowedFlags(verb, opts.explicitFlags, allowedFlags, error)) return false;
-        if (!requireCount(1, QStringLiteral("<key> [--modifiers Shift,Ctrl]"))) return false;
-        cmd = (verb == QLatin1String("press")) ? QStringLiteral("press")
-                                               : QStringLiteral("injectKey");
-        cmdArgs.insert(QStringLiteral("key"), pos.at(0));
-        if (!opts.modifiers.isEmpty())
-            cmdArgs.insert(QStringLiteral("modifiers"), modifiersArray(opts.modifiers));
-    } else if (verb == QLatin1String("type") || verb == QLatin1String("inject-text") ||
-               verb == QLatin1String("paste") || verb == QLatin1String("inject-paste")) {
-        allowedFlags << QStringLiteral("--no-record");
-        if (!validateAllowedFlags(verb, opts.explicitFlags, allowedFlags, error)) return false;
-        if (!requireCount(1, QStringLiteral("<text>"))) return false;
-        if (verb == QLatin1String("type"))
-            cmd = QStringLiteral("typeText");
-        else if (verb == QLatin1String("inject-text"))
-            cmd = QStringLiteral("injectText");
-        else if (verb == QLatin1String("paste"))
-            cmd = QStringLiteral("paste");
-        else
-            cmd = QStringLiteral("injectPaste");
-        cmdArgs.insert(QStringLiteral("text"), pos.at(0));
-    } else if (verb == QLatin1String("click") || verb == QLatin1String("double-click") ||
-               verb == QLatin1String("mouse-down") || verb == QLatin1String("mouse-up")) {
-        allowedFlags << QStringLiteral("--button") << QStringLiteral("--modifiers")
-                     << QStringLiteral("--no-record");
-        if (!validateAllowedFlags(verb, opts.explicitFlags, allowedFlags, error)) return false;
-        if (!requireCount(2,
-                          QStringLiteral("<x> <y> [--button left|middle|right] [--modifiers ...]")))
-            return false;
-        int x = 0;
-        int y = 0;
-        if (!parseIntValue(pos.at(0), QStringLiteral("x"), 0, 10000, &x, error) ||
-            !parseIntValue(pos.at(1), QStringLiteral("y"), 0, 10000, &y, error))
-            return false;
-        if (verb == QLatin1String("click"))
-            cmd = QStringLiteral("click");
-        else if (verb == QLatin1String("double-click"))
-            cmd = QStringLiteral("doubleClick");
-        else if (verb == QLatin1String("mouse-down"))
-            cmd = QStringLiteral("mouseDown");
-        else
-            cmd = QStringLiteral("mouseUp");
-        cmdArgs.insert(QStringLiteral("x"), x);
-        cmdArgs.insert(QStringLiteral("y"), y);
-        cmdArgs.insert(QStringLiteral("button"), opts.button);
-        if (!opts.modifiers.isEmpty())
-            cmdArgs.insert(QStringLiteral("modifiers"), modifiersArray(opts.modifiers));
-    } else if (verb == QLatin1String("hover")) {
-        allowedFlags << QStringLiteral("--modifiers") << QStringLiteral("--no-record");
-        if (!validateAllowedFlags(verb, opts.explicitFlags, allowedFlags, error)) return false;
-        if (!requireCount(2, QStringLiteral("<x> <y> [--modifiers ...]"))) return false;
-        int x = 0;
-        int y = 0;
-        if (!parseIntValue(pos.at(0), QStringLiteral("x"), 0, 10000, &x, error) ||
-            !parseIntValue(pos.at(1), QStringLiteral("y"), 0, 10000, &y, error))
-            return false;
-        cmd = QStringLiteral("hover");
-        cmdArgs.insert(QStringLiteral("x"), x);
-        cmdArgs.insert(QStringLiteral("y"), y);
-        if (!opts.modifiers.isEmpty())
-            cmdArgs.insert(QStringLiteral("modifiers"), modifiersArray(opts.modifiers));
-    } else if (verb == QLatin1String("drag")) {
-        allowedFlags << QStringLiteral("--button") << QStringLiteral("--modifiers")
-                     << QStringLiteral("--no-record");
-        if (!validateAllowedFlags(verb, opts.explicitFlags, allowedFlags, error)) return false;
-        if (!requireCount(4,
-                          QStringLiteral("<x1> <y1> <x2> <y2> [--button ...] [--modifiers ...]")))
-            return false;
-        int x1 = 0;
-        int y1 = 0;
-        int x2 = 0;
-        int y2 = 0;
-        if (!parseIntValue(pos.at(0), QStringLiteral("x1"), 0, 10000, &x1, error) ||
-            !parseIntValue(pos.at(1), QStringLiteral("y1"), 0, 10000, &y1, error) ||
-            !parseIntValue(pos.at(2), QStringLiteral("x2"), 0, 10000, &x2, error) ||
-            !parseIntValue(pos.at(3), QStringLiteral("y2"), 0, 10000, &y2, error))
-            return false;
-        cmd = QStringLiteral("drag");
-        cmdArgs.insert(QStringLiteral("startX"), x1);
-        cmdArgs.insert(QStringLiteral("startY"), y1);
-        cmdArgs.insert(QStringLiteral("endX"), x2);
-        cmdArgs.insert(QStringLiteral("endY"), y2);
-        cmdArgs.insert(QStringLiteral("button"), opts.button);
-        if (!opts.modifiers.isEmpty())
-            cmdArgs.insert(QStringLiteral("modifiers"), modifiersArray(opts.modifiers));
-    } else if (verb == QLatin1String("scroll")) {
-        allowedFlags << QStringLiteral("--modifiers") << QStringLiteral("--no-record");
-        if (!validateAllowedFlags(verb, opts.explicitFlags, allowedFlags, error)) return false;
-        if (!requireCount(4, QStringLiteral("<x> <y> <deltaX> <deltaY> [--modifiers ...]")))
-            return false;
-        int x = 0;
-        int y = 0;
-        int dx = 0;
-        int dy = 0;
-        if (!parseIntValue(pos.at(0), QStringLiteral("x"), 0, 10000, &x, error) ||
-            !parseIntValue(pos.at(1), QStringLiteral("y"), 0, 10000, &y, error) ||
-            !parseIntValue(pos.at(2), QStringLiteral("deltaX"), -1000, 1000, &dx, error) ||
-            !parseIntValue(pos.at(3), QStringLiteral("deltaY"), -1000, 1000, &dy, error))
-            return false;
-        cmd = QStringLiteral("scroll");
-        cmdArgs.insert(QStringLiteral("x"), x);
-        cmdArgs.insert(QStringLiteral("y"), y);
-        cmdArgs.insert(QStringLiteral("deltaX"), dx);
-        cmdArgs.insert(QStringLiteral("deltaY"), dy);
-        if (!opts.modifiers.isEmpty())
-            cmdArgs.insert(QStringLiteral("modifiers"), modifiersArray(opts.modifiers));
-    } else if (verb == QLatin1String("click-text") || verb == QLatin1String("hover-text")) {
-        allowedFlags << QStringLiteral("--occurrence") << QStringLiteral("--modifiers")
-                     << QStringLiteral("--no-record");
-        if (verb == QLatin1String("click-text")) allowedFlags << QStringLiteral("--button");
-        if (!validateAllowedFlags(verb, opts.explicitFlags, allowedFlags, error)) return false;
-        if (!requireCount(
-                1, QStringLiteral("<text> [--occurrence N] [--button ...] [--modifiers ...]")))
-            return false;
-        cmd = (verb == QLatin1String("click-text")) ? QStringLiteral("clickText")
-                                                    : QStringLiteral("hoverText");
-        cmdArgs.insert(QStringLiteral("text"), pos.at(0));
-        cmdArgs.insert(QStringLiteral("occurrence"), opts.occurrence);
-        if (verb == QLatin1String("click-text"))
-            cmdArgs.insert(QStringLiteral("button"), opts.button);
-        if (!opts.modifiers.isEmpty())
-            cmdArgs.insert(QStringLiteral("modifiers"), modifiersArray(opts.modifiers));
-    } else if (verb == QLatin1String("click-item")) {
-        allowedFlags << QStringLiteral("--button") << QStringLiteral("--modifiers")
-                     << QStringLiteral("--no-record");
-        if (!validateAllowedFlags(verb, opts.explicitFlags, allowedFlags, error)) return false;
-        if (!requireCount(1, QStringLiteral("<objectName> [--button ...] [--modifiers ...]")))
-            return false;
-        cmd = QStringLiteral("clickItem");
-        cmdArgs.insert(QStringLiteral("objectName"), pos.at(0));
-        cmdArgs.insert(QStringLiteral("button"), opts.button);
-        if (!opts.modifiers.isEmpty())
-            cmdArgs.insert(QStringLiteral("modifiers"), modifiersArray(opts.modifiers));
-    } else if (verb == QLatin1String("resize")) {
-        allowedFlags << QStringLiteral("--no-record");
-        if (!validateAllowedFlags(verb, opts.explicitFlags, allowedFlags, error)) return false;
-        if (!requireCount(2, QStringLiteral("<columns> <rows>"))) return false;
-        int cols = 0;
-        int rows = 0;
-        if (!parseIntValue(pos.at(0), QStringLiteral("columns"), 1, 1000, &cols, error) ||
-            !parseIntValue(pos.at(1), QStringLiteral("rows"), 1, 1000, &rows, error))
-            return false;
-        cmd = QStringLiteral("resize");
-        cmdArgs.insert(QStringLiteral("columns"), cols);
-        cmdArgs.insert(QStringLiteral("rows"), rows);
-    } else if (verb == QLatin1String("advance") || verb == QLatin1String("sleep")) {
-        allowedFlags << QStringLiteral("--no-record");
-        if (!validateAllowedFlags(verb, opts.explicitFlags, allowedFlags, error)) return false;
-        if (!requireCount(1, QStringLiteral("<ms>"))) return false;
-        int ms = 0;
-        if (!parseIntValue(pos.at(0), QStringLiteral("ms"), 1, 30000, &ms, error)) return false;
-        cmd = (verb == QLatin1String("advance")) ? QStringLiteral("advanceTime")
-                                                 : QStringLiteral("sleep");
-        cmdArgs.insert(QStringLiteral("durationMs"), ms);
-    } else if (verb == QLatin1String("wait-frame") || verb == QLatin1String("expect-repaint")) {
-        allowedFlags << QStringLiteral("--timeout") << QStringLiteral("--no-record");
-        if (!validateAllowedFlags(verb, opts.explicitFlags, allowedFlags, error)) return false;
-        if (!requireCount(0, QStringLiteral("[--timeout <ms>]"))) return false;
-        cmd = (verb == QLatin1String("wait-frame")) ? QStringLiteral("waitForFrame")
-                                                    : QStringLiteral("expectRepaint");
-        if (opts.timeoutMs > 0) cmdArgs.insert(QStringLiteral("timeoutMs"), opts.timeoutMs);
-    } else if (verb == QLatin1String("wait-text") || verb == QLatin1String("expect-text") ||
-               verb == QLatin1String("expect-no-text") ||
-               verb == QLatin1String("wait-scrollback") ||
-               verb == QLatin1String("expect-scrollback") ||
-               verb == QLatin1String("expect-no-scrollback")) {
-        allowedFlags << QStringLiteral("--timeout") << QStringLiteral("--no-record");
-        if (!validateAllowedFlags(verb, opts.explicitFlags, allowedFlags, error)) return false;
-        if (!requireCount(1, QStringLiteral("<text> [--timeout <ms>]"))) return false;
-        if (verb == QLatin1String("wait-text"))
-            cmd = QStringLiteral("waitForText");
-        else if (verb == QLatin1String("expect-text"))
-            cmd = QStringLiteral("expectText");
-        else if (verb == QLatin1String("expect-no-text"))
-            cmd = QStringLiteral("expectNoText");
-        else if (verb == QLatin1String("wait-scrollback"))
-            cmd = QStringLiteral("waitForScrollbackText");
-        else if (verb == QLatin1String("expect-scrollback"))
-            cmd = QStringLiteral("expectScrollbackText");
-        else
-            cmd = QStringLiteral("expectNoScrollbackText");
-        cmdArgs.insert(QStringLiteral("text"), pos.at(0));
-        if (opts.timeoutMs > 0) cmdArgs.insert(QStringLiteral("timeoutMs"), opts.timeoutMs);
-    } else if (verb == QLatin1String("wait-regex") || verb == QLatin1String("expect-regex")) {
-        allowedFlags << QStringLiteral("--timeout") << QStringLiteral("--no-record");
-        if (!validateAllowedFlags(verb, opts.explicitFlags, allowedFlags, error)) return false;
-        if (!requireCount(1, QStringLiteral("<pattern> [--timeout <ms>]"))) return false;
-        cmd = (verb == QLatin1String("wait-regex")) ? QStringLiteral("waitForRegex")
-                                                    : QStringLiteral("expectRegex");
-        cmdArgs.insert(QStringLiteral("pattern"), pos.at(0));
-        if (opts.timeoutMs > 0) cmdArgs.insert(QStringLiteral("timeoutMs"), opts.timeoutMs);
-    } else if (verb == QLatin1String("wait-item")) {
-        allowedFlags << QStringLiteral("--timeout") << QStringLiteral("--no-record");
-        if (!validateAllowedFlags(verb, opts.explicitFlags, allowedFlags, error)) return false;
-        if (!requireCount(1, QStringLiteral("<objectName> [--timeout <ms>]"))) return false;
-        cmd = QStringLiteral("waitForItem");
-        cmdArgs.insert(QStringLiteral("objectName"), pos.at(0));
-        if (opts.timeoutMs > 0) cmdArgs.insert(QStringLiteral("timeoutMs"), opts.timeoutMs);
-    } else if (verb == QLatin1String("frame")) {
-        allowedFlags << QStringLiteral("--from-row");
-        if (!validateAllowedFlags(verb, opts.explicitFlags, allowedFlags, error)) return false;
-        if (!requireCount(
-                0, QStringLiteral("[--ruler|--no-ruler|--plain] [--diff] [--styled] [--scrollback] "
-                                  "[--from-row N] [--tree]")))
-            return false;
-        cmd = QStringLiteral("frame");
-        if (opts.diffFlagExplicit) {
-            opts.showDiff = true;
-        } else {
-            // An explicit `frame` command without `--diff` always shows the full
-            // frame even if the console default is `mode off` or `mode diff`.
-            opts.includeFrame = true;
-            opts.showDiff = false;
-        }
-    } else if (verb == QLatin1String("scrollback")) {
-        allowedFlags << QStringLiteral("--from-row");
-        if (!validateAllowedFlags(verb, opts.explicitFlags, allowedFlags, error)) return false;
-        if (!requireCount(0, QStringLiteral("[--from-row N] [--styled]"))) return false;
-        cmd = QStringLiteral("scrollback");
-        cmdArgs.insert(QStringLiteral("fromRow"), opts.fromRow);
-        defaultIncludeFrame = false;
-        showScrollback = true;
-    } else if (verb == QLatin1String("tree")) {
-        if (!validateAllowedFlags(verb, opts.explicitFlags, allowedFlags, error)) return false;
-        if (!requireCount(0, QStringLiteral("[--include-hidden]"))) return false;
-        cmd = QStringLiteral("itemTree");
-        cmdArgs.insert(QStringLiteral("includeHidden"), opts.includeHidden);
-        defaultIncludeFrame = false;
-        showTree = true;
-    } else if (verb == QLatin1String("cell")) {
-        if (!validateAllowedFlags(verb, opts.explicitFlags, allowedFlags, error)) return false;
-        if (!requireCount(2, QStringLiteral("<x> <y>"))) return false;
-        int x = 0;
-        int y = 0;
-        if (!parseIntValue(pos.at(0), QStringLiteral("x"), 0, 10000, &x, error) ||
-            !parseIntValue(pos.at(1), QStringLiteral("y"), 0, 10000, &y, error))
-            return false;
-        cmd = QStringLiteral("cell");
-        cmdArgs.insert(QStringLiteral("x"), x);
-        cmdArgs.insert(QStringLiteral("y"), y);
-        defaultIncludeFrame = false;
-    } else if (verb == QLatin1String("find-text")) {
-        if (!validateAllowedFlags(verb, opts.explicitFlags, allowedFlags, error)) return false;
-        if (!requireCount(1, QStringLiteral("<text>"))) return false;
-        cmd = QStringLiteral("findText");
-        cmdArgs.insert(QStringLiteral("text"), pos.at(0));
-        defaultIncludeFrame = false;
-    } else if (verb == QLatin1String("item-rect")) {
-        if (!validateAllowedFlags(verb, opts.explicitFlags, allowedFlags, error)) return false;
-        if (!requireCount(1, QStringLiteral("<objectName>"))) return false;
-        cmd = QStringLiteral("itemRect");
-        cmdArgs.insert(QStringLiteral("objectName"), pos.at(0));
-        defaultIncludeFrame = false;
-    } else if (verb == QLatin1String("stats")) {
-        if (!validateAllowedFlags(verb, opts.explicitFlags, allowedFlags, error)) return false;
-        if (!requireCount(0, QString())) return false;
-        cmd = QStringLiteral("frameStats");
-        defaultIncludeFrame = false;
-    } else if (verb == QLatin1String("logs")) {
-        allowedFlags << QStringLiteral("--all");
-        if (!validateAllowedFlags(verb, opts.explicitFlags, allowedFlags, error)) return false;
-        if (!requireCount(0, QStringLiteral("[--all]"))) return false;
-        cmd = QStringLiteral("logs");
-        cmdArgs.insert(QStringLiteral("all"), opts.allLogs);
-        defaultIncludeFrame = false;
-    } else if (verb == QLatin1String("eval")) {
-        allowedFlags << QStringLiteral("--timeout") << QStringLiteral("--no-record");
-        if (!validateAllowedFlags(verb, opts.explicitFlags, allowedFlags, error)) return false;
-        if (pos.isEmpty()) {
-            *error = QStringLiteral("Usage: eval <js-code> [--timeout <ms>] [--no-record]");
-            return false;
-        }
-        cmd = QStringLiteral("eval");
-        cmdArgs.insert(QStringLiteral("code"), pos.join(QLatin1Char(' ')));
-    } else if (verb == QLatin1String("marker")) {
-        allowedFlags << QStringLiteral("--no-record");
-        if (!validateAllowedFlags(verb, opts.explicitFlags, allowedFlags, error)) return false;
-        if (!requireCount(1, QStringLiteral("<label>"))) return false;
-        cmd = QStringLiteral("marker");
-        cmdArgs.insert(QStringLiteral("label"), pos.at(0));
-        defaultIncludeFrame = false;
-    } else if (verb == QLatin1String("record")) {
-        allowedFlags << QStringLiteral("--no-record") << QStringLiteral("--max-idle-ms");
-        if (!validateAllowedFlags(verb, opts.explicitFlags, allowedFlags, error)) return false;
-        if (pos.size() == 2 && pos.at(0) == QLatin1String("start")) {
-            cmd = QStringLiteral("startRecording");
-            cmdArgs.insert(QStringLiteral("path"), pos.at(1));
-            if (opts.maxIdleMs > 0) cmdArgs.insert(QStringLiteral("maxIdleMs"), opts.maxIdleMs);
-            defaultIncludeFrame = false;
-        } else if (pos.size() == 1 &&
-                   (pos.at(0) == QLatin1String("pause") || pos.at(0) == QLatin1String("resume") ||
-                    pos.at(0) == QLatin1String("stop"))) {
-            if (opts.explicitFlags.contains(QStringLiteral("--max-idle-ms"))) {
-                *error = QStringLiteral("Option --max-idle-ms is only valid with `record start`.");
-                return false;
-            }
-            if (pos.at(0) == QLatin1String("pause"))
-                cmd = QStringLiteral("pauseRecording");
-            else if (pos.at(0) == QLatin1String("resume"))
-                cmd = QStringLiteral("resumeRecording");
-            else
-                cmd = QStringLiteral("stopRecording");
-            defaultIncludeFrame = false;
-        } else {
-            *error = QStringLiteral(
-                "Usage: record start <rel.cast> [--max-idle-ms <ms>] | pause | resume | stop");
-            return false;
-        }
-    } else {
+    int status = lowerInputVerb(verb, opts, pos, &lowered, error);
+    if (status == 0) status = lowerTimingOrWaitVerb(verb, opts, pos, &lowered, error);
+    if (status == 0) status = lowerInspectionOrControlVerb(verb, opts, pos, &lowered, error);
+    if (status < 0) return false;
+    if (status == 0) {
         *error =
             QStringLiteral("Unknown session command \"%1\". Run `qmltui-runner session --help`.")
                 .arg(verb);
         return false;
     }
 
-    if (opts.noRecord) cmdArgs.insert(QStringLiteral("record"), false);
+    if (opts.noRecord) lowered.cmdArgs.insert(QStringLiteral("record"), false);
 
     const bool isInspectionVerb =
         (verb == QLatin1String("frame") || verb == QLatin1String("scrollback") ||
@@ -631,39 +833,38 @@ bool buildSessionStepRequest(const QString& verb, const QStringList& rawArgs,
         opts.explicitFlags.contains(QStringLiteral("--styled")) ||
         opts.explicitFlags.contains(QStringLiteral("--scrollback")) ||
         opts.explicitFlags.contains(QStringLiteral("--tree"));
-    const bool quietExplicit = opts.explicitFlags.contains(QStringLiteral("--quiet"));
     const bool suppressOutput =
         opts.quiet && !hasExplicitOutputFlag && (!isInspectionVerb || quietExplicit);
 
-    const bool wantFullFrame = !suppressOutput && defaultIncludeFrame && opts.includeFrame &&
-                               (!opts.showDiff || opts.frameFlagExplicit);
+    const bool wantFullFrame = !suppressOutput && lowered.defaultIncludeFrame &&
+                               opts.includeFrame && (!opts.showDiff || opts.frameFlagExplicit);
 
     QJsonObject include;
     include.insert(QStringLiteral("frame"), wantFullFrame);
-    if (!suppressOutput && opts.showDiff && defaultIncludeFrame)
+    if (!suppressOutput && opts.showDiff && lowered.defaultIncludeFrame)
         include.insert(QStringLiteral("diff"), true);
-    if (showStyled) include.insert(QStringLiteral("styled"), true);
-    if (showScrollback) {
+    if (lowered.showStyled) include.insert(QStringLiteral("styled"), true);
+    if (lowered.showScrollback) {
         include.insert(QStringLiteral("scrollback"), true);
         if (opts.fromRow > 0) include.insert(QStringLiteral("fromRow"), opts.fromRow);
     }
-    if (showTree) {
+    if (lowered.showTree) {
         include.insert(QStringLiteral("tree"), true);
         include.insert(QStringLiteral("includeHidden"), opts.includeHidden);
     }
 
-    QJsonObject request{{QStringLiteral("cmd"), cmd},
-                        {QStringLiteral("args"), cmdArgs},
+    QJsonObject request{{QStringLiteral("cmd"), lowered.cmd},
+                        {QStringLiteral("args"), lowered.cmdArgs},
                         {QStringLiteral("include"), include}};
     if (opts.timeoutMs > 0) request.insert(QStringLiteral("timeoutMs"), opts.timeoutMs);
 
     out->verb = verb;
-    out->cmd = cmd;
+    out->cmd = lowered.cmd;
     out->request = request;
     out->options = opts;
-    out->showStyled = showStyled;
-    out->showScrollback = showScrollback;
-    out->showTree = showTree;
+    out->showStyled = lowered.showStyled;
+    out->showScrollback = lowered.showScrollback;
+    out->showTree = lowered.showTree;
     out->suppressOutput = suppressOutput;
     return true;
 }
@@ -678,14 +879,9 @@ void printStepReply(const ParsedSessionStep& step, const QJsonObject& reply) {
             const QString errMsg = reply.value(QStringLiteral("error")).toString();
             if (!errMsg.isEmpty()) QTextStream(stderr) << "Error: " << errMsg << '\n';
         } else {
-            const QJsonObject stats = reply.value(QStringLiteral("frameStats")).toObject();
-            const int dirty = stats.value(QStringLiteral("dirtyDuringPaint")).toInt();
-            if (dirty > 0) {
-                QTextStream(stderr)
-                    << "WARNING: dirtyDuringPaint detected (frame=" << dirty
-                    << ", total=" << stats.value(QStringLiteral("dirtyDuringPaintTotal")).toInt()
-                    << ")\n";
-            }
+            const QString dirtyWarning = formatDirtyDuringPaintWarning(
+                reply.value(QStringLiteral("frameStats")).toObject(), /*includeTotal=*/false);
+            if (!dirtyWarning.isEmpty()) QTextStream(stderr) << dirtyWarning << '\n';
         }
         return;
     }

@@ -22,6 +22,8 @@
 
 namespace {
 
+using qmltui::runner_cli::applyCommonRunnerEnvironment;
+using qmltui::runner_cli::CommonRunnerEnv;
 using qmltui::runner_cli::extractStylesSection;
 using qmltui::runner_cli::formatFrameStatsLine;
 using qmltui::runner_cli::formatRulerFrame;
@@ -29,8 +31,8 @@ using qmltui::runner_cli::prepareArtifactDirectory;
 using qmltui::runner_cli::printCliError;
 using qmltui::runner_cli::readJsonObjectFile;
 using qmltui::runner_cli::readTextFile;
-using qmltui::runner_cli::scrubRunnerEnvironment;
 using qmltui::runner_cli::terminateProcess;
+using qmltui::runner_cli::validateHandshakeAck;
 using qmltui::runner_cli::validateRelativeRecordPath;
 
 int error(const QString& message) {
@@ -66,70 +68,71 @@ bool parseViewportSizes(const QString& spec, QList<QSize>& out, QString& err) {
     return true;
 }
 
+// Runner wraps QMLTUI_RUNNER_EVAL in `function main(app)` automatically, so
+// return only the body statements here (and isolate userEval so an optional
+// inner `function main(app)` still runs before the post-probe captures).
 QString buildSynthesizedEval(const QList<QSize>& sizes, int settleMs, const QString& userEval,
                              int idleMs, bool captureStyled, bool captureScrollback) {
     QStringList lines;
-    lines << QStringLiteral("function main(app) {");
-    lines << QStringLiteral("    const __qmltuiOuterMain = main;");
-    lines << QStringLiteral("    const __qmltuiAfterUser = function() {");
+    lines << QStringLiteral("const __qmltuiAfterUser = function() {");
     if (!sizes.isEmpty()) {
         const QSize first = sizes.constFirst();
         const QString firstTag = QStringLiteral("%1x%2").arg(first.width()).arg(first.height());
-        lines << QStringLiteral("        app.captureText(\"frame_%1.txt\");").arg(firstTag);
+        lines << QStringLiteral("    app.captureText(\"frame_%1.txt\");").arg(firstTag);
         if (captureStyled)
-            lines << QStringLiteral("        app.captureStyled(\"frame_%1_styled.txt\");")
-                         .arg(firstTag);
+            lines
+                << QStringLiteral("    app.captureStyled(\"frame_%1_styled.txt\");").arg(firstTag);
     } else {
-        lines << QStringLiteral("        app.captureText(\"capture.txt\");");
+        lines << QStringLiteral("    app.captureText(\"capture.txt\");");
         if (captureStyled)
-            lines << QStringLiteral("        app.captureStyled(\"capture_styled.txt\");");
+            lines << QStringLiteral("    app.captureStyled(\"capture_styled.txt\");");
     }
 
     if (captureScrollback) {
-        lines << QStringLiteral("        app.captureScrollback(\"scrollback.txt\");");
+        lines << QStringLiteral("    app.captureScrollback(\"scrollback.txt\");");
         if (captureStyled)
-            lines << QStringLiteral(
-                "        app.captureScrollbackStyled(\"scrollback_styled.txt\");");
+            lines << QStringLiteral("    app.captureScrollbackStyled(\"scrollback_styled.txt\");");
     }
 
     for (int i = 1; i < sizes.size(); ++i) {
         const QSize sz = sizes.at(i);
         const QString tag = QStringLiteral("%1x%2").arg(sz.width()).arg(sz.height());
-        lines << QStringLiteral("        app.resize(%1, %2);").arg(sz.width()).arg(sz.height());
-        lines << QStringLiteral("        app.captureText(\"frame_%1.txt\");").arg(tag);
+        lines << QStringLiteral("    app.resize(%1, %2);").arg(sz.width()).arg(sz.height());
+        lines << QStringLiteral("    app.captureText(\"frame_%1.txt\");").arg(tag);
         if (captureStyled)
-            lines << QStringLiteral("        app.captureStyled(\"frame_%1_styled.txt\");").arg(tag);
+            lines << QStringLiteral("    app.captureStyled(\"frame_%1_styled.txt\");").arg(tag);
     }
 
     if (idleMs > 0) {
-        lines << QStringLiteral("        const __idleBefore = app.frameCount();");
-        lines << QStringLiteral("        app.sleep(%1);").arg(idleMs);
-        lines << QStringLiteral("        const __idleDelta = app.frameCount() - __idleBefore;");
+        lines << QStringLiteral("    const __idleBefore = app.frameCount();");
+        lines << QStringLiteral("    app.sleep(%1);").arg(idleMs);
+        lines << QStringLiteral("    const __idleDelta = app.frameCount() - __idleBefore;");
         lines << QStringLiteral(
-                     "        if (__idleDelta !== 0) app.fail(\"Idle repaint budget exceeded: "
+                     "    if (__idleDelta !== 0) app.fail(\"Idle repaint budget exceeded: "
                      "frameCount advanced by \" + __idleDelta + \" over %1 ms\");")
                      .arg(idleMs);
     }
-    lines << QStringLiteral("    };");
+    lines << QStringLiteral("};");
 
-    if (settleMs > 0) lines << QStringLiteral("    app.sleep(%1);").arg(settleMs);
+    if (settleMs > 0) lines << QStringLiteral("app.sleep(%1);").arg(settleMs);
     if (!userEval.isEmpty()) {
-        lines << QStringLiteral("    const __qmltuiUserResult = (function(app) {");
-        lines << QStringLiteral("        {");
+        lines << QStringLiteral("const __qmltuiUserResult = (function(app) {");
+        lines << QStringLiteral(
+            "    const __qmltuiOuter = typeof main === \"function\" ? main : null;");
+        lines << QStringLiteral("    {");
         lines << userEval;
         lines << QStringLiteral(
-            "            if (typeof main === \"function\" && main !== __qmltuiOuterMain) {");
-        lines << QStringLiteral("                return main(app);");
-        lines << QStringLiteral("            }");
+            "        if (typeof main === \"function\" && main !== __qmltuiOuter) {");
+        lines << QStringLiteral("            return main(app);");
         lines << QStringLiteral("        }");
-        lines << QStringLiteral("    })(app);");
-        lines << QStringLiteral(
-            "    if (__qmltuiUserResult && typeof __qmltuiUserResult.then === \"function\") {");
-        lines << QStringLiteral("        return __qmltuiUserResult.then(__qmltuiAfterUser);");
         lines << QStringLiteral("    }");
+        lines << QStringLiteral("})(app);");
+        lines << QStringLiteral(
+            "if (__qmltuiUserResult && typeof __qmltuiUserResult.then === \"function\") {");
+        lines << QStringLiteral("    return __qmltuiUserResult.then(__qmltuiAfterUser);");
+        lines << QStringLiteral("}");
     }
-    lines << QStringLiteral("    __qmltuiAfterUser();");
-    lines << QStringLiteral("}");
+    lines << QStringLiteral("__qmltuiAfterUser();");
     return lines.join('\n');
 }
 
@@ -419,7 +422,28 @@ int main(int argc, char** argv) {
     const QString handshake = control.filePath("activation.json");
     const QString token = QUuid::createUuid().toString(QUuid::WithoutBraces);
     auto environment = QProcessEnvironment::systemEnvironment();
-    scrubRunnerEnvironment(environment);
+    const int initialCols =
+        !sweepSizes.isEmpty() ? sweepSizes.constFirst().width() : numbers["columns"];
+    const int initialRows =
+        !sweepSizes.isEmpty() ? sweepSizes.constFirst().height() : numbers["rows"];
+    CommonRunnerEnv envConfig;
+    envConfig.columns = initialCols;
+    envConfig.rows = initialRows;
+    envConfig.setColumns =
+        !parser.isSet("live") || parser.isSet("columns") || !sweepSizes.isEmpty();
+    envConfig.setRows = !parser.isSet("live") || parser.isSet("rows") || !sweepSizes.isEmpty();
+    envConfig.clock = parser.value("clock");
+    envConfig.operationTimeoutMs = numbers["operation-timeout-ms"];
+    envConfig.artifactDir = artifacts;
+    envConfig.handshakePath = handshake;
+    envConfig.handshakeToken = token;
+    envConfig.live = parser.isSet("live");
+    envConfig.recordPath = parser.isSet("record") ? recording : QString();
+    envConfig.recordMaxIdleMs = numbers.value(QStringLiteral("max-idle-ms"), 0);
+    envConfig.enableDirtyPaintDebug =
+        hasProbeModifiers || parser.isSet("print") || parser.isSet("ruler");
+    applyCommonRunnerEnvironment(environment, envConfig);
+
     const auto set = [&](const QString& key, const QString& value) {
         environment.insert("QMLTUI_RUNNER_" + key, value);
     };
@@ -443,33 +467,9 @@ int main(int argc, char** argv) {
         expectedMode = QStringLiteral("capture");
     }
 
-    const int initialCols =
-        !sweepSizes.isEmpty() ? sweepSizes.constFirst().width() : numbers["columns"];
-    const int initialRows =
-        !sweepSizes.isEmpty() ? sweepSizes.constFirst().height() : numbers["rows"];
-    if (!parser.isSet("live") || parser.isSet("columns") || !sweepSizes.isEmpty())
-        set("COLUMNS", QString::number(initialCols));
-    if (!parser.isSet("live") || parser.isSet("rows") || !sweepSizes.isEmpty())
-        set("ROWS", QString::number(initialRows));
-    set("OPERATION_TIMEOUT_MS", parser.value("operation-timeout-ms"));
     set("TIMEOUT_MS", parser.value("timeout-ms"));
-    set("CLOCK", parser.value("clock"));
-    set("LIVE", parser.isSet("live") ? "1" : "0");
     set("UPDATE_SNAPSHOTS", parser.isSet("update-snapshots") ? "1" : "0");
-    set("ARTIFACT_DIR", artifacts);
-    set("HANDSHAKE_PATH", handshake);
-    set("HANDSHAKE_TOKEN", token);
     if (parser.isSet("styled")) set("FINAL_STYLED", "1");
-    if (parser.isSet("record")) {
-        set("RECORD", QDir(artifacts).filePath(recording));
-        const int maxIdleMs = numbers.value(QStringLiteral("max-idle-ms"), 0);
-        if (maxIdleMs > 0) set("RECORD_MAX_IDLE_MS", QString::number(maxIdleMs));
-    }
-    environment.insert("QT_FORCE_STDERR_LOGGING", "1");
-    if ((hasProbeModifiers || parser.isSet("print") || parser.isSet("ruler")) &&
-        !environment.contains("QMLTUI_DEBUG_PAINT_DIRTY")) {
-        environment.insert("QMLTUI_DEBUG_PAINT_DIRTY", "1");
-    }
 
     QProcess child;
     child.setProcessEnvironment(environment);
@@ -489,8 +489,7 @@ int main(int argc, char** argv) {
     while (true) {
         if (!activated && QFileInfo::exists(handshake)) {
             const auto ack = readJsonObjectFile(handshake);
-            if (ack.value("protocolVersion").toInt(-1) != 1 ||
-                ack.value("token").toString() != token || ack.value("pid").toInteger(-1) != pid) {
+            if (!validateHandshakeAck(ack, token, pid)) {
                 failure = "Invalid Runner activation handshake.";
                 break;
             }

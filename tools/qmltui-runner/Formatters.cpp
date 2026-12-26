@@ -4,80 +4,46 @@
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QStringList>
-#include <QTextBoundaryFinder>
 #include <algorithm>
+#include <utf8proc.h>
 
 namespace qmltui::runner_cli {
 
 namespace {
 
-bool isWideCodePoint(char32_t cp) {
-    if (cp < 0x1100) return false;
-    return (cp <= 0x115F) || (cp == 0x2329 || cp == 0x232A) || (cp >= 0x231A && cp <= 0x231B) ||
-           (cp >= 0x23E9 && cp <= 0x23EC) || (cp == 0x23F0 || cp == 0x23F3) ||
-           (cp >= 0x25FD && cp <= 0x25FE) || (cp >= 0x2614 && cp <= 0x2615) ||
-           (cp >= 0x2648 && cp <= 0x2653) || (cp == 0x267F || cp == 0x2693 || cp == 0x26A1) ||
-           (cp >= 0x26AA && cp <= 0x26AB) || (cp >= 0x26BD && cp <= 0x26BE) ||
-           (cp >= 0x26C4 && cp <= 0x26C5) || (cp == 0x26CE || cp == 0x26D4 || cp == 0x26EA) ||
-           (cp >= 0x26F2 && cp <= 0x26F3) || (cp == 0x26F5 || cp == 0x26FA || cp == 0x26FD) ||
-           (cp == 0x2705) || (cp >= 0x270A && cp <= 0x270B) ||
-           (cp == 0x2728 || cp == 0x274C || cp == 0x274E) || (cp >= 0x2753 && cp <= 0x2755) ||
-           (cp == 0x2757) || (cp >= 0x2795 && cp <= 0x2797) || (cp == 0x27B0 || cp == 0x27BF) ||
-           (cp >= 0x2B1B && cp <= 0x2B1C) || (cp == 0x2B50 || cp == 0x2B55) ||
-           (cp >= 0x2E80 && cp <= 0x303E) || (cp >= 0x3040 && cp <= 0xA4CF && cp != 0x303F) ||
-           (cp >= 0xA960 && cp <= 0xA97F) || (cp >= 0xAC00 && cp <= 0xD7A3) ||
-           (cp >= 0xF900 && cp <= 0xFAFF) || (cp >= 0xFE10 && cp <= 0xFE19) ||
-           (cp >= 0xFE30 && cp <= 0xFE6F) || (cp >= 0xFF01 && cp <= 0xFF60) ||
-           (cp >= 0xFFE0 && cp <= 0xFFE6) || (cp >= 0x16FE0 && cp <= 0x16FFF) ||
-           (cp >= 0x17000 && cp <= 0x187F7) || (cp >= 0x18800 && cp <= 0x18CD5) ||
-           (cp >= 0x18D00 && cp <= 0x18D08) || (cp >= 0x1AFF0 && cp <= 0x1B2FF) ||
-           (cp >= 0x1CF00 && cp <= 0x1CFCF) || (cp == 0x1F004 || cp == 0x1F0CF || cp == 0x1F18E) ||
-           (cp >= 0x1F191 && cp <= 0x1F19A) || (cp >= 0x1F200 && cp <= 0x1F2FF) ||
-           (cp >= 0x1F300 && cp <= 0x1F64F) || (cp >= 0x1F680 && cp <= 0x1F6FF) ||
-           (cp >= 0x1F7E0 && cp <= 0x1F7EB) || (cp >= 0x1F900 && cp <= 0x1FAFF) ||
-           (cp >= 0x20000 && cp <= 0x3FFFD);
+inline char32_t decodeAt(QStringView text, qsizetype& position) noexcept {
+    const char16_t first = text[position].unicode();
+    ++position;
+    if (QChar::isHighSurrogate(first) && position < text.size() &&
+        QChar::isLowSurrogate(text[position].unicode())) {
+        const char16_t second = text[position].unicode();
+        ++position;
+        return QChar::surrogateToUcs4(first, second);
+    }
+    if (QChar::isSurrogate(first)) return U'?';
+    return first;
 }
 
-int graphemeDisplayWidth(QStringView cluster) {
-    if (cluster.isEmpty()) return 0;
-    if (cluster.size() == 1) {
-        const char16_t u = cluster.at(0).unicode();
-        if (u >= 0x20 && u < 0x7F) return 1;
-    }
+// Matches Core's UnicodeText grapheme width rules: widest code point wins,
+// while emoji presentation, regional indicators, and keycaps occupy two cells.
+struct WidthAccumulator {
     int width = 0;
     bool emojiPresentation = false;
     bool regionalIndicator = false;
     bool keycap = false;
-    for (qsizetype i = 0; i < cluster.size(); ++i) {
-        char32_t cp = cluster.at(i).unicode();
-        if (QChar::isHighSurrogate(static_cast<char16_t>(cp)) && i + 1 < cluster.size() &&
-            QChar::isLowSurrogate(cluster.at(i + 1).unicode())) {
-            cp = QChar::surrogateToUcs4(static_cast<char16_t>(cp), cluster.at(++i).unicode());
-        }
-        if (cp == 0xFE0F) {
-            emojiPresentation = true;
-            continue;
-        }
-        if (cp >= 0x1F1E6 && cp <= 0x1F1FF) {
-            regionalIndicator = true;
-            continue;
-        }
-        if (cp == 0x20E3) {
-            keycap = true;
-            continue;
-        }
-        if (cp < 0x20 || cp == 0x7F || (cp >= 0x80 && cp <= 0x9F)) continue;
-        if ((cp >= 0x1160 && cp <= 0x11FF) || (cp >= 0xD7B0 && cp <= 0xD7FF)) continue;
-        const QChar::Category cat = QChar::category(cp);
-        if (cat == QChar::Mark_NonSpacing || cat == QChar::Mark_Enclosing ||
-            cat == QChar::Other_Format) {
-            continue;
-        }
-        width = (std::max)(width, isWideCodePoint(cp) ? 2 : 1);
+
+    void add(char32_t codePoint) noexcept {
+        width = (std::max)(width, utf8proc_charwidth(static_cast<utf8proc_int32_t>(codePoint)));
+        emojiPresentation |= codePoint == 0xFE0F;
+        regionalIndicator |= codePoint >= 0x1F1E6 && codePoint <= 0x1F1FF;
+        keycap |= codePoint == 0x20E3;
     }
-    if (emojiPresentation || regionalIndicator || keycap) return 2;
-    return width;
-}
+
+    int result() const noexcept {
+        if (emojiPresentation || regionalIndicator || keycap) return 2;
+        return std::clamp(width, 0, 2);
+    }
+};
 
 } // namespace
 
@@ -175,20 +141,32 @@ QByteArray truncateAnsiLine(const QByteArray& line, int maxCols) {
         }
 
         const QString segment = QString::fromUtf8(line.constData() + i, spanEnd - i);
-        QTextBoundaryFinder finder(QTextBoundaryFinder::Grapheme, segment);
+        const QStringView segmentView(segment);
         qsizetype pos = 0;
-        while (pos < segment.size()) {
-            qsizetype nextBoundary = finder.toNextBoundary();
-            if (nextBoundary <= pos || nextBoundary > segment.size()) nextBoundary = segment.size();
-            const QStringView cluster(segment.constData() + pos, nextBoundary - pos);
-            const int width = graphemeDisplayWidth(cluster);
+        while (pos < segmentView.size()) {
+            const qsizetype start = pos;
+            char32_t previous = decodeAt(segmentView, pos);
+            WidthAccumulator accumulator;
+            accumulator.add(previous);
+            utf8proc_int32_t state = 0;
+            while (pos < segmentView.size()) {
+                qsizetype nextPos = pos;
+                const char32_t cp = decodeAt(segmentView, nextPos);
+                if (utf8proc_grapheme_break_stateful(static_cast<utf8proc_int32_t>(previous),
+                                                     static_cast<utf8proc_int32_t>(cp), &state)) {
+                    break;
+                }
+                accumulator.add(cp);
+                previous = cp;
+                pos = nextPos;
+            }
+            const int width = accumulator.result();
             if (usedCols + width > maxCols) {
                 reachedLimit = true;
                 break;
             }
-            out.append(cluster.toUtf8());
+            out.append(segmentView.mid(start, pos - start).toUtf8());
             usedCols += width;
-            pos = nextBoundary;
             if (usedCols >= maxCols) {
                 reachedLimit = true;
                 break;
@@ -373,6 +351,17 @@ QString formatFrameStatsLine(const QJsonObject& stats) {
         .arg(stats.value(QStringLiteral("skippedForBackpressure")).toInt());
 }
 
+QString formatDirtyDuringPaintWarning(const QJsonObject& stats, bool includeTotal) {
+    const int dirty = stats.value(QStringLiteral("dirtyDuringPaint")).toInt();
+    const int dirtyTotal = stats.value(QStringLiteral("dirtyDuringPaintTotal")).toInt();
+    if (dirty > 0 || (includeTotal && dirtyTotal > 0)) {
+        return QStringLiteral("WARNING: dirtyDuringPaint detected (frame=%1, total=%2)")
+            .arg(dirty)
+            .arg(dirtyTotal);
+    }
+    return {};
+}
+
 QString formatItemTree(const QJsonObject& node, int indent) {
     if (node.isEmpty()) return {};
     QStringList lines;
@@ -491,13 +480,8 @@ QString formatInteractiveResponse(const QJsonObject& response, bool showRuler, b
                         .arg(response.value(QStringLiteral("virtualTimeMs")).toInteger());
         }
         out << line;
-        const int dirty = stats.value(QStringLiteral("dirtyDuringPaint")).toInt();
-        const int dirtyTotal = stats.value(QStringLiteral("dirtyDuringPaintTotal")).toInt();
-        if (dirty > 0 || dirtyTotal > 0) {
-            out << QStringLiteral("WARNING: dirtyDuringPaint detected (frame=%1, total=%2)")
-                       .arg(dirty)
-                       .arg(dirtyTotal);
-        }
+        const QString dirtyWarning = formatDirtyDuringPaintWarning(stats);
+        if (!dirtyWarning.isEmpty()) out << dirtyWarning;
     }
 
     const QJsonArray logs = response.value(QStringLiteral("logs")).toArray();

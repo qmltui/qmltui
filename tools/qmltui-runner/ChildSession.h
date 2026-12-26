@@ -21,6 +21,7 @@ class ChildSession final : public QObject {
     Q_OBJECT
 
 public:
+    // Configuration for launching and driving a Runner-linked child process.
     struct LaunchConfig {
         QString program;
         QStringList arguments;

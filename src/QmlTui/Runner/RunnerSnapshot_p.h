@@ -19,6 +19,7 @@ inline constexpr int maximumTimeoutMs = 30000;
 inline constexpr int maximumScenarioTimeoutMs = 300000;
 inline constexpr int conditionPollIntervalMs = 10;
 
+bool environmentFlagEnabled(const char* name);
 QString pausedClockHint();
 Item* findVisibleItem(Item* item, const QString& objectName);
 QString rgbaString(uint32_t rgba);

@@ -9,7 +9,6 @@
 #include <QmlTui/Core/Primitives/Color.h>
 #include <QmlTui/Core/Primitives/TextGridBuffer.h>
 
-#include <QDeadlineTimer>
 #include <QDir>
 #include <QEventLoop>
 #include <QFile>
@@ -27,6 +26,11 @@
 namespace qmltui {
 
 namespace runner_detail {
+
+bool environmentFlagEnabled(const char* name) {
+    const QByteArray value = qgetenv(name).trimmed().toLower();
+    return !value.isEmpty() && value != "0" && value != "false" && value != "off";
+}
 
 // Appended to wait-timeout diagnostics: under the virtual clock, application
 // time cannot pass on its own, which is the usual reason such a wait expires.
@@ -188,8 +192,8 @@ void Runner::expectTextInRegion(int x, int y, int width, int height, const QStri
     if (!ensureRunning("expectTextInRegion") || !waitForNextFrame(resolveExpectTimeout(timeoutMs)))
         return;
     QString region;
-    if (!extractRegionText(x, y, width, height, /*trimTrailingSpaces=*/false, &region)) return;
-    if (!region.contains(text)) {
+    if (!extractRegionText(x, y, width, height, /*trimTrailingSpaces=*/true, &region)) return;
+    if (text.isEmpty() || !region.contains(text)) {
         failScenario(QStringLiteral("Expected region [%1,%2,%3,%4] to contain \"%5\"")
                          .arg(x)
                          .arg(y)
@@ -325,10 +329,12 @@ void Runner::expectStyle(int x, int y, const QJSValue& expectedStyle, int timeou
             return false;
         }
         if (Color::toArgb(expectedRgba) != Color::toArgb(actual)) {
-            failScenario(QStringLiteral("Cell at (%1,%2) %3 expected %4 but got %5")
-                             .arg(x)
-                             .arg(y)
-                             .arg(property, expectedText, runner_detail::rgbaString(actual)));
+            failScenario(
+                QStringLiteral("Cell at (%1,%2) %3 expected %4 but got %5")
+                    .arg(x)
+                    .arg(y)
+                    .arg(property, expectedText,
+                         actual ? runner_detail::rgbaString(actual) : QStringLiteral("default")));
             return false;
         }
         return true;
@@ -1121,9 +1127,8 @@ bool Runner::writeFinalFrameArtifact(QString* error) {
         m_finalFrameRelativePath = QStringLiteral("final.txt");
     if (!writeTextArtifact(m_finalFrameRelativePath, frame, error)) return false;
 
-    const QByteArray wantStyled = qgetenv("QMLTUI_RUNNER_FINAL_STYLED").trimmed().toLower();
-    if (!wantStyled.isEmpty() && wantStyled != "0" && wantStyled != "false" &&
-        wantStyled != "off" && m_mode != QLatin1String("capture")) {
+    if (runner_detail::environmentFlagEnabled("QMLTUI_RUNNER_FINAL_STYLED") &&
+        m_mode != QLatin1String("capture")) {
         QString styledError;
         const QString styled = currentStyledFrameText(&styledError);
         if (styledError.isEmpty()) {

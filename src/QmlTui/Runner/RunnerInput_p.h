@@ -8,6 +8,7 @@
 
 namespace qmltui::runner_detail {
 
+// Normalized key code and text payload decoded from a scenario key name.
 struct ParsedKey {
     int key = Qt::Key_unknown;
     QString text;

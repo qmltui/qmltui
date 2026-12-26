@@ -38,6 +38,11 @@ QString extractStylesSection(const QString& styledText);
 // Formats a single-line summary of Runner frameStats().
 QString formatFrameStatsLine(const QJsonObject& stats);
 
+// Returns a formatted dirtyDuringPaint warning when stats report paint-phase
+// invalidations (checking dirtyDuringPaint and, when includeTotal is true,
+// dirtyDuringPaintTotal); returns an empty string otherwise.
+QString formatDirtyDuringPaintWarning(const QJsonObject& stats, bool includeTotal = true);
+
 // Formats a recursive itemTree() object as an indented, agent-readable tree.
 QString formatItemTree(const QJsonObject& node, int indent = 0);
 

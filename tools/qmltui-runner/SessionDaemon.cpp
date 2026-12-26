@@ -936,6 +936,15 @@ int runSessionWatch(const SessionInfo& session, bool fitToTerminal) {
             resizeReply.value(QStringLiteral("ok")).toBool()) {
             sessionCols = targetSize.width();
             sessionRows = targetSize.height();
+        } else {
+            const QString reason = !resizeErr.isEmpty()
+                                       ? resizeErr
+                                       : resizeReply.value(QStringLiteral("error"))
+                                             .toString(QStringLiteral("resize request failed"));
+            QTextStream errOut(stderr);
+            errOut << "qmltui-runner session: warning: --fit resize to " << targetSize.width()
+                   << 'x' << targetSize.height() << " failed: " << reason << '\n';
+            errOut.flush();
         }
     };
 

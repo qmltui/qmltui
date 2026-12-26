@@ -26,7 +26,7 @@ target_compile_definitions(QmlTuiRunner PRIVATE QMLTUI_VERSION="${PROJECT_VERSIO
 # helper also needs the source location of the scenario API declarations.
 include("${PROJECT_SOURCE_DIR}/cmake/QmlTuiRunner.cmake")
 set(QMLTUI_RUNNER_DECLARATIONS "${CMAKE_CURRENT_SOURCE_DIR}/qmltui-runner.d.ts"
-    CACHE INTERNAL "Source location of the Runner scenario API declarations")
+    CACHE INTERNAL "Source location of the Runner scenario API declarations" FORCE)
 
 target_compile_definitions(QmlTuiRunner PUBLIC QMLTUI_RUNNER_STATIC)
 add_library(QmlTui::Runner ALIAS QmlTuiRunner)

@@ -88,6 +88,37 @@ void scrubRunnerEnvironment(QProcessEnvironment& env) {
     }
 }
 
+void applyCommonRunnerEnvironment(QProcessEnvironment& env, const CommonRunnerEnv& config) {
+    scrubRunnerEnvironment(env);
+    const auto set = [&](const QString& key, const QString& value) {
+        env.insert(QStringLiteral("QMLTUI_RUNNER_") + key, value);
+    };
+    if (config.setColumns) set(QStringLiteral("COLUMNS"), QString::number(config.columns));
+    if (config.setRows) set(QStringLiteral("ROWS"), QString::number(config.rows));
+    set(QStringLiteral("CLOCK"), config.clock);
+    set(QStringLiteral("OPERATION_TIMEOUT_MS"), QString::number(config.operationTimeoutMs));
+    set(QStringLiteral("ARTIFACT_DIR"), config.artifactDir);
+    set(QStringLiteral("HANDSHAKE_PATH"), config.handshakePath);
+    set(QStringLiteral("HANDSHAKE_TOKEN"), config.handshakeToken);
+    set(QStringLiteral("LIVE"), config.live ? QStringLiteral("1") : QStringLiteral("0"));
+    if (!config.recordPath.isEmpty()) {
+        set(QStringLiteral("RECORD"), QDir(config.artifactDir).filePath(config.recordPath));
+        if (config.recordMaxIdleMs > 0) {
+            set(QStringLiteral("RECORD_MAX_IDLE_MS"), QString::number(config.recordMaxIdleMs));
+        }
+    }
+    env.insert(QStringLiteral("QT_FORCE_STDERR_LOGGING"), QStringLiteral("1"));
+    if (config.enableDirtyPaintDebug && !env.contains(QStringLiteral("QMLTUI_DEBUG_PAINT_DIRTY")))
+        env.insert(QStringLiteral("QMLTUI_DEBUG_PAINT_DIRTY"), QStringLiteral("1"));
+}
+
+bool validateHandshakeAck(const QJsonObject& ack, const QString& expectedToken,
+                          qint64 expectedPid) {
+    return ack.value(QStringLiteral("protocolVersion")).toInt(-1) == 1 &&
+           ack.value(QStringLiteral("token")).toString() == expectedToken &&
+           ack.value(QStringLiteral("pid")).toInteger(-1) == expectedPid;
+}
+
 bool validateRelativeRecordPath(const QString& rawPath, QString* normalizedPath, QString* error) {
     const QString normalized = QDir::fromNativeSeparators(rawPath);
     if (normalized.isEmpty() || QDir::isAbsolutePath(normalized) ||

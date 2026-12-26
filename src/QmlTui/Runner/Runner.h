@@ -31,6 +31,7 @@ class Item;
 class RunnerBridge;
 class RunnerHardWatchdog;
 class RunnerInteractiveReader;
+struct InteractiveCommandOutput;
 struct RunnerInteractiveState;
 class Terminal;
 class TerminalEngine;
@@ -378,6 +379,19 @@ private:
     void handleInteractiveEof();
     void drainInteractiveQueue();
     void processInteractiveLine(const QByteArray& line);
+    bool dispatchInteractiveInput(const QString& cmd, const QJsonObject& args, QString* argError);
+    bool dispatchInteractiveWaitOrExpect(const QString& cmd, const QJsonObject& args,
+                                         QString* argError);
+    bool dispatchInteractiveQueryOrControl(const QString& cmd, const QJsonObject& args,
+                                           int commandTimeoutMs, InteractiveCommandOutput* output,
+                                           QString* argError);
+    void dispatchInteractiveCommand(const QString& cmd, const QJsonObject& args,
+                                    int commandTimeoutMs, InteractiveCommandOutput* output);
+    QJsonObject buildInteractiveReply(const QJsonValue& id, const QString& cmd,
+                                      const QJsonObject& args, const QJsonObject& include,
+                                      int frameCountBefore, bool ok, const QString& errorMessage,
+                                      const InteractiveCommandOutput& output, int scrollbackFromRow,
+                                      QString* frameAfterOut, bool* updateLastFrameOut);
     void finalizeInteractiveArtifacts();
     void emitInteractiveMessage(const QJsonObject& message) const;
     void emitLiveFrameEvent();

@@ -103,6 +103,7 @@ private:
 namespace {
 
 using runner_detail::conditionPollIntervalMs;
+using runner_detail::environmentFlagEnabled;
 using runner_detail::maximumScenarioTimeoutMs;
 using runner_detail::maximumTimeoutMs;
 using runner_detail::minimumTimeoutMs;
@@ -143,11 +144,6 @@ static RunnerAutoHook s_autoHookRegistration;
 // factory below before the Terminal exists; a QPointer because the engine's
 // device owns it.
 QPointer<MemoryTerminalBackend> s_recordingBackend;
-
-bool environmentFlagEnabled(const char* name) {
-    const QByteArray value = qgetenv(name).trimmed().toLower();
-    return !value.isEmpty() && value != "0" && value != "false" && value != "off";
-}
 
 bool environmentRequestsScenario() {
     return !qgetenv("QMLTUI_RUNNER_SCRIPT").trimmed().isEmpty() ||
@@ -611,12 +607,12 @@ bool Runner::installJavaScriptFacade() {
                         optional: [["occurrence", 0], ["button", "left"], ["modifiers", []]] },
         hoverText:    { required: 1,
                         optional: [["occurrence", 0], ["modifiers", []]] },
-        waitForFrame: { required: 0, optional: [["timeout", 2000]] },
-        expectRepaint:{ required: 0, optional: [["timeout", 2000]] },
-        waitForText:  { required: 1, optional: [["timeout", 2000]] },
-        waitForRegex: { required: 1, optional: [["timeout", 2000]] },
-        waitForCondition: { required: 1, optional: [["timeout", 2000]] },
-        waitForItem:  { required: 1, optional: [["timeout", 2000]] },
+        waitForFrame: { required: 0, optional: [["timeout", opTimeout]] },
+        expectRepaint:{ required: 0, optional: [["timeout", opTimeout]] },
+        waitForText:  { required: 1, optional: [["timeout", opTimeout]] },
+        waitForRegex: { required: 1, optional: [["timeout", opTimeout]] },
+        waitForCondition: { required: 1, optional: [["timeout", opTimeout]] },
+        waitForItem:  { required: 1, optional: [["timeout", opTimeout]] },
         itemTree:     { required: 0, optional: [["includeHidden", false]] },
         expectText:   { required: 1, optional: [["timeout", -1]] },
         expectNoText: { required: 1, optional: [["timeout", -1]] },
@@ -627,7 +623,7 @@ bool Runner::installJavaScriptFacade() {
         expectStyled: { required: 1, optional: [["timeout", -1]] },
         expectRegionSnapshot: { required: 5, optional: [["timeout", -1]] },
         scrollbackText: { required: 0, optional: [["fromRow", 0]] },
-        waitForScrollbackText: { required: 1, optional: [["timeout", 2000]] },
+        waitForScrollbackText: { required: 1, optional: [["timeout", opTimeout]] },
         expectScrollbackText: { required: 1, optional: [["timeout", -1]] },
         expectNoScrollbackText: { required: 1, optional: [["timeout", -1]] },
         captureScrollback: { required: 1, optional: [["fromRow", 0]] },
@@ -663,12 +659,14 @@ bool Runner::installJavaScriptFacade() {
             }));
             signature.optional.forEach(function(entry) {
                 call.push(Object.prototype.hasOwnProperty.call(options, entry[0])
+                          && options[entry[0]] !== undefined
                           ? options[entry[0]] : entry[1]);
             });
         } else {
             signature.optional.forEach(function(entry, index) {
                 const position = signature.required + index;
-                call.push(position < args.length ? args[position] : entry[1]);
+                call.push(position < args.length && args[position] !== undefined
+                          ? args[position] : entry[1]);
             });
         }
         return call;
@@ -704,7 +702,8 @@ bool Runner::installJavaScriptFacade() {
         return options;
     };
     const optionValue = function(options, key, fallback) {
-        return Object.prototype.hasOwnProperty.call(options, key) ? options[key] : fallback;
+        return Object.prototype.hasOwnProperty.call(options, key) && options[key] !== undefined
+            ? options[key] : fallback;
     };
     const makeRegion = function(x, y, width, height) {
         const bounds = "[" + x + "," + y + "," + width + "," + height + "]";
@@ -734,7 +733,7 @@ bool Runner::installJavaScriptFacade() {
             composite("region.expectNoText", function() {
                 const opts = validateRegionOptions("region.expectNoText", options, ["timeout"]);
                 nativeRunner.waitForFrame(optionValue(opts, "timeout", opTimeout));
-                if (nativeRunner.regionText(x, y, width, height).includes(text)) {
+                if (!text || nativeRunner.regionText(x, y, width, height).includes(text)) {
                     nativeRunner.fail("Expected region " + bounds
                                       + " not to contain \"" + text + "\"");
                 }
@@ -743,9 +742,13 @@ bool Runner::installJavaScriptFacade() {
         region.waitForText = function(text, options) {
             composite("region.waitForText", function() {
                 const opts = validateRegionOptions("region.waitForText", options, ["timeout"]);
+                if (!text) {
+                    nativeRunner.fail("Text conditions require a non-empty string");
+                    return;
+                }
                 nativeRunner.waitForCondition(function() {
                     return nativeRunner.regionText(x, y, width, height).includes(text);
-                }, optionValue(opts, "timeout", 2000));
+                }, optionValue(opts, "timeout", opTimeout));
             });
         };
         region.expectSnapshot = function(path, options) {
@@ -1072,7 +1075,7 @@ void Runner::resize(int columns, int rows) {
         return frame->height() == rows;
     };
 
-    if (m_cast && m_cast->isOpen() && !m_cast->isPaused()) {
+    if (viewportChanged && m_cast && m_cast->isOpen() && !m_cast->isPaused()) {
         drainCast();
         m_cast->resize(Clock::instance()->elapsed(), columns, rows);
     }
@@ -1415,7 +1418,8 @@ void Runner::startRecording(const QString& relativePath, int maxIdleMs) {
     }
     armRecordingCapabilities();
     QString pathError;
-    if (resolveArtifactPath(relativePath, &pathError).isEmpty()) {
+    const QString resolvedPath = resolveArtifactPath(relativePath, &pathError);
+    if (resolvedPath.isEmpty()) {
         failScenario(pathError);
         return;
     }
@@ -1424,7 +1428,7 @@ void Runner::startRecording(const QString& relativePath, int maxIdleMs) {
     // opens with a full repaint instead.
     s_recordingBackend->clearOutput();
     QString error;
-    if (!openCast(relativePath, &error, maxIdleMs)) {
+    if (!openCast(resolvedPath, &error, maxIdleMs)) {
         failScenario(error);
         return;
     }

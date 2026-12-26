@@ -6,6 +6,7 @@
 
 namespace qmltui::runner_cli {
 
+// Metadata snapshot for one active session daemon in the local registry.
 struct SessionInfo {
     QString id;
     QString socketName;

@@ -3,6 +3,8 @@
 // Internal: interactive NDJSON stdio reader and session state for Runner.
 
 #include <QByteArray>
+#include <QJsonObject>
+#include <QJsonValue>
 #include <QList>
 #include <QPointer>
 #include <QString>
@@ -13,6 +15,16 @@
 namespace qmltui {
 
 class Runner;
+
+// Carries side outputs produced while dispatching one interactive command
+// (return value, precomputed item tree, or precomputed scrollback text).
+struct InteractiveCommandOutput {
+    QJsonValue resultValue = QJsonValue::Undefined;
+    QJsonObject computedTree;
+    QString precomputedScrollback;
+    int precomputedScrollbackFromRow = 0;
+    bool hasPrecomputedScrollback = false;
+};
 
 // Reads newline-delimited commands from standard input on a background thread
 // and forwards each complete line (and EOF) onto Runner on the Qt main thread.

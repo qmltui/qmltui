@@ -4,9 +4,9 @@
 #include <QmlTui/Core/Engine/Renderer.h>
 #include <QmlTui/Core/Engine/TerminalEngine.h>
 #include <QmlTui/Core/Primitives/TextGridBuffer.h>
+#include <QmlTui/Core/Primitives/UnicodeText.h>
 
 #include <QHash>
-#include <QTextBoundaryFinder>
 #include <algorithm>
 
 namespace qmltui {
@@ -109,9 +109,9 @@ bool parseMouseButton(const QString& name, int* button, QString* error) {
 
 bool isSingleGrapheme(const QString& text) {
     if (text.isEmpty()) return false;
-    QTextBoundaryFinder finder(QTextBoundaryFinder::Grapheme, text);
-    finder.setPosition(0);
-    return finder.toNextBoundary() == text.size();
+    GraphemeIterator it(text);
+    GraphemeRef cluster;
+    return it.next(cluster) && !it.next(cluster);
 }
 
 } // namespace runner_detail

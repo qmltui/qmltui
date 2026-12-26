@@ -33,8 +33,34 @@ int printCliError(const QString& message, bool json = false,
 // kill() if it does not exit promptly.
 void terminateProcess(QProcess& process, bool closeWriteChannel = true);
 
+// Shared QMLTUI_RUNNER_* environment fields populated for both single-shot and
+// interactive child launches.
+struct CommonRunnerEnv {
+    int columns = 80;
+    int rows = 24;
+    bool setColumns = true;
+    bool setRows = true;
+    QString clock = QStringLiteral("real");
+    int operationTimeoutMs = 2000;
+    QString artifactDir;
+    QString handshakePath;
+    QString handshakeToken;
+    bool live = false;
+    QString recordPath;
+    int recordMaxIdleMs = 0;
+    bool enableDirtyPaintDebug = true;
+};
+
 // Removes any inherited QMLTUI_RUNNER_* variables from env.
 void scrubRunnerEnvironment(QProcessEnvironment& env);
+
+// Scrubs inherited QMLTUI_RUNNER_* variables from env and inserts the common
+// Runner launch configuration, handshake fields, and logging settings.
+void applyCommonRunnerEnvironment(QProcessEnvironment& env, const CommonRunnerEnv& config);
+
+// Verifies that an activation handshake JSON object matches protocolVersion 1,
+// the expected random token, and the launched child PID.
+bool validateHandshakeAck(const QJsonObject& ack, const QString& expectedToken, qint64 expectedPid);
 
 // Validates that rawPath is a non-empty relative path without parent traversal
 // or Qt resource prefix, writing the /-normalized path to normalizedPath.

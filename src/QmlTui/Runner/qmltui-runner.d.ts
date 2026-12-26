@@ -108,7 +108,7 @@ interface QmlTuiItemNode extends QmlTuiRect {
     focus: boolean;
     activeFocus: boolean;
     inViewport: boolean;
-    focusPolicy?: string;
+    focusPolicy?: "TabFocus" | "ClickFocus" | "StrongFocus" | "WheelFocus";
     state?: string;
     clip?: boolean;
     text?: string;
@@ -321,7 +321,7 @@ interface Runner {
     expectScrollbackSnapshot(snapshotRelativePath: string,
                              options?: QmlTuiScrollbackOptions & QmlTuiTimeoutOptions): void;
 
-    /** Starts an asciicast at an artifact path (needs QMLTUI_RUNNER_RECORD); closes any open one and opens with a full repaint. */
+    /** Starts an asciicast at an artifact path (armed by QMLTUI_RUNNER_RECORD or interactive sessions); closes any open one and opens with a full repaint. */
     startRecording(relativePath: string, maxIdleMs?: number): void;
     startRecording(relativePath: string, options?: QmlTuiRecordOptions): void;
     /** Freezes timestamp accumulation and frame capture on the active recording until resumeRecording(). */

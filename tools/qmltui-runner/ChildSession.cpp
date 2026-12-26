@@ -308,34 +308,22 @@ bool ChildSession::start(const LaunchConfig& config, QJsonObject* readyInfo, QSt
     QProcessEnvironment env = config.environment.isEmpty()
                                   ? QProcessEnvironment::systemEnvironment()
                                   : config.environment;
-    scrubRunnerEnvironment(env);
-    const auto setRunnerEnv = [&](const QString& key, const QString& value) {
-        env.insert(QStringLiteral("QMLTUI_RUNNER_") + key, value);
-    };
-    setRunnerEnv(QStringLiteral("INTERACTIVE"), QStringLiteral("1"));
-    setRunnerEnv(QStringLiteral("SESSION_TOKEN"), sessionToken);
-    setRunnerEnv(QStringLiteral("COLUMNS"), QString::number(config.columns));
-    setRunnerEnv(QStringLiteral("ROWS"), QString::number(config.rows));
-    setRunnerEnv(QStringLiteral("CLOCK"), config.clock);
-    setRunnerEnv(QStringLiteral("OPERATION_TIMEOUT_MS"),
-                 QString::number(config.operationTimeoutMs));
-    setRunnerEnv(QStringLiteral("ARTIFACT_DIR"), config.artifactDir);
-    setRunnerEnv(QStringLiteral("HANDSHAKE_PATH"), handshakePath);
-    setRunnerEnv(QStringLiteral("HANDSHAKE_TOKEN"), handshakeToken);
-    setRunnerEnv(QStringLiteral("LIVE"), QStringLiteral("0"));
-    if (config.liveStream) setRunnerEnv(QStringLiteral("LIVE_STREAM"), QStringLiteral("1"));
-    if (!config.recordPath.isEmpty()) {
-        setRunnerEnv(QStringLiteral("RECORD"),
-                     QDir(config.artifactDir).filePath(config.recordPath));
-        if (config.recordMaxIdleMs > 0) {
-            setRunnerEnv(QStringLiteral("RECORD_MAX_IDLE_MS"),
-                         QString::number(config.recordMaxIdleMs));
-        }
-    }
-
-    env.insert(QStringLiteral("QT_FORCE_STDERR_LOGGING"), QStringLiteral("1"));
-    if (!env.contains(QStringLiteral("QMLTUI_DEBUG_PAINT_DIRTY")))
-        env.insert(QStringLiteral("QMLTUI_DEBUG_PAINT_DIRTY"), QStringLiteral("1"));
+    CommonRunnerEnv envConfig;
+    envConfig.columns = config.columns;
+    envConfig.rows = config.rows;
+    envConfig.clock = config.clock;
+    envConfig.operationTimeoutMs = config.operationTimeoutMs;
+    envConfig.artifactDir = config.artifactDir;
+    envConfig.handshakePath = handshakePath;
+    envConfig.handshakeToken = handshakeToken;
+    envConfig.live = false;
+    envConfig.recordPath = config.recordPath;
+    envConfig.recordMaxIdleMs = config.recordMaxIdleMs;
+    applyCommonRunnerEnvironment(env, envConfig);
+    env.insert(QStringLiteral("QMLTUI_RUNNER_INTERACTIVE"), QStringLiteral("1"));
+    env.insert(QStringLiteral("QMLTUI_RUNNER_SESSION_TOKEN"), sessionToken);
+    if (config.liveStream)
+        env.insert(QStringLiteral("QMLTUI_RUNNER_LIVE_STREAM"), QStringLiteral("1"));
 
     m_process.setProcessEnvironment(env);
     if (!config.workingDirectory.isEmpty()) m_process.setWorkingDirectory(config.workingDirectory);
@@ -363,9 +351,7 @@ bool ChildSession::start(const LaunchConfig& config, QJsonObject* readyInfo, QSt
             return;
         }
         const QJsonObject ack = readJsonObjectFile(handshakePath);
-        if (ack.value(QStringLiteral("protocolVersion")).toInt(-1) != 1 ||
-            ack.value(QStringLiteral("token")).toString() != handshakeToken ||
-            ack.value(QStringLiteral("pid")).toInteger(-1) != m_pid) {
+        if (!validateHandshakeAck(ack, handshakeToken, m_pid)) {
             handshakeInvalid = true;
             return;
         }
@@ -583,7 +569,8 @@ QJsonObject ChildSession::executeCommand(const QString& cmd, const QJsonObject& 
 
         if (m_exited) {
             const bool cleanExit = (m_exitStatus == QProcess::NormalExit && m_exitCode == 0);
-            if (cleanExit) recordStepIfExportable(cmd, args);
+            if (cleanExit && args.value(QStringLiteral("record")).toBool(true))
+                recordStepIfExportable(cmd, args);
             QJsonObject exitReply{{QStringLiteral("ok"), cleanExit},
                                   {QStringLiteral("exited"), true},
                                   {QStringLiteral("exitCode"), m_exitCode},
@@ -684,6 +671,11 @@ QJsonObject ChildSession::stop() {
 }
 
 int runInteractiveStdioMode(const ChildSession::LaunchConfig& config) {
+    // Detach std::cin from stdio FILE* locking before any stdio I/O or
+    // reader-thread creation so a detached reader blocked on stdin cannot
+    // deadlock process exit during stdio stream flushing.
+    std::ios::sync_with_stdio(false);
+
     ChildSession session;
     QJsonObject ready;
     QString err;
@@ -693,10 +685,6 @@ int runInteractiveStdioMode(const ChildSession::LaunchConfig& config) {
     }
 
     writeStdioJsonLine(ready);
-
-    // Detach std::cin from stdio FILE* locking so a detached reader blocked on
-    // stdin cannot deadlock process exit during stdio stream flushing.
-    std::ios::sync_with_stdio(false);
 
     QEventLoop loop;
     auto state = std::make_shared<InteractiveStdioState>();

@@ -25,7 +25,7 @@ Terminal {
         }
 
         Text {
-            text: "Custom C++ Item painting 3x3 block glyphs into TextGridBuffer. Press Q or Esc to quit."
+            text: "Custom C++ Item painting 3x3 block glyphs. Press Q or Esc to quit."
             dim: true
         }
 

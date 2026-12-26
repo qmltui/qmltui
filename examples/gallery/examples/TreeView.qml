@@ -71,10 +71,6 @@ Column {
                     }
                 ]
             }
-            onNodeActivated: path => {
-                treeDemo.selected = path;
-            }
-
             // Custom row delegate receiving depth, expanded, and current state
             delegate: Row {
                 id: node
@@ -99,6 +95,10 @@ Column {
                     color: node.current ? "#00ff66" : "#c9d1d9"
                     bold: node.current
                 }
+            }
+
+            onNodeActivated: path => {
+                treeDemo.selected = path;
             }
         }
     }

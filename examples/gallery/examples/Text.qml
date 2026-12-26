@@ -71,7 +71,7 @@ Column {
 
     // Inline HTML subset formatting
     Text {
-        text: "<b>rich</b> text with <font color='#f87171'>colour</font> and <i>emphasis</i>"
+        text: "<b>rich</b> text with <font color='#f87171'>color</font> and <i>emphasis</i>"
         textFormat: Text.RichText
     }
 
@@ -138,5 +138,12 @@ Column {
         text: "right aligned in 40 cells"
         horizontalAlignment: Qt.AlignRight
         color: "#8b949e"
+    }
+
+    Text {
+        width: 40
+        wrapMode: Text.WordWrap
+        text: "WordWrap breaks long terminal lines cleanly at word boundaries."
+        color: "#c9d1d9"
     }
 }

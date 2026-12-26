@@ -6,8 +6,10 @@ import QmlTui
 // roles the way QStyledItemDelegate does in Qt Widgets: decoration glyph,
 // check box, foreground and background colors, text alignment, and a dimmed
 // look for disabled items. Works as the delegate of ListView, GridView,
-// Repeater, TableView, and TreeView. toggle() flips Qt::CheckStateRole
-// through the model's setData() when the item is user-checkable.
+// Repeater, TableView, and TreeView. Clicking a delegate (or pressing Space
+// when the delegate itself holds focus) calls toggle(), flipping
+// Qt::CheckStateRole through the model's setData(). Inside ListView, Space
+// and Return are handled by ListView.itemActivated.
 Item {
     id: delegate
 
@@ -56,6 +58,11 @@ Item {
     height: 1
     enabled: itemEnabled
 
+    Keys.onPressed: event => {
+        if (event.key === Qt.Key_Space && delegate.toggle())
+            event.accepted = true;
+    }
+
     Rectangle {
         anchors.fill: parent
         visible: delegate.background !== "" && !delegate.current
@@ -71,11 +78,6 @@ Item {
         bold: delegate.current
         reversed: delegate.current
         horizontalAlignment: delegate.alignment === "right" ? Qt.AlignRight : delegate.alignment === "center" ? Qt.AlignHCenter : Qt.AlignLeft
-    }
-
-    Keys.onPressed: event => {
-        if (event.key === Qt.Key_Space && delegate.toggle())
-            event.accepted = true;
     }
 
     MouseArea {

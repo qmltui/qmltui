@@ -12,7 +12,6 @@ Terminal {
     }
 
     Panel {
-        id: root
         anchors.centerIn: parent
         width: 64
         height: 19
@@ -118,22 +117,22 @@ Terminal {
                 StatusBadge {
                     variant: "filled"
                     status: "success"
-                    text: " ACTIVE "
+                    text: "ACTIVE"
                 }
                 StatusBadge {
                     variant: "filled"
                     status: "warning"
-                    text: " PAUSED "
+                    text: "PAUSED"
                 }
                 StatusBadge {
                     variant: "filled"
                     status: "error"
-                    text: " FAILED "
+                    text: "FAILED"
                 }
                 StatusBadge {
                     variant: "filled"
                     status: "info"
-                    text: " BUSY "
+                    text: "BUSY"
                 }
             }
         }

@@ -6,8 +6,6 @@ import QmlTui
 // a ListView with StandardItemDelegate, and TableView and TreeView with
 // their built-in painters. Toggling a check box updates all three.
 Terminal {
-    id: root
-
     Keys.onPressed: event => {
         if (event.key === Qt.Key_Q || event.key === Qt.Key_Escape) {
             Qt.quit();

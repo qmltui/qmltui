@@ -13,5 +13,4 @@ function main(app) {
     app.expectText("Button.qml");
     app.sleep(900);
     app.captureText("tree_view.txt");
-    app.stopRecording();
 }

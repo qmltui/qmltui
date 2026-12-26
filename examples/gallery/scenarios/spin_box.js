@@ -15,5 +15,4 @@ function main(app) {
     app.expectText("workers=6  port=7980  timeout=35 s");
     app.sleep(800);
     app.captureText("spin_box.txt");
-    app.stopRecording();
 }

@@ -18,5 +18,4 @@ function main(app) {
     app.expectText("state: (base)");
     app.sleep(800);
     app.captureText("states.txt");
-    app.stopRecording();
 }

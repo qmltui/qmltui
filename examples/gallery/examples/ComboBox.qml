@@ -6,8 +6,6 @@ import QmlTui.Controls
 // ComboBox: Default inline selector, role-bound ListModel (QAbstractItemModel),
 // and custom-styled ComboBox using border, contentItem, and indicator slots.
 Column {
-    id: comboDemo
-
     anchors.centerIn: parent
     spacing: 1
 

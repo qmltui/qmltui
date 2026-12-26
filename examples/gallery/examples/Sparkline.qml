@@ -7,8 +7,8 @@ import QmlTui.Controls
 Column {
     id: sparkDemo
 
-    property var cpu: []
-    property var net: []
+    property list<real> cpu: []
+    property list<real> net: []
     property int tick: 0
 
     anchors.centerIn: parent

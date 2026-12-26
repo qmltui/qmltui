@@ -9,5 +9,4 @@ function main(app) {
     app.expectText("retrying upstream");
     app.sleep(900);
     app.captureText("tab_bar.txt");
-    app.stopRecording();
 }

@@ -66,7 +66,7 @@ Column {
         Button {
             text: "Copy Token"
             textColor: "#f59e0b"
-            onClicked: Clipboard.copy("qtui_live_9f8a7b6c5d4e")
+            onClicked: Clipboard.copy("qmltui_live_9f8a7b6c5d4e")
         }
     }
 

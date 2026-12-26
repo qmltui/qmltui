@@ -9,23 +9,22 @@ Column {
     id: capDemo
 
     readonly property Terminal term: hostTerminal()
-    readonly property var caps: term ? term.capabilities : null
-    readonly property color fgColor: (caps && caps.defaultForegroundColor.valid) ? caps.defaultForegroundColor : QmlTui.defaultColor
+    readonly property color fgColor: (term && term.capabilities.defaultForegroundColor.valid) ? term.capabilities.defaultForegroundColor : QmlTui.defaultColor
     readonly property color accentCyan: {
-        if (caps) {
-            if (caps.ansiColor(14).valid)
-                return caps.ansiColor(14);
-            if (caps.ansiColor(6).valid)
-                return caps.ansiColor(6);
+        if (term) {
+            if (term.capabilities.ansiColor(14).valid)
+                return term.capabilities.ansiColor(14);
+            if (term.capabilities.ansiColor(6).valid)
+                return term.capabilities.ansiColor(6);
         }
         return QmlTui.ansi(14);
     }
     readonly property color accentGreen: {
-        if (caps) {
-            if (caps.ansiColor(10).valid)
-                return caps.ansiColor(10);
-            if (caps.ansiColor(2).valid)
-                return caps.ansiColor(2);
+        if (term) {
+            if (term.capabilities.ansiColor(10).valid)
+                return term.capabilities.ansiColor(10);
+            if (term.capabilities.ansiColor(2).valid)
+                return term.capabilities.ansiColor(2);
         }
         return QmlTui.ansi(10);
     }
@@ -90,6 +89,8 @@ Column {
 
     anchors.centerIn: parent
     spacing: 1
+    focusPolicy: Qt.StrongFocus
+    focus: true
 
     Component.onCompleted: {
         if (capDemo.term)
@@ -113,45 +114,51 @@ Column {
         spacing: 0
 
         Text {
-            text: "Terminal Program:    " + ((capDemo.caps && capDemo.caps.termProgram) ? capDemo.caps.termProgram : "unknown")
+            text: "Terminal Program:    " + ((capDemo.term && capDemo.term.capabilities.termProgram) ? capDemo.term.capabilities.termProgram : "unknown")
             color: capDemo.fgColor
         }
 
         Text {
-            text: "Color Resolution:    " + (capDemo.caps ? capDemo.caps.colorDepth : "unknown")
+            text: "Color Resolution:    " + (capDemo.term ? capDemo.term.capabilities.colorDepth : "unknown")
             color: capDemo.accentGreen
         }
 
         Text {
-            text: "Synchronized Output: " + (capDemo.caps && capDemo.caps.syncOutput ? "Supported" : "Unsupported")
+            text: "Synchronized Output: " + (capDemo.term && capDemo.term.capabilities.syncOutput ? "Supported" : "Unsupported")
             color: capDemo.fgColor
         }
 
         Text {
-            text: "Kitty Keyboard:      " + (capDemo.caps && capDemo.caps.kittyKeyboard ? "Supported" : "Unsupported")
+            text: "Kitty Keyboard:      " + (capDemo.term && capDemo.term.capabilities.kittyKeyboard ? "Supported" : "Unsupported")
             color: capDemo.fgColor
         }
 
         Text {
-            text: "Kitty Graphics:      " + (capDemo.caps && capDemo.caps.kittyGraphics ? "Supported" : "Unsupported")
+            text: "Kitty Graphics:      " + (capDemo.term && capDemo.term.capabilities.kittyGraphics ? "Supported" : "Unsupported")
             color: capDemo.fgColor
         }
 
         Text {
-            text: "Sixel Graphics:      " + (capDemo.caps && capDemo.caps.sixelGraphics ? "Supported" : "Unsupported")
+            text: "Sixel Graphics:      " + (capDemo.term && capDemo.term.capabilities.sixelGraphics ? "Supported" : "Unsupported")
             color: capDemo.fgColor
         }
 
         Text {
-            spans: capDemo.colorSwatchSpans("Default Foreground:  ", capDemo.caps ? capDemo.caps.defaultForegroundColor : null)
+            spans: capDemo.colorSwatchSpans("Default Foreground:  ", capDemo.term ? capDemo.term.capabilities.defaultForegroundColor : null)
         }
 
         Text {
-            spans: capDemo.colorSwatchSpans("Default Background:  ", capDemo.caps ? capDemo.caps.defaultBackgroundColor : null)
+            spans: capDemo.colorSwatchSpans("Default Background:  ", capDemo.term ? capDemo.term.capabilities.defaultBackgroundColor : null)
         }
 
         Text {
-            spans: capDemo.paletteSpans(capDemo.caps)
+            spans: capDemo.paletteSpans(capDemo.term ? capDemo.term.capabilities : null)
         }
+    }
+
+    Text {
+        text: "Press R to re-query terminal colors."
+        color: capDemo.fgColor
+        dim: true
     }
 }

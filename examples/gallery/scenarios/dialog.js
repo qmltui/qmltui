@@ -15,5 +15,4 @@ function main(app) {
     app.expectText("Deleted report.pdf");
     app.sleep(900);
     app.captureText("dialog.txt");
-    app.stopRecording();
 }

@@ -5,8 +5,6 @@ import QmlTui
 // A tree whose branches load on first expansion. The status line counts the
 // fetchMore() calls the TreeView issued; nothing is fetched until you expand.
 Terminal {
-    id: root
-
     Keys.onPressed: event => {
         if (event.key === Qt.Key_Q || event.key === Qt.Key_Escape) {
             Qt.quit();

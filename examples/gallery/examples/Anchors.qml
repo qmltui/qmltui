@@ -12,7 +12,7 @@ Column {
     spacing: 1
 
     Text {
-        text: "Items attach their edges (top, bottom, left, right) to sibling or parent AnchorLines."
+        text: "Attach edges (top, bottom, left, right) to sibling or parent AnchorLines."
         color: "#8b949e"
     }
 
@@ -65,6 +65,7 @@ Column {
 
         // Main pane stretches dynamically between sidebar.right and parent.right
         Rectangle {
+            id: contentPane
             anchors {
                 top: header.bottom
                 bottom: parent.bottom
@@ -87,7 +88,7 @@ Column {
                 }
 
                 Text {
-                    text: "Width auto-resizes to " + (56 - sidebar.width - 1) + " cols"
+                    text: "Width auto-resizes to " + contentPane.width + " cols"
                     color: "#8b949e"
                 }
             }

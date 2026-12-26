@@ -15,7 +15,17 @@ QtObject {
     property color commentColor: "#888888"
     property color searchBgColor: "yellow"
 
-    property TextArea _activeTarget: null
+    readonly property QtObject _private: QtObject {
+        id: d
+        property TextArea previousTarget: null
+    }
+
+    readonly property Connections _targetConnections: Connections {
+        target: root.target
+        function onTextChanged() {
+            root.rehighlight();
+        }
+    }
 
     readonly property var _keywords: ({
             "pragma": true,
@@ -255,23 +265,18 @@ QtObject {
     }
 
     onTargetChanged: {
-        if (_activeTarget && _activeTarget !== target) {
-            _activeTarget.textChanged.disconnect(root.rehighlight);
-            _activeTarget.clearHighlightLayer("syntax");
-            _activeTarget.clearHighlightLayer("search");
+        if (d.previousTarget && d.previousTarget !== target) {
+            d.previousTarget.clearHighlightLayer("syntax");
+            d.previousTarget.clearHighlightLayer("search");
         }
-        _activeTarget = target;
-        if (_activeTarget) {
-            _activeTarget.textChanged.connect(root.rehighlight);
-        }
+        d.previousTarget = target;
         root.rehighlight();
     }
 
     Component.onDestruction: {
-        if (_activeTarget) {
-            _activeTarget.textChanged.disconnect(root.rehighlight);
-            _activeTarget.clearHighlightLayer("syntax");
-            _activeTarget.clearHighlightLayer("search");
+        if (d.previousTarget) {
+            d.previousTarget.clearHighlightLayer("syntax");
+            d.previousTarget.clearHighlightLayer("search");
         }
     }
 

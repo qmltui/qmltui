@@ -60,7 +60,6 @@ Column {
     }
 
     GridLayout {
-        id: grid
         width: 48
         height: 3
         columns: 4

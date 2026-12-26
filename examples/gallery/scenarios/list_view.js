@@ -12,5 +12,4 @@ function main(app) {
     app.expectText("Current: Margaret Hamilton");
     app.sleep(900);
     app.captureText("list_view.txt");
-    app.stopRecording();
 }

@@ -10,10 +10,16 @@ ColumnLayout {
 
     function wave(w, h) {
         const pts = [];
-        for (let x = 0; x < w; ++x) {
+        const padX = 4;
+        const padY = 4;
+        const spanX = Math.max(1, w - padX * 2);
+        const spanY = Math.max(1, h - padY * 2);
+        for (let x = padX; x <= w - padX - 1; ++x) {
+            const norm = (x - padX) / spanX;
+            const rawY = Math.floor(padY + spanY / 2 + Math.sin(norm * Math.PI * 4 + canvasDemo.t) * spanY * 0.35);
             pts.push({
                 x: x,
-                y: Math.floor(h / 2 + Math.sin(x / w * Math.PI * 4 + canvasDemo.t) * h * 0.35)
+                y: Math.max(padY, Math.min(h - padY - 1, rawY))
             });
         }
         return pts;

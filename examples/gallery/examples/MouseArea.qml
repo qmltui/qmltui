@@ -1,7 +1,7 @@
 pragma ComponentBehavior: Bound
 import QmlTui
 
-// MouseArea: Captures mouse clicks, right-clicks, press states, and pointer hover.
+// MouseArea: Captures mouse clicks, right-clicks, press states, hover, and wheel.
 Column {
     id: mouseDemo
 
@@ -10,6 +10,7 @@ Column {
     property int pointerY: 4
     property int pinX: -1
     property int pinY: -1
+    property int wheelTotal: 0
 
     function syncPointer() {
         pointerX = Math.max(1, Math.min(pad.width - 2, area.mouseX));
@@ -23,7 +24,7 @@ Column {
     focus: true
 
     Text {
-        text: "Move or click inside the box to track the cursor:"
+        text: "Move, click, or scroll wheel inside the box to track the pointer:"
         color: "#8b949e"
     }
 
@@ -64,7 +65,6 @@ Column {
 
         // Live cursor marker that follows mouse movements
         Text {
-            id: cursorMarker
             x: mouseDemo.pointerX
             y: mouseDemo.pointerY
             text: area.pressed ? "◉" : "┼"
@@ -98,6 +98,12 @@ Column {
                 mouseDemo.pinX = Math.max(1, Math.min(pad.width - 2, event.x));
                 mouseDemo.pinY = Math.max(1, Math.min(pad.height - 2, event.y));
                 mouseDemo.last = name + " click at (" + mouseDemo.pinX + ", " + mouseDemo.pinY + ")";
+                event.accepted = true;
+            }
+            onWheel: event => {
+                const step = event.wheelDeltaY >= 0 ? 1 : -1;
+                mouseDemo.wheelTotal += step;
+                mouseDemo.last = (step > 0 ? "wheel up" : "wheel down") + " (total " + mouseDemo.wheelTotal + ")";
                 event.accepted = true;
             }
         }

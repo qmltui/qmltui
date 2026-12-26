@@ -14,5 +14,4 @@ function main(app) {
     app.expectText("Pinned");
     app.sleep(900);
     app.captureText("button.txt");
-    app.stopRecording();
 }

@@ -11,6 +11,7 @@ syntax (`statusBar.border.color: ...`).
 ## Running
 
 ```bash
+cmake --build build --target qmltui_independent_states_demo
 ./build/examples/recipes/independent_states/qmltui_independent_states_demo
 
 ctest --test-dir build -R independent_states_scenario --output-on-failure

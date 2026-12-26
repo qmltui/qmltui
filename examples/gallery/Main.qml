@@ -9,8 +9,6 @@ import QmlTui
 //           component example (Enter/Space/click to open, Esc to return).
 Terminal {
     id: root
-    title: showingDemo && current ? "QmlTui Gallery · " + current.file : "QmlTui Gallery"
-    color: (showingDemo && current && current.file === "TerminalCapabilities.qml") ? QmlTui.defaultColor : canvasColor
 
     // Palette aligned with docs/.vitepress/theme/custom.css (.dark)
     readonly property color brandPrimary: "#2cde85"
@@ -40,11 +38,11 @@ Terminal {
     readonly property string standaloneFile: typeof qmltuiStandaloneExample === "string" ? qmltuiStandaloneExample : ""
     readonly property bool standalone: standaloneFile !== ""
     readonly property string initialPageFile: typeof qmltuiGalleryPage === "string" ? qmltuiGalleryPage : ""
-    readonly property var availableFiles: typeof qmltuiAvailableExamples !== "undefined" && qmltuiAvailableExamples !== null && typeof qmltuiAvailableExamples.length === "number" ? qmltuiAvailableExamples : null
+    readonly property list<string> availableFiles: typeof qmltuiAvailableExamples !== "undefined" && qmltuiAvailableExamples !== null && typeof qmltuiAvailableExamples.length === "number" ? qmltuiAvailableExamples : []
     readonly property var exampleSources: typeof qmltuiExampleSources !== "undefined" && qmltuiExampleSources !== null ? qmltuiExampleSources : ({})
     readonly property var scenarioSources: typeof qmltuiScenarioSources !== "undefined" && qmltuiScenarioSources !== null ? qmltuiScenarioSources : ({})
 
-    readonly property var catalog: availableFiles ? allEntries.filter(entry => availableFiles.indexOf(entry.file) >= 0) : allEntries
+    readonly property var catalog: availableFiles.length > 0 ? allEntries.filter(entry => availableFiles.indexOf(entry.file) >= 0) : allEntries
     readonly property var filteredCatalog: {
         const q = searchQuery.trim().toLowerCase();
         if (q === "")
@@ -65,15 +63,15 @@ Terminal {
             badge: "Core",
             accent: "#79c0ff",
             preview: "Bold · Italic · Underline · Wrap",
-            blurb: "Styled terminal text, alignment, and wrapping",
+            blurb: "Styled text, spans, alignment, wrapping",
             file: "Text.qml"
         },
         {
             name: "RichText",
             badge: "Core",
             accent: "#ffa198",
-            preview: "Spans · <b>HTML</b> · <a href>Links</a>",
-            blurb: "Inline styled spans, HTML tags, and clickable links",
+            preview: "<b>HTML</b> · <i>Emphasis</i> · <a>Links</a>",
+            blurb: "HTML tags, inline styles, and links",
             file: "RichText.qml"
         },
         {
@@ -81,7 +79,7 @@ Terminal {
             badge: "Core",
             accent: "#ff7b72",
             preview: "╭─ Rounded ─╮ ╔═ Double ═╗ ▓▓▒▒░░",
-            blurb: "Colored cell boxes, border styles, and gradients",
+            blurb: "Filled boxes, borders, and gradients",
             file: "Rectangle.qml"
         },
         {
@@ -89,7 +87,7 @@ Terminal {
             badge: "Core",
             accent: "#56d4dd",
             preview: "alice█  ·  placeholder  ·  ••••••",
-            blurb: "Single-line text field with placeholder and password mode",
+            blurb: "Single-line field, placeholder, password",
             file: "TextInput.qml"
         },
         {
@@ -97,7 +95,7 @@ Terminal {
             badge: "Core",
             accent: "#d2a8ff",
             preview: "1  import QmlTui    2  Item { }",
-            blurb: "Multi-line text editor with scrolling and selection",
+            blurb: "Multi-line editor with scroll & select",
             file: "TextArea.qml"
         },
         {
@@ -105,7 +103,7 @@ Terminal {
             badge: "Core",
             accent: "#39c5cf",
             preview: "┼ (x: 24, y: 8) · hover & wheel",
-            blurb: "Mouse click, hover, drag, and wheel event handling",
+            blurb: "Mouse click, hover, drag, and wheel",
             file: "MouseArea.qml"
         },
         {
@@ -113,15 +111,15 @@ Terminal {
             badge: "Core",
             accent: "#58a6ff",
             preview: "top: header.bottom · left: sidebar.right",
-            blurb: "Relative edge attachment, centering, and margins",
+            blurb: "Relative edge attachment and margins",
             file: "Anchors.qml"
         },
         {
             name: "Layouts",
             badge: "Core",
             accent: "#2cde85",
-            preview: "RowLayout · ColumnLayout · GridLayout",
-            blurb: "RowLayout, ColumnLayout, and GridLayout sizing",
+            preview: "RowLayout · GridLayout · Row",
+            blurb: "RowLayout, GridLayout, and Row sizing",
             file: "Layouts.qml"
         },
         {
@@ -129,7 +127,7 @@ Terminal {
             badge: "Core",
             accent: "#f2cc60",
             preview: "Page 1 ▸ Page 2 ▸ Page 3 (currentIndex)",
-            blurb: "Indexed page container showing one child item at a time",
+            blurb: "Indexed container showing one page",
             file: "StackLayout.qml"
         },
         {
@@ -137,7 +135,7 @@ Terminal {
             badge: "Core",
             accent: "#7ee787",
             preview: "Keys.onPressed · KeyEvent · modifiers",
-            blurb: "Attached keyboard event handling and KeyEvent inspection",
+            blurb: "Attached keyboard input & KeyEvent",
             file: "Keys.qml"
         },
         {
@@ -145,7 +143,7 @@ Terminal {
             badge: "Core",
             accent: "#d2a8ff",
             preview: "[1] Amber   [2] Mint   [3] Rose",
-            blurb: "Declarative keyboard shortcuts and key sequences",
+            blurb: "Declarative shortcuts & key sequences",
             file: "Shortcut.qml"
         },
         {
@@ -153,7 +151,7 @@ Terminal {
             badge: "Core",
             accent: "#58a6ff",
             preview: "[1] Servers (active)   [2] Actions",
-            blurb: "Scoped keyboard focus container remembering child focus",
+            blurb: "Scoped focus remembering child focus",
             file: "FocusScope.qml"
         },
         {
@@ -161,7 +159,7 @@ Terminal {
             badge: "Core",
             accent: "#f2cc60",
             preview: "[alpha] [beta] [gamma] [delta]",
-            blurb: "Data-driven item instantiation inside positioners",
+            blurb: "Data-driven item instantiation",
             file: "Repeater.qml"
         },
         {
@@ -169,7 +167,7 @@ Terminal {
             badge: "Core",
             accent: "#a5d6ff",
             preview: "Loader { sourceComponent: viewA }",
-            blurb: "Dynamic component loading and view switching",
+            blurb: "Dynamic component loading & switching",
             file: "Loader.qml"
         },
         {
@@ -177,7 +175,7 @@ Terminal {
             badge: "Core",
             accent: "#39c5cf",
             preview: "› Ada Lovelace   Analyst   ★★★★★",
-            blurb: "Scrollable virtualized list with current-item selection",
+            blurb: "Virtualized list with row selection",
             file: "ListView.qml"
         },
         {
@@ -185,7 +183,7 @@ Terminal {
             badge: "Core",
             accent: "#f2cc60",
             preview: "PID   NAME       CPU%   STATE",
-            blurb: "Multi-column tabular view with headers and selection",
+            blurb: "Multi-column table with headers",
             file: "TableView.qml"
         },
         {
@@ -193,7 +191,7 @@ Terminal {
             badge: "Core",
             accent: "#7ee787",
             preview: "▾ src/  ▾ Core/  ▸ Controls/",
-            blurb: "Expandable hierarchical tree with keyboard navigation",
+            blurb: "Expandable tree with key navigation",
             file: "TreeView.qml"
         },
         {
@@ -201,7 +199,7 @@ Terminal {
             badge: "Core",
             accent: "#ffa657",
             preview: "[Tile 1]  [Tile 2]  [Tile 3]",
-            blurb: "Virtualized 2D cell grid with multi-column flow",
+            blurb: "Virtualized 2D cell grid layout",
             file: "GridView.qml"
         },
         {
@@ -209,7 +207,7 @@ Terminal {
             badge: "Core",
             accent: "#58a6ff",
             preview: "Viewport content  ·  scrollbars ▐",
-            blurb: "Scrollable viewport container with scrollbars",
+            blurb: "Scrollable viewport with scrollbars",
             file: "ScrollView.qml"
         },
         {
@@ -217,7 +215,7 @@ Terminal {
             badge: "Core",
             accent: "#7ee787",
             preview: "Modal Overlay  ·  dimmed backdrop",
-            blurb: "Centered overlay surface with backdrop dimming",
+            blurb: "Centered overlay with dimmed backdrop",
             file: "Popup.qml"
         },
         {
@@ -225,7 +223,7 @@ Terminal {
             badge: "Core",
             accent: "#f2cc60",
             preview: "default · QmlTui.ansi(0..7) · #rrggbb",
-            blurb: "SGR default/named colors, ANSI palette, and 24-bit RGB",
+            blurb: "SGR default, ANSI palette, 24-bit RGB",
             file: "Color.qml"
         },
         {
@@ -233,7 +231,7 @@ Terminal {
             badge: "Core",
             accent: "#38bdf8",
             preview: "Horizontal ──► · Vertical │ · 4-Stop",
-            blurb: "Multi-stop horizontal and vertical linear color gradients",
+            blurb: "Multi-stop horizontal/vertical gradients",
             file: "Gradient.qml"
         },
         {
@@ -241,15 +239,15 @@ Terminal {
             badge: "Core",
             accent: "#2cde85",
             preview: "Clipboard.copy(...) · OSC 52 payload",
-            blurb: "System clipboard copy requests and event notifications",
+            blurb: "OSC 52 clipboard copy notifications",
             file: "Clipboard.qml"
         },
         {
             name: "Canvas",
             badge: "Core",
             accent: "#56d4dd",
-            preview: "Braille 2x4  ·  HalfBlock 1x2",
-            blurb: "Sub-cell pixel drawing for lines, shapes, and plots",
+            preview: "Braille 2x4  ·  wave, circle & lines",
+            blurb: "Sub-cell Braille lines, shapes, plots",
             file: "Canvas.qml"
         },
         {
@@ -257,7 +255,7 @@ Terminal {
             badge: "Core",
             accent: "#d2a8ff",
             preview: "● STANDBY ──► ● ONLINE (Transition)",
-            blurb: "Declarative States with animated Transitions",
+            blurb: "Declarative States with Transitions",
             file: "States.qml"
         },
         {
@@ -265,7 +263,7 @@ Terminal {
             badge: "Core",
             accent: "#ff7b72",
             preview: "Linear · OutQuad · OutBounce ───●",
-            blurb: "NumberAnimation and ColorAnimation timelines",
+            blurb: "Number, Property & Color animations",
             file: "Animation.qml"
         },
         {
@@ -273,7 +271,7 @@ Terminal {
             badge: "Core",
             accent: "#56d4dd",
             preview: "Behavior on x { NumberAnimation }",
-            blurb: "Automatic property transitions when values change",
+            blurb: "Automatic animations on value change",
             file: "Behavior.qml"
         },
         {
@@ -281,7 +279,7 @@ Terminal {
             badge: "Core",
             accent: "#58a6ff",
             preview: "TrueColor · SyncOutput · Kitty · Sixel",
-            blurb: "Read-only inspection of host terminal capabilities",
+            blurb: "Read-only host terminal capabilities",
             file: "TerminalCapabilities.qml"
         },
         // 2. Controls (14)
@@ -290,7 +288,7 @@ Terminal {
             badge: "Controls",
             accent: "#2cde85",
             preview: "[ Primary ]  [ Secondary ]  [ Filled ]",
-            blurb: "Push, checkable, and custom-styled terminal buttons",
+            blurb: "Push, checkable, and styled buttons",
             file: "Button.qml"
         },
         {
@@ -298,7 +296,7 @@ Terminal {
             badge: "Controls",
             accent: "#79c0ff",
             preview: "[x] Logging   [ ] Verbose   [ ON] Auto",
-            blurb: "Boolean toggles with default and custom indicators",
+            blurb: "Boolean toggles with custom indicators",
             file: "CheckBox.qml"
         },
         {
@@ -306,7 +304,7 @@ Terminal {
             badge: "Controls",
             accent: "#f2cc60",
             preview: "(•) Fast   ( ) Balanced   ( ) Safe",
-            blurb: "Mutually exclusive choices managed by ButtonGroup",
+            blurb: "Exclusive choices via ButtonGroup",
             file: "RadioButton.qml"
         },
         {
@@ -314,7 +312,7 @@ Terminal {
             badge: "Controls",
             accent: "#2cde85",
             preview: "[ Production          ▾ ]",
-            blurb: "Dropdown selector with inline value and Popup list",
+            blurb: "Dropdown selector with Popup list",
             file: "ComboBox.qml"
         },
         {
@@ -322,7 +320,7 @@ Terminal {
             badge: "Controls",
             accent: "#d2a8ff",
             preview: "[-]    42    [+]   stepSize: 1",
-            blurb: "Numeric stepper with keyboard, click, and wheel control",
+            blurb: "Numeric stepper for keys and mouse",
             file: "SpinBox.qml"
         },
         {
@@ -330,7 +328,7 @@ Terminal {
             badge: "Controls",
             accent: "#d2a8ff",
             preview: "──────●──────────  42 / 100",
-            blurb: "Stepped value track controlled by arrow keys or mouse",
+            blurb: "Stepped track for arrows or mouse",
             file: "Slider.qml"
         },
         {
@@ -338,7 +336,7 @@ Terminal {
             badge: "Controls",
             accent: "#58a6ff",
             preview: "▉▉▉▉▉▉░░░░  64%  ━━━───",
-            blurb: "Determinate and styled progress indicators",
+            blurb: "Determinate & styled progress bars",
             file: "ProgressBar.qml"
         },
         {
@@ -346,7 +344,7 @@ Terminal {
             badge: "Controls",
             accent: "#7ee787",
             preview: "╭─ Title ────────────── info ─╮",
-            blurb: "Titled container frame with header and footer slots",
+            blurb: "Titled frame with header/footer slots",
             file: "Panel.qml"
         },
         {
@@ -354,7 +352,7 @@ Terminal {
             badge: "Controls",
             accent: "#ff7b72",
             preview: "Confirm Action?   [ OK ] [Cancel]",
-            blurb: "Modal confirmation dialog with standard buttons",
+            blurb: "Modal confirmation with std buttons",
             file: "Dialog.qml"
         },
         {
@@ -362,7 +360,7 @@ Terminal {
             badge: "Controls",
             accent: "#f2cc60",
             preview: "Overview  ·  Telemetry  ·  Logs",
-            blurb: "Horizontal tab selector driving multi-page views",
+            blurb: "Horizontal tab selector for pages",
             file: "TabBar.qml"
         },
         {
@@ -370,7 +368,7 @@ Terminal {
             badge: "Controls",
             accent: "#d2a8ff",
             preview: "Page 1 ▸ Page 2 ▸ Page 3 (depth 3)",
-            blurb: "Push/pop navigation stack for multi-step pages",
+            blurb: "Push/pop navigation page stack",
             file: "StackView.qml"
         },
         {
@@ -378,7 +376,7 @@ Terminal {
             badge: "Controls",
             accent: "#ffa657",
             preview: "⠋ Dots   | Line   ▖ Block   [=  ]",
-            blurb: "Animated terminal activity spinner with custom frames",
+            blurb: "Animated spinner with custom frames",
             file: "BusyIndicator.qml"
         },
         {
@@ -386,7 +384,7 @@ Terminal {
             badge: "Controls",
             accent: "#f2cc60",
             preview: "▸ Compile the current project",
-            blurb: "Contextual help popover attached to a target item",
+            blurb: "Contextual help popover on target",
             file: "ToolTip.qml"
         },
         {
@@ -394,7 +392,7 @@ Terminal {
             badge: "Controls",
             accent: "#56d4dd",
             preview: "▁▂▄▆█▆▄▃▅▇█▆▄▂  cpu %",
-            blurb: "Compact inline data trend chart using block glyphs",
+            blurb: "Inline trend chart with block glyphs",
             file: "Sparkline.qml"
         }
     ]
@@ -556,6 +554,9 @@ Terminal {
         root.focus = true;
         ensureVisible();
     }
+
+    title: showingDemo && current ? "QmlTui Gallery · " + current.file : "QmlTui Gallery"
+    color: (showingDemo && current && current.file === "TerminalCapabilities.qml") ? QmlTui.defaultColor : canvasColor
 
     Component.onCompleted: {
         const targetFile = standalone ? standaloneFile : initialPageFile;
@@ -814,7 +815,6 @@ Terminal {
 
     // Main Content Area
     Item {
-        id: bodyArea
         anchors {
             top: root.standalone ? parent.top : header.bottom
             topMargin: root.standalone ? 0 : 1
@@ -825,7 +825,6 @@ Terminal {
 
         // Screen 1: Borderless Component GridView with inline search bar
         Item {
-            id: catalogPanel
             anchors.fill: parent
             visible: !root.showingDemo
 
@@ -847,7 +846,6 @@ Terminal {
             }
 
             Item {
-                id: searchHeaderSlot
                 anchors {
                     right: parent.right
                     rightMargin: 2
@@ -967,7 +965,6 @@ Terminal {
                     height: componentGrid.cellHeight
 
                     Rectangle {
-                        id: tileCard
                         width: Math.max(10, parent.width - 2)
                         height: parent.height - 1
                         clip: true
@@ -1039,7 +1036,6 @@ Terminal {
 
         // Screen 2: Full-Width Example Stage
         MouseArea {
-            id: examplePaneArea
             anchors {
                 fill: parent
                 leftMargin: 1
@@ -1052,7 +1048,6 @@ Terminal {
             }
 
             Item {
-                id: examplePanel
                 anchors.fill: parent
 
                 Item {

@@ -15,5 +15,4 @@ function main(app) {
     app.expectText("Target: Staging  ·  us-east-1 (Virginia)  ·  log=info");
     app.sleep(800);
     app.captureText("combo_box.txt");
-    app.stopRecording();
 }

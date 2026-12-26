@@ -11,19 +11,19 @@ Rectangle {
     property bool showIcon: true
     property string variant: "subtle" // "subtle", "filled", "outlined", "plain"
 
-    property string successColor: "green"
-    property string warningColor: "yellow"
-    property string errorColor: "red"
-    property string infoColor: "cyan"
-    property string badgeColor: ""
-    property string badgeBackgroundColor: ""
+    property color successColor: "green"
+    property color warningColor: "yellow"
+    property color errorColor: "red"
+    property color infoColor: "cyan"
+    property color badgeColor: QmlTui.invalidColor
+    property color badgeBackgroundColor: QmlTui.invalidColor
     property bool bold: true
     property int horizontalPadding: 1
 
     readonly property string resolvedStatus: status.toLowerCase()
 
-    readonly property string activeColor: {
-        if (badgeColor !== "")
+    readonly property color activeColor: {
+        if (badgeColor.valid)
             return badgeColor;
         if (resolvedStatus === "success")
             return successColor;
@@ -53,10 +53,9 @@ Rectangle {
     readonly property string displayText: text !== "" ? text : status.toUpperCase()
 
     color: {
-        if (variant === "filled") {
-            return badgeBackgroundColor !== "" ? badgeBackgroundColor : activeColor;
-        }
-        return badgeBackgroundColor !== "" ? badgeBackgroundColor : "transparent";
+        if (variant === "filled")
+            return badgeBackgroundColor.valid ? badgeBackgroundColor : activeColor;
+        return badgeBackgroundColor.valid ? badgeBackgroundColor : "transparent";
     }
 
     border {
@@ -75,9 +74,6 @@ Rectangle {
     }
     implicitHeight: variant === "outlined" ? 3 : 1
 
-    width: implicitWidth
-    height: implicitHeight
-
     Row {
         id: badgeRow
         anchors.centerIn: parent
@@ -91,7 +87,6 @@ Rectangle {
         }
 
         Text {
-            id: iconText
             visible: control.showIcon && control.resolvedIcon !== ""
             text: control.resolvedIcon
             color: control.variant === "filled" ? "black" : control.activeColor
@@ -99,7 +94,6 @@ Rectangle {
         }
 
         Text {
-            id: labelText
             text: control.displayText
             color: control.variant === "filled" ? "black" : control.activeColor
             bold: control.bold

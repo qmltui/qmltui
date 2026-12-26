@@ -12,5 +12,4 @@ function main(app) {
     app.expectText("Page 2");
     app.sleep(900);
     app.captureText("stack_view.txt");
-    app.stopRecording();
 }

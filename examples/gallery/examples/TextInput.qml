@@ -3,6 +3,10 @@ import QmlTui
 
 // TextInput: Single-line text editor with placeholder, password masking, and regex validation.
 Column {
+    id: inputDemo
+
+    property string submitted: ""
+
     anchors.centerIn: parent
     spacing: 1
 
@@ -32,6 +36,7 @@ Column {
                 focus: true
                 placeholderText: "Your name"
                 color: "#2cde85"
+                onAccepted: inputDemo.submitted = "Submitted name: " + (text.length ? text : "(empty)")
             }
         }
     }
@@ -57,6 +62,7 @@ Column {
                 echoMode: TextInput.Password
                 placeholderText: "secret"
                 color: "#2cde85"
+                onAccepted: inputDemo.submitted = "Submitted password (" + text.length + " chars)"
             }
         }
     }
@@ -83,6 +89,7 @@ Column {
                 validator: /^[0-9]*$/
                 maximumLength: 8
                 color: digitsInput.acceptableInput ? "#2cde85" : "#f87171"
+                onAccepted: inputDemo.submitted = "Submitted digits: " + (text.length ? text : "(empty)")
             }
         }
     }
@@ -90,5 +97,10 @@ Column {
     Text {
         text: "Hello, " + (nameInput.text.length ? nameInput.text : "stranger") + "! Password has " + passwordInput.text.length + " characters."
         color: "#2cde85"
+    }
+
+    Text {
+        text: "Digits: " + (digitsInput.text.length ? digitsInput.text : "none") + (inputDemo.submitted !== "" ? "  ·  " + inputDemo.submitted : "")
+        color: "#58a6ff"
     }
 }

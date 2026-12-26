@@ -19,7 +19,7 @@ void ProgressBar::setValue(double val) {
 void ProgressBar::setBarColor(Color color) {
     if (m_barColor == color) return;
     m_barColor = color;
-    m_resolvedBarColor = m_barColor.isValid() ? m_barColor.argb32() : 0xFF00FF00;
+    m_resolvedBarColor = Color::paintedArgb32(Color::resolve(m_barColor, 0xFF00FF00));
     emit barColorChanged();
     markDirty();
 }
@@ -44,11 +44,11 @@ void ProgressBar::paint(TextGridBuffer& buffer, int absX, int absY,
     // Draw the bar in the middle row of the padding area
     int barY = absY + tp + (availH / 2);
 
-    int fillW = static_cast<int>(m_value * availW);
-
     // Format percentage string e.g. " 99%"
     QString pctText = QString(" %1%").arg(static_cast<int>(m_value * 100));
-    int pctLen = pctText.length();
+    int pctLen = static_cast<int>(pctText.length());
+    int barW = std::max(0, availW - pctLen);
+    int fillW = static_cast<int>(m_value * barW);
 
     for (int dx = 0; dx < availW; ++dx) {
         int cx = absX + lp + dx;

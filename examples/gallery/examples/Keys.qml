@@ -18,7 +18,7 @@ Column {
     focus: true
 
     Keys.onPressed: event => {
-        if (event.key === Qt.Key_Escape || event.key === Qt.Key_Q)
+        if (event.key === Qt.Key_Escape || (event.key === Qt.Key_Q && event.modifiers === Qt.NoModifier))
             return;
 
         const mods = [];

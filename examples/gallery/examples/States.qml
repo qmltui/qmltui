@@ -68,7 +68,7 @@ Column {
             bold: true
         }
 
-        // Animated indicator bar whose x, width, and colours transition between states
+        // Animated indicator bar whose x, width, and colors transition between states
         Rectangle {
             id: stageBadge
             x: 2

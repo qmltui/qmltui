@@ -7,6 +7,7 @@ Item {
     id: popupDemo
 
     property int opened: 0
+    property string lastOutcome: "No export yet"
 
     anchors.fill: parent
 
@@ -29,6 +30,11 @@ Item {
             text: "Opened " + popupDemo.opened + " time" + (popupDemo.opened === 1 ? "" : "s")
             color: "#2cde85"
         }
+
+        Text {
+            text: popupDemo.lastOutcome
+            color: "#58a6ff"
+        }
     }
 
     Popup {
@@ -38,6 +44,12 @@ Item {
         height: 11
         modal: true
         onOpened: popupDemo.opened++
+        onAccepted: {
+            const img = includeImages.checked ? "images" : "no images";
+            const comp = compressOutput.checked ? "compressed" : "uncompressed";
+            popupDemo.lastOutcome = "Exported (" + img + ", " + comp + ")";
+        }
+        onRejected: popupDemo.lastOutcome = "Export cancelled"
 
         Rectangle {
             anchors.fill: parent
@@ -57,6 +69,7 @@ Item {
         }
 
         CheckBox {
+            id: includeImages
             x: 2
             y: 3
             text: "Include images"
@@ -64,6 +77,7 @@ Item {
         }
 
         CheckBox {
+            id: compressOutput
             x: 2
             y: 4
             text: "Compress output"

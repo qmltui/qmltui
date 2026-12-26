@@ -12,5 +12,4 @@ function main(app) {
     app.expectText("Contrast  4");
     app.sleep(900);
     app.captureText("slider.txt");
-    app.stopRecording();
 }

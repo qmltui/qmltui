@@ -16,5 +16,4 @@ function main(app) {
     app.expectText("white");
     app.sleep(1200);
     app.captureText("capabilities.txt");
-    app.stopRecording();
 }

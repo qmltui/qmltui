@@ -1,6 +1,7 @@
 // Gallery smoke scenario: the searchable GridView with component previews renders,
 // inline header search filters tiles, Enter opens the full-width Example stage,
 // and Escape returns to the GridView.
+/** @param {Runner} app */
 function main(app) {
     app.waitForText("QmlTui Gallery");
     app.expectText("Text");

@@ -8,5 +8,4 @@ function main(app) {
     app.expectText("15 lines");
     app.sleep(900);
     app.captureText("text_area.txt");
-    app.stopRecording();
 }

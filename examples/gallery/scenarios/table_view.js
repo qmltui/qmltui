@@ -14,5 +14,4 @@ function main(app) {
     app.expectText("Header 2 clicked");
     app.sleep(900);
     app.captureText("table_view.txt");
-    app.stopRecording();
 }

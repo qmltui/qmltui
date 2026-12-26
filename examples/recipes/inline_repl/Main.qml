@@ -4,7 +4,7 @@ import QmlTui
 import QmlTui.Controls
 
 // Inline REPL: Renders at the bottom of the normal terminal buffer while
-// Scrollback commits a startup agent banner and printed lines above the prompt.
+// Scrollback commits a startup banner and printed lines above the prompt.
 Terminal {
     id: root
 

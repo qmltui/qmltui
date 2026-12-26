@@ -5,11 +5,10 @@ import QmlTui.Controls
 // Animation: NumberAnimation, PropertyAnimation, and ColorAnimation timelines with Easing curves.
 Column {
     anchors.centerIn: parent
-    width: 44
     spacing: 1
 
     Text {
-        text: "NumberAnimation, PropertyAnimation, and ColorAnimation with Easing curves."
+        text: "NumberAnimation, PropertyAnimation, and ColorAnimation"
         color: "#8b949e"
     }
 

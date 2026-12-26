@@ -12,5 +12,4 @@ function main(app) {
     app.expectText("Count: 12");
     app.sleep(900);
     app.captureText("repeater.txt");
-    app.stopRecording();
 }

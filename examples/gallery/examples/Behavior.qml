@@ -12,7 +12,7 @@ Column {
     spacing: 1
 
     Text {
-        text: "Left/Right move the block; Space recolours it via Behavior."
+        text: "Left/Right move the block; Space recolors it via Behavior."
         color: "#8b949e"
     }
 
@@ -65,7 +65,7 @@ Column {
     }
 
     Text {
-        text: "Target x: " + block.x + "   colour: " + (behaviorDemo.warm ? "warm" : "cool")
+        text: "Target x: " + block.x + "   color: " + (behaviorDemo.warm ? "warm" : "cool")
         color: "#2cde85"
         bold: true
     }

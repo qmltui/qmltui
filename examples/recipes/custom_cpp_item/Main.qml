@@ -11,8 +11,6 @@ Terminal {
     }
 
     Rectangle {
-        id: rootWindow
-
         anchors {
             fill: parent
             margins: 1

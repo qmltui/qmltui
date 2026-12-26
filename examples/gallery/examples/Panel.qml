@@ -57,20 +57,20 @@ Column {
             Text {
                 x: 2
                 y: 1
-                text: "Centred caption"
+                text: "Centered caption"
                 color: "#c9d1d9"
             }
 
             Text {
                 x: 2
                 y: 2
-                text: "coloured border"
+                text: "colored border"
                 color: "#8b949e"
             }
         }
     }
 
-    // Rounded border with right-aligned title and footer slot
+    // Rounded border with title, titleTrailing, footer, and footerTrailing slots
     Panel {
         width: 43
         height: 5
@@ -85,9 +85,17 @@ Column {
             color: "#00ff66"
             bold: true
         }
+        titleTrailing: Text {
+            text: "live"
+            color: "#2cde85"
+        }
         footer: Text {
             text: "v1.0"
             color: "#8b949e"
+        }
+        footerTrailing: Text {
+            text: "UTF-8"
+            color: "#58a6ff"
         }
 
         Text {

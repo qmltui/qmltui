@@ -14,5 +14,4 @@ function main(app) {
     app.expectText("status Ready");
     app.sleep(900);
     app.captureText("loader.txt");
-    app.stopRecording();
 }

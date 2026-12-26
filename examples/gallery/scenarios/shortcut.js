@@ -12,5 +12,4 @@ function main(app) {
     app.expectText("R pressed 1");
     app.sleep(900);
     app.captureText("shortcut.txt");
-    app.stopRecording();
 }

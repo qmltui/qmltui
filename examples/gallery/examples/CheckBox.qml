@@ -28,7 +28,7 @@ Column {
     // Explicit textColor overrides stay active across focus changes
     CheckBox {
         id: colors
-        text: "Colour output"
+        text: "Color output"
         checked: true
         textColor: "#7ee0ff"
     }

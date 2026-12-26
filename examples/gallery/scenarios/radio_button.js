@@ -13,5 +13,4 @@ function main(app) {
     app.expectText("Profile: safe");
     app.sleep(900);
     app.captureText("radio_button.txt");
-    app.stopRecording();
 }

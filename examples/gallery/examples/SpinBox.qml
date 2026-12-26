@@ -5,8 +5,6 @@ import QmlTui.Controls
 // SpinBox: Default inline stepper, stepSize range stepper, and custom-styled
 // SpinBox using border, downIndicator, contentItem, and upIndicator slots.
 Column {
-    id: spinDemo
-
     anchors.centerIn: parent
     spacing: 1
 

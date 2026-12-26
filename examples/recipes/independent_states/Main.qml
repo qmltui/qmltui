@@ -115,7 +115,6 @@ Terminal {
     }
 
     Rectangle {
-        id: background
         anchors.fill: parent
         color: "black"
 
@@ -221,7 +220,6 @@ Terminal {
     }
 
     StateGroup {
-        id: connectionGroup
         state: root.connectionState
 
         states: [

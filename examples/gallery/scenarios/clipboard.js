@@ -11,5 +11,4 @@ function main(app) {
     app.expectText("2 copies");
     app.sleep(800);
     app.captureText("clipboard.txt");
-    app.stopRecording();
 }

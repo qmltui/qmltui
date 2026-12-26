@@ -5,8 +5,6 @@ import QmlTui.Controls
 import PySideDemo
 
 Terminal {
-    id: root
-
     Keys.onPressed: event => {
         if (event.key === Qt.Key_Escape) {
             if (filterInput.text.length > 0) {
@@ -109,8 +107,6 @@ Terminal {
                         padding: 1
                     }
                 ]
-                onHeaderClicked: column => services.headerClicked(column)
-                onRowActivated: row => services.toggleRow(row)
                 cellFormat: (row, column, value) => {
                     if (column === 3) {
                         const cellColor = value === "RUNNING" ? "green" : (value === "DEGRADED" ? "yellow" : "red");
@@ -123,6 +119,8 @@ Terminal {
                         text: value
                     };
                 }
+                onHeaderClicked: column => services.headerClicked(column)
+                onRowActivated: row => services.toggleRow(row)
             }
 
             Text {

@@ -12,7 +12,6 @@ Column {
     spacing: 1
 
     Text {
-        id: statusLabel
         text: tableDemo.status
         color: "#fb923c"
     }

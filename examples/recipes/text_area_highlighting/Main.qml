@@ -19,17 +19,19 @@ Terminal {
   "fallback": null
 }`
 
-    readonly property string qmlSample: `import QtQml
+    readonly property string qmlSample: `pragma ComponentBehavior: Bound
+import QtQml
 import QmlTui
 
 Terminal {
-  id: window
   // Interactive terminal interface in pure QML
 
   Rectangle {
     anchors.fill: parent
-    border.style: Border.Single
-    border.color: "gray"
+    border {
+      style: Border.Single
+      color: "gray"
+    }
 
     Text {
       anchors.centerIn: parent
@@ -46,16 +48,14 @@ Terminal {
     function toggleDocumentMode() {
         if (root.isQmlMode) {
             root.qmlText = editor.text;
-            qmlHighlighter.target = null;
             root.isQmlMode = false;
             editor.text = root.jsonText;
-            jsonHighlighter.target = editor;
+            jsonHighlighter.rehighlight();
         } else {
             root.jsonText = editor.text;
-            jsonHighlighter.target = null;
             root.isQmlMode = true;
             editor.text = root.qmlText;
-            qmlHighlighter.target = editor;
+            qmlHighlighter.rehighlight();
         }
     }
 
@@ -105,15 +105,14 @@ Terminal {
                 }
                 TextInput {
                     id: searchInput
-                    width: 25
+                    width: 24
                     placeholderText: "search (e.g. timeout)..."
                 }
                 Text {
-                    text: " | Mode: "
+                    text: " | "
                     color: "gray"
                 }
                 Text {
-                    id: modeBtn
                     text: root.isQmlMode ? "[Mode: QML] (F3)" : "[Mode: JSON] (F3)"
                     color: "yellow"
                     underline: true
@@ -123,11 +122,10 @@ Terminal {
                     }
                 }
                 Text {
-                    text: " | Palette: "
+                    text: " | "
                     color: "gray"
                 }
                 Text {
-                    id: restyleBtn
                     text: "[Toggle Palette] (F2)"
                     color: "cyan"
                     underline: true
@@ -159,7 +157,7 @@ Terminal {
                 height: 1
                 color: "default"
                 Text {
-                    text: " Mode: " + (root.isQmlMode ? "QML (Pure QML Highlighter)" : "JSON (C++ Highlighter)") + " | Rev: " + editor.textRevision + " | [Ctrl+F: Search | F2: Theme | F3: Mode | Esc: Quit]"
+                    text: " " + (root.isQmlMode ? "QML" : "JSON") + " | Rev:" + editor.textRevision + " | Ctrl+F Search · F2 Palette · F3 Mode · Esc Quit"
                     color: "gray"
                 }
             }
@@ -168,7 +166,7 @@ Terminal {
 
     JsonHighlighter {
         id: jsonHighlighter
-        target: editor
+        target: root.isQmlMode ? null : editor
         stringColor: root.alternatePalette ? "magenta" : "green"
         numberColor: "cyan"
         keywordColor: "blue"
@@ -179,7 +177,7 @@ Terminal {
 
     QmlHighlighter {
         id: qmlHighlighter
-        target: null
+        target: root.isQmlMode ? editor : null
         keywordColor: "blue"
         typeColor: "cyan"
         stringColor: root.alternatePalette ? "magenta" : "green"

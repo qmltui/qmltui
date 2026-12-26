@@ -13,14 +13,17 @@ Terminal {
 
     property var notesMap: {
         const map = {};
+        function appendNotes(key, items) {
+            map[key] = (map[key] || []).concat(items);
+        }
         const now = new Date();
         const year = now.getFullYear();
         const todayKey = root.formatDateKey(now);
         const tomorrow = new Date(year, now.getMonth(), now.getDate() + 1);
-        map[todayKey] = ["Review release checklist", "Run test suite"];
-        map[root.formatDateKey(tomorrow)] = ["Tag release candidate"];
-        map[year + "-08-18"] = ["Milestone review"];
-        map[year + "-12-25"] = ["Holiday release freeze"];
+        appendNotes(todayKey, ["Review release checklist", "Run test suite"]);
+        appendNotes(root.formatDateKey(tomorrow), ["Tag release candidate"]);
+        appendNotes(year + "-08-18", ["Milestone review"]);
+        appendNotes(year + "-12-25", ["Holiday release freeze"]);
         return map;
     }
 
@@ -393,9 +396,10 @@ Terminal {
                         }
 
                         StatusBadge {
+                            id: relativeBadge
                             text: root.getRelativeDateLabel(root.selectedDate)
                             variant: "filled"
-                            badgeBackgroundColor: text === "TODAY" ? "green" : "cyan"
+                            badgeBackgroundColor: relativeBadge.text === "TODAY" ? "green" : "cyan"
                         }
                     }
 

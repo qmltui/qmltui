@@ -25,7 +25,7 @@ Column {
     }
 
     Text {
-        text: "Press 1 (Servers) or 2 (Actions) to switch active scope:"
+        text: "Press 1/2 or click a pane to switch active scope:"
         color: "#8b949e"
     }
 
@@ -36,6 +36,7 @@ Column {
             id: leftScope
             width: 28
             height: 7
+            focusPolicy: Qt.ClickFocus
             focus: true
 
             Rectangle {
@@ -97,6 +98,7 @@ Column {
             id: rightScope
             width: 28
             height: 7
+            focusPolicy: Qt.ClickFocus
 
             Rectangle {
                 anchors.fill: parent

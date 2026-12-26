@@ -9,6 +9,7 @@ Column {
 
     Text {
         text: "Frames advance every <b>interval</b> milliseconds while running is true."
+        textFormat: Text.RichText
         color: "#8b949e"
     }
 

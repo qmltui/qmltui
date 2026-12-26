@@ -27,7 +27,6 @@ Terminal {
     }
 
     Rectangle {
-        id: root
         anchors.fill: parent
 
         ProcessProxy {
@@ -178,7 +177,6 @@ Terminal {
             }
 
             Text {
-                id: statusText
                 width: 76
                 text: terminal.statusMessage
                 color: "cyan"

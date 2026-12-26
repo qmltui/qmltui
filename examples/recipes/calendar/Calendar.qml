@@ -148,6 +148,12 @@ Rectangle {
         } else if (event.key === Qt.Key_PageDown) {
             control.nextMonth();
             event.accepted = true;
+        } else if (event.key === Qt.Key_BracketLeft) {
+            control.prevYear();
+            event.accepted = true;
+        } else if (event.key === Qt.Key_BracketRight) {
+            control.nextYear();
+            event.accepted = true;
         } else if (event.key === Qt.Key_Home || event.key === Qt.Key_T) {
             control.goToToday();
             event.accepted = true;
@@ -169,16 +175,12 @@ Rectangle {
     }
 
     Column {
-        id: mainColumn
-
         x: 1
         y: 1
         width: control.width - 2
         spacing: 0
 
         Row {
-            id: headerRow
-
             visible: control.showHeader
             anchors.horizontalCenter: parent.horizontalCenter
             spacing: 1
@@ -217,8 +219,6 @@ Rectangle {
         }
 
         Row {
-            id: dayNamesRow
-
             anchors.horizontalCenter: parent.horizontalCenter
             spacing: 0
 
@@ -243,8 +243,6 @@ Rectangle {
         }
 
         Column {
-            id: gridColumn
-
             anchors.horizontalCenter: parent.horizontalCenter
             spacing: 0
 

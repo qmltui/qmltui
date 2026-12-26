@@ -6,5 +6,4 @@ function main(app) {
     app.expectText("horizontal gradient");
     app.sleep(1200);
     app.captureText("rectangle.txt");
-    app.stopRecording();
 }

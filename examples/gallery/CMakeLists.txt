@@ -28,9 +28,7 @@ qt_add_resources(qmltui_gallery "qmltui_gallery_examples"
     FILES ${gallery_example_files}
 )
 target_link_libraries(qmltui_gallery PRIVATE ${gallery_link_libraries})
-foreach(plugin_target IN ITEMS
-        QmlTuiCoreplugin QmlTuiControlsplugin
-        QmlTui::CorePlugin QmlTui::ControlsPlugin)
+foreach(plugin_target IN ITEMS QmlTuiCoreplugin QmlTuiControlsplugin)
     if(TARGET ${plugin_target})
         add_dependencies(qmltui_gallery ${plugin_target})
     endif()
@@ -76,13 +74,23 @@ if(BUILD_TESTING AND TARGET QmlTui::Runner)
         COLUMNS 100 ROWS 30 CLOCK VIRTUAL SCENARIO_TIMEOUT_MS 300000
         RECORD gallery-tour.cast)
 
-    # Standalone .cast + .gif recording scenarios for each built-in type in examples/gallery/examples/*.qml
+    # Standalone virtual-clock smoke tests (included in `ctest -LE Demo`) and
+    # real-time .cast recordings (labeled Demo) for every built-in example.
     foreach(example_file IN LISTS gallery_example_files)
         get_filename_component(example_stem "${example_file}" NAME_WE)
         string(REGEX REPLACE "([a-z0-9])([A-Z])" "\\1_\\2" example_snake "${example_stem}")
         string(TOLOWER "${example_snake}" example_snake)
         set(scenario_script "${CMAKE_CURRENT_SOURCE_DIR}/scenarios/${example_snake}.js")
         if(EXISTS "${scenario_script}")
+            qmltui_add_scenario(
+                NAME "gallery_${example_snake}"
+                TARGET qmltui_gallery
+                ARGUMENTS --example "${example_stem}"
+                SCRIPT "${scenario_script}"
+                COLUMNS 84
+                ROWS 20
+                CLOCK VIRTUAL
+            )
             qmltui_add_scenario(
                 NAME "gallery_${example_snake}_demo"
                 TARGET qmltui_gallery

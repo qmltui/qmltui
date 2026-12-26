@@ -25,7 +25,7 @@ if(NOT TARGET QmlTui::Core)
     FetchContent_Declare(
         QmlTui
         GIT_REPOSITORY https://github.com/qmltui/qmltui.git
-        GIT_TAG        main # Pin a release tag (e.g. v0.7.0) once published
+        GIT_TAG        main # Pin a release tag (e.g. v0.7.0)
         GIT_SHALLOW    TRUE
     )
     FetchContent_MakeAvailable(QmlTui)
@@ -39,7 +39,9 @@ if(NOT TARGET QmlTui::Core)
     #   find_package(QmlTui 0.7 REQUIRED COMPONENTS Core OPTIONAL_COMPONENTS Runner)
 endif()
 
-set(QT_QML_GENERATE_QMLLS_INI ON)
+if(PROJECT_IS_TOP_LEVEL)
+    set(QT_QML_GENERATE_QMLLS_INI ON)
+endif()
 
 # Order QmlTui's build-tree QML metadata before qmlcachegen/qmllint when built
 # from source; find_package(QmlTui) provides IMPORTED targets and configures

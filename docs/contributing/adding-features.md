@@ -32,8 +32,8 @@ Before writing code, review the architecture boundaries and style rules in [`AGE
    - Start with `pragma ComponentBehavior: Bound`.
    - Default to terminal foreground and background (`"default"`); expose ordinary color properties whose explicit overrides survive focus and disabled states.
    - Follow `.qmlformat.ini`, Qt property ordering, arrow-function handlers (`event => { ... }`), and grouped property notation (`border { ... }`, `anchors { ... }`).
-2. **Dual CMake registration (`src/QmlTui/Controls/CMakeLists.txt`)**:
-   - List every new `.qml` file in **both** `qt_add_qml_module(QmlTuiControls ... QML_FILES ...)` **and** `install(FILES ...)` so installed `find_package(QmlTui)` trees ship the QML file.
+2. **CMake registration (`src/QmlTui/Controls/CMakeLists.txt`)**:
+   - Add every new `.qml` file to `_qmltui_controls_qml_files`, which feeds both `qt_add_qml_module(QmlTuiControls ... QML_FILES ...)` and the `install(FILES ...)` rules so installed `find_package(QmlTui)` trees ship the QML file.
    - If the control includes C++ headers/sources, add them to `SOURCES` and `qmltui_install_headers(QmlTui/Controls FILES ...)`.
 3. **Documentation, skills, gallery, and tests**:
    - Add `docs/qml-types/<control>.md`, update `docs/qml-types/index.md`, `docs/nav.json`, and [`.agents/skills/qmltui-qml/SKILL.md`](../../.agents/skills/qmltui-qml/SKILL.md).

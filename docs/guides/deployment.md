@@ -342,4 +342,4 @@ When hosting QmlTui from Python (see the [Python and PySide6 guide](python-pysid
 
 1. Depend on `PySide6-Essentials` (already distributed as shared `LGPL-3.0-only` wheels).
 2. Build QmlTui's shared libraries and QML plugins with `-DQMLTUI_ENABLE_PRIVATE_QT=OFF` and `-DQMLTUI_BUILD_TESTS=OFF -DQMLTUI_ENABLE_RUNNER=OFF` so the plugins stay ABI-compatible across Qt 6 minor versions matching PySide6.
-3. Ship the installed `lib/` and `lib/qml/QmlTui/` directories alongside your Python package (setting `QML_IMPORT_PATH` or `engine.addImportPath(...)` at startup) and include QmlTui's `LICENSE.md`, `THIRD-PARTY.md`, and `LGPL-3.0-only.txt` notices.
+3. Ship the installed `lib/` and `lib/qml/QmlTui/` (including `lib/qml/QmlTui/Controls/`) directories alongside your Python package (setting `QML_IMPORT_PATH` or `engine.addImportPath(...)` at startup) and include QmlTui's `LICENSE.md`, `THIRD-PARTY.md`, and `LGPL-3.0-only.txt` notices.

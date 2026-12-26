@@ -30,7 +30,15 @@ Configuring and building your project writes `build/compile_commands.json` (for 
 
 ### 2. Configure Your Editor or IDE
 
-- **VS Code**: Install the official **Qt QML** extension (`theqtcompany.qt-qml`) — and **CMake Tools** (`ms-vscode.cmake-tools`) if you configure CMake inside VS Code — and point it at your Qt 6.8+ installation (or `<Qt>/bin/qmlls`). Once `cmake --build build` has generated `.qmlls.ini` and QmlTui's `.qmltypes` metadata, completion and diagnostics resolve `QmlTui` and `QmlTui.Controls` types automatically. See [`examples/.vscode/settings.json`](../../examples/.vscode/settings.json) for a reference workspace configuration (standalone consumer projects only need `"${workspaceFolder}/build/qml"` instead of `"${workspaceFolder}/../build/qml"`).
+- **VS Code**: Install the official **Qt QML** extension (`theqtcompany.qt-qml`) — and **CMake Tools** (`ms-vscode.cmake-tools`) if you configure CMake inside VS Code — and point it at your Qt 6.8+ installation (or `<Qt>/bin/qmlls`). Once `cmake --build build` has generated `.qmlls.ini` and QmlTui's `.qmltypes` metadata, completion and diagnostics resolve `QmlTui` and `QmlTui.Controls` types automatically. For custom build paths, you can also configure `.vscode/settings.json`:
+
+  ```json
+  {
+      "qt-qml.qmlls.useQmlImportPathEnvVar": true,
+      "qt-qml.qmlls.additionalImportPaths": ["${workspaceFolder}/build/qml"],
+      "C_Cpp.default.configurationProvider": "ms-vscode.cmake-tools"
+  }
+  ```
 - **Neovim / Zed / Helix**: Configure your LSP client to launch `qmlls -E` (`-E` reads `.qmlls.ini` and build-directory import paths). If `qmlls` is not on `PATH`, point to `<qt-kit>/bin/qmlls` (or `/usr/lib/qt6/bin/qmlls` / `/usr/lib64/qt6/bin/qmlls`, sometimes `qmlls6`, on Linux). Example Neovim 0.11+ configuration:
 
   ```lua

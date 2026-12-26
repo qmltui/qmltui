@@ -31,7 +31,7 @@ On-demand property, signal, and method reference for QmlTui types whose APIs dif
 - **Signals / methods**: `accepted()`, `editingFinished()`, `selectionChanged()`, `clear()`, `selectAll()`, `select(start, end)`, `copy()`, `cut()`, `paste(text)`, `undo()`, `redo()`.
 
 ### `Shortcut`
-- **Properties**: `sequence` (portable chord string `"Ctrl+Q"`, `"Ctrl+Shift+P"`, `"Alt+Return"`, `"F1"`..`"F12"`, or Qt bitmask `Qt.ControlModifier | Qt.Key_Q`), `enabled`.
+- **Properties**: `sequence` (portable chord string `"Ctrl+Q"`, `"Ctrl+Shift+P"`, `"Alt+Return"`, `"F1"`..`"F35"`, or Qt bitmask `Qt.ControlModifier | Qt.Key_Q`), `enabled`.
 - **Signals**: `activated()`.
 
 ## Controls & Overlays (`import QmlTui.Controls` & `import QmlTui`)

@@ -50,7 +50,7 @@
 | `progress` | `qreal` | read/write | `progressChanged` | Progress value in `[0.0, 1.0]` for OSC 9;4 reporting. |
 | `progressState` | `ProgressState` | read/write | `progressStateChanged` | Progress indicator state for OSC 9;4 reporting. |
 
-In addition to the property notify signals above, `Terminal` emits `clipboardCopyRequested(const QString &text)` on every `copyToClipboard()` call, `focusedItemChanged()` when active focus moves, and `mouseMotionRequestedChanged(bool requested)` when passive hover tracking toggles.
+In addition to the property notify signals above, `Terminal` emits `clipboardCopyRequested(const QString &text)` on every `copyToClipboard()` call, `focusedItemChanged()` when active focus moves, `framePainted()` after each painted frame, and `mouseMotionRequestedChanged(bool requested)` when passive hover tracking toggles.
 
 ## Public Methods
 

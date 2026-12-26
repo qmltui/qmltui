@@ -157,7 +157,7 @@ Choose `--script`, `--eval`, `--capture-after-ms`, `--interactive`, probe option
 | `--startup-timeout-ms <ms>` | *(launcher handshake)* | `5000` | Deadline for `Runner::start()` handshake |
 
 **Flag composition notes**:
-- `--ruler` implies `--print` (both incompatible with `--live`), works with `--script`, enables `QMLTUI_DEBUG_PAINT_DIRTY=1`, and decorates `stdout` only (saved artifact files remain plain UTF-8).
+- `--ruler` implies `--print` (both incompatible with `--live`), works with `--script`, and both `--print` and `--ruler` enable `QMLTUI_DEBUG_PAINT_DIRTY=1`; `--ruler` decorates `stdout` only (saved artifact files remain plain UTF-8).
 - `--styled` alone only writes `*_styled.txt` artifacts; pair with `--print` or `--ruler` to print `--- Styles ---` to `stdout`.
 - Probe modifiers (`--sweep` / `--sizes` / `--idle-ms` / `--scrollback`) enable `QMLTUI_DEBUG_PAINT_DIRTY=1` and exit `1` if `dirtyDuringPaintTotal > 0`.
 

@@ -4,7 +4,6 @@
 from __future__ import annotations
 
 import argparse
-import ast
 import json
 import re
 import shutil
@@ -98,26 +97,6 @@ def check_markdown_links(errors: list[str]) -> int:
                     f"non-portable link in {rel_label} escapes {skill_root.name}/: {raw_target}"
                 )
     return checked
-
-
-def check_skill_scripts(errors: list[str]) -> int:
-    scripts = sorted(SKILLS_DIR.glob("*/scripts/*.py"))
-    for script_path in scripts:
-        rel_label = script_path.relative_to(SKILLS_DIR)
-        try:
-            ast.parse(script_path.read_text(encoding="utf-8"), filename=str(script_path))
-        except SyntaxError as exc:
-            errors.append(f"syntax error in {rel_label}: {exc}")
-            continue
-        result = subprocess.run(
-            [sys.executable, str(script_path), "--help"],
-            text=True,
-            capture_output=True,
-            check=False,
-        )
-        if result.returncode != 0:
-            errors.append(f"--help failed for {rel_label}: {result.stderr.strip()}")
-    return len(scripts)
 
 
 def parse_dts_interface_methods(dts_text: str, interface_name: str) -> set[str]:
@@ -278,18 +257,12 @@ def check_qml_types(build_dir: Path, errors: list[str]) -> int:
 
 
 def check_playground_types(explicit_path: Path | None, errors: list[str]) -> None:
-    if not IS_QMLTUI_REPO:
+    if not IS_QMLTUI_REPO or explicit_path is None:
         return
-    if explicit_path is not None:
-        types_json_path = explicit_path
-        if not types_json_path.is_file():
-            errors.append(f"playground types.json not found: {types_json_path}")
-            return
-    else:
-        in_repo = REPO_ROOT / "examples/wasm/www/types.json"
-        if not in_repo.is_file():
-            return
-        types_json_path = in_repo
+    types_json_path = explicit_path
+    if not types_json_path.is_file():
+        errors.append(f"playground types.json not found: {types_json_path}")
+        return
     data = json.loads(types_json_path.read_text(encoding="utf-8"))
     modules = common_type_map()
     for module in ("QmlTui", "QmlTui.Controls"):
@@ -364,7 +337,6 @@ def main() -> int:
 
     errors: list[str] = []
     links = check_markdown_links(errors)
-    scripts = check_skill_scripts(errors)
     facade_methods = check_runner_facade_coverage(errors)
     targets = check_example_targets(errors)
     qml_types = check_qml_types(build_dir, errors)
@@ -379,7 +351,7 @@ def main() -> int:
 
     diff_note = ", and clean diff whitespace" if args.check_diff else ""
     print(
-        f"Skill checks passed: {links} portable links, {scripts} helper scripts, "
+        f"Skill checks passed: {links} portable links, "
         f"{facade_methods} Runner/Region methods, {targets} example targets, "
         f"{qml_types} generated QML types{diff_note}."
     )

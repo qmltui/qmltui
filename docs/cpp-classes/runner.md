@@ -336,7 +336,7 @@ Returns normalized text for the sub-grid `[x, y, width, height]` of the current 
 
 #### `object region(int x, int y, int width, int height)`
 
-Returns a `Region` (`RegionLocator`) scoped to `[x, y, width, height]` (typed as `Region` in `qmltui-runner.d.ts`) supporting `text()`, `findText()`, `expectText()`, `expectNoText()`, `waitForText()`, `expectSnapshot()`, `clickText()`, and `click()` (which clicks the region's center).
+Returns a `Region` scoped to `[x, y, width, height]` (typed as `Region` in `qmltui-runner.d.ts`) supporting `text()`, `findText()`, `expectText()`, `expectNoText()`, `waitForText()`, `expectSnapshot()`, `clickText()`, and `click()` (which clicks the region's center).
 
 ```javascript
 app.region(0, 0, 80, 2).expectText("HEADER");
@@ -344,7 +344,7 @@ app.region(0, 0, 80, 2).expectText("HEADER");
 
 #### `object item(const QString &objectName)`
 
-Returns a `Region` (`RegionLocator`) for `itemRect(objectName)` (with `objectName` attached) so assertions and clicks can target a specific QML component by `objectName`:
+Returns a `Region` for `itemRect(objectName)` (with `objectName` attached) so assertions and clicks can target a specific QML component by `objectName`:
 
 ```javascript
 app.item("sidebar").expectText("Services");

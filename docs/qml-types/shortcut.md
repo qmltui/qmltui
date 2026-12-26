@@ -40,7 +40,7 @@ whenever the shortcut's nearest ancestor [Item](item.md) is attached to a
 
 The `sequence` property accepts either a single-stroke key-chord string (for
 example `"Ctrl+Q"`, `"Ctrl+Shift+S"`, `"Alt+Return"`, `"Meta+P"` / `"Super+P"` /
-`"Win+P"`, `"Escape"`, `"Backtab"`, or `"F1"` through `"F12"`) or a Qt key bitmask
+`"Win+P"`, `"Escape"`, `"Backtab"`, or `"F1"` through `"F35"`) or a Qt key bitmask
 (`Qt.Key_F1`, `Qt.Key_Escape`, or `Qt.ControlModifier | Qt.Key_S`). Note that
 `Meta` / `Super` / `Win` modifiers require terminal support such as the Kitty
 keyboard protocol. Only single-stroke chords are supported; multi-chord sequences

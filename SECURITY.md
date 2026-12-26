@@ -14,8 +14,10 @@ Security fixes are applied to the latest `0.7.x` release series on `main`.
 Security-relevant areas in QmlTui include:
 
 - **Terminal input and escape-sequence decoding (`InputDecoder`)**: Parsing untrusted VT, CSI, OSC, DCS, and APC byte streams without out-of-bounds access or unbounded memory growth.
-- **Terminal image loading (`QmlTui.Image`)**: Network (`http`/`https`), SVG, and raster image decoding (enforcing a 32 MiB response limit, 15 s transfer timeout, and `QNetworkRequest::NoLessSafeRedirectPolicy`) and Kitty/Sixel payload framing.
-- **Headless scenario execution (`qmltui::Runner`)**: Local artifact path containment within `--artifacts`.
+- **Terminal resource and control-sequence queues (`TerminalEngine`)**: Enforcing bounded per-frame control-sequence (`32 MiB`) and scrollback (`1 MiB` default) budgets and OSC 52 / OSC 11 framing.
+- **Headless scenario execution (`qmltui::Runner`)**: Local artifact path containment (including symlink resolution) within `--artifacts`.
+
+Official add-on repositories (such as [`qmltui/image`](https://github.com/qmltui/image) and [`qmltui/ptyview`](https://github.com/qmltui/ptyview)) handle their own security policies and advisories in their respective repositories.
 
 ## Reporting a Vulnerability
 

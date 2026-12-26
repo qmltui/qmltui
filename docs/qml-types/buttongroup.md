@@ -51,9 +51,10 @@ when reassigned or destroyed. Members without a `buttonGroup` property, such as
 When a [RadioButton](radiobutton.md) becomes checked, it calls
 `buttonGroup.uncheckExcept(control)` so every other registered member in the
 group has `checked` set to `false`. ButtonGroup has no `checkedButton` property
-and no signals. Removing an item from the `buttons` list property does not
-automatically unregister it or reset its `buttonGroup` to `null`; call
-`removeButton(btn)` or clear `btn.buttonGroup` instead.
+and no signals. Removing an item from the `buttons` list property unregisters it
+and resets its `buttonGroup` to `null` when it still points to this group;
+controls registered via `addButton()` or `buttonGroup` directly can be removed
+with `removeButton(btn)` or by clearing `btn.buttonGroup`.
 
 ### Example
 

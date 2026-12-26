@@ -11,7 +11,7 @@ texts are in [`LICENSES/`](LICENSES/).
 
 | Path | License (SPDX) |
 | :--- | :--- |
-| `src/` (Core, Controls, Image, Runner), `tests/`, and `tools/` | `LGPL-3.0-only` |
+| `src/` (Core, Controls, Runner), `tests/`, and `tools/` | `LGPL-3.0-only` |
 | `examples/` | `BSD-3-Clause` |
 | `cmake/`, `scripts/`, `.github/`, `.agents/`, `.githooks/`, root `CMakeLists.txt` | `BSD-3-Clause` |
 | `docs/`, every `*.md` | `CC-BY-4.0` |

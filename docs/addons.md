@@ -52,7 +52,7 @@ ctest --test-dir build -LE Demo --output-on-failure
 cmake --install build --prefix /path/to/qmltui-prefix
 ```
 
-Downstream projects can then consume the installed package with `find_package(QmlTuiCharts 0.6 REQUIRED)` (or `QmlTuiDock`, `QmlTuiMarkdown`, `QmlTuiPtyView`, `QmlTuiImage`, `QmlTuiTVision`) and link the corresponding `QmlTui::*` target.
+Downstream projects can then consume the installed package with `find_package(QmlTuiCharts 0.7 REQUIRED)` (or `QmlTuiDock`, `QmlTuiMarkdown`, `QmlTuiPtyView`, `QmlTuiImage`, `QmlTuiTVision`) and link the corresponding `QmlTui::*` target.
 
 > **Packaging & License Notices**: When bundling applications that link official add-ons, include each add-on's `BSD-3-Clause` notice (and upstream third-party notices for `md4qt` or `libvterm` when applicable). See [Deployment and LGPL-3.0 Compliance](guides/deployment.md).
 

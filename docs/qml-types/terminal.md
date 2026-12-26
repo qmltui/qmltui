@@ -42,6 +42,7 @@ Root element for QmlTui terminal applications, managing session lifecycle, scree
 | :--- | :--- |
 | `clipboardCopyRequested(string text)` | Emitted for every copy request, including when clipboard output is disabled. |
 | `focusedItemChanged()` | Emitted when the currently focused item changes. |
+| `framePainted()` | Emitted after the item tree paints a frame (used by overlays and add-ons such as `QmlTui.Image` to reconcile per-frame placements). |
 | `mouseMotionRequestedChanged(bool requested)` | Emitted when items request or release mouse motion tracking. |
 | `terminalSizeChanged()` | Emitted when the host terminal dimensions change (the notify signal for `terminalWidth` and `terminalHeight`). |
 

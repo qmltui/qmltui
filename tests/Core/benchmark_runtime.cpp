@@ -174,18 +174,30 @@ bool measureInlineSuite(QQmlEngine& engine, int steps, std::vector<InlineResult>
         caps.colorDepth = qmltui::ColorDepth::TrueColor;
         caps.syncOutput = true;
         termEngine->setCapabilities(caps);
-        if (!flushFrame(termEngine)) {
+        auto requireFlush = [&]() -> bool {
+            if (flushFrame(termEngine)) return true;
             termEngine->requestRender();
-            flushFrame(termEngine);
+            if (flushFrame(termEngine)) return true;
+            qCritical().noquote() << name << "timed out waiting for frame commit";
+            return false;
+        };
+
+        if (!requireFlush()) {
+            termEngine->stop();
+            obj.reset();
+            activeBackend = nullptr;
+            return false;
         }
         if (activeBackend) (void)activeBackend->takeBytesWritten();
 
         const int warm = std::min(15, std::max(1, steps / 5));
         for (int i = 0; i < warm; ++i) {
             stepFn(terminal, i);
-            if (!flushFrame(termEngine)) {
-                termEngine->requestRender();
-                flushFrame(termEngine);
+            if (!requireFlush()) {
+                termEngine->stop();
+                obj.reset();
+                activeBackend = nullptr;
+                return false;
             }
             if (activeBackend) (void)activeBackend->takeBytesWritten();
         }
@@ -199,9 +211,11 @@ bool measureInlineSuite(QQmlEngine& engine, int steps, std::vector<InlineResult>
         for (int i = 0; i < steps; ++i) {
             timer.start();
             stepFn(terminal, warm + i);
-            if (!flushFrame(termEngine)) {
-                termEngine->requestRender();
-                flushFrame(termEngine);
+            if (!requireFlush()) {
+                termEngine->stop();
+                obj.reset();
+                activeBackend = nullptr;
+                return false;
             }
             const qint64 elapsedNs = timer.nsecsElapsed();
             const qint64 bytes = activeBackend ? activeBackend->takeBytesWritten() : 0;

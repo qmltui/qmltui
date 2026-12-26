@@ -762,6 +762,27 @@ void TestInputDecoder::testPendingEscapeFlush() {
     decoder.decode("OP", 2);
     QVERIFY(!decoder.hasPendingEscape());
     QCOMPARE(keys.last(), int(Qt::Key_F1));
+
+    // 2-byte incomplete escape prefixes (\033O, \033], \033_, \033P) report pending escape
+    // and flush cleanly as Alt+<char> / Escape instead of wedging the decoder.
+    for (const char second : {'O', ']', '_', 'P'}) {
+        InputDecoder prefixDecoder;
+        QList<QPair<int, int>> prefixKeys;
+        prefixDecoder.setKeyCallback(
+            [&](int key, const QString&, int mods) { prefixKeys.append({key, mods}); });
+        const char seq[2] = {'\033', second};
+        prefixDecoder.decode(seq, 2);
+        QVERIFY2(prefixDecoder.hasPendingEscape(),
+                 qPrintable(QStringLiteral("Expected pending escape for ESC %1").arg(second)));
+        prefixDecoder.flushPendingEscape();
+        QVERIFY(!prefixDecoder.hasPendingEscape());
+        QVERIFY(!prefixKeys.isEmpty());
+        // Decoder recovers cleanly for subsequent input.
+        prefixKeys.clear();
+        prefixDecoder.decode("a", 1);
+        QCOMPARE(prefixKeys.size(), 1);
+        QCOMPARE(prefixKeys.first().first, int(Qt::Key_A));
+    }
 }
 
 void TestInputDecoder::testFocusReporting() {

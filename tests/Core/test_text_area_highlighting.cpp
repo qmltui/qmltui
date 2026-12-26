@@ -40,7 +40,8 @@ private slots:
     void showWhitespaceRendering();
     void selectPasteUndo();
     void largeDocumentLineIndexScaling();
-    void performance();
+    void placeholderColorTabStopsAltKeysAndResize();
+    void cachedRepaintConsistencyAndTiming();
 };
 
 void TestTextAreaHighlighting::valuesAndResets() {
@@ -444,12 +445,19 @@ void TestTextAreaHighlighting::cursorPropertiesAndRendering() {
     QCOMPARE(buffer.cellAt(0, 0).character(), QByteArrayView("a"));
     QCOMPARE(buffer.cellAt(0, 0).attributes, TextAttribute::Reversed);
 
-    // Focused with Block cursor and explicit color: sets bgColor to cursorColor and fgColor to
-    // black
+    // Focused with Block cursor and explicit color: sets fgColor to cursorColor and applies
+    // reverse video so the terminal preserves contrast without forcing hardcoded black text.
     area.setCursorColor(Color("#00ffff")); // cyan
     buffer = frame(area);
-    QCOMPARE(buffer.cellAt(0, 0).bgColor, 0xff00ffffu);
-    QCOMPARE(buffer.cellAt(0, 0).fgColor, 0xff000000u);
+    QCOMPARE(buffer.cellAt(0, 0).fgColor, 0xff00ffffu);
+    QVERIFY((buffer.cellAt(0, 0).attributes & TextAttribute::Reversed) != TextAttribute::None);
+
+    // Dark explicit cursorColor also uses reverse video (no hardcoded black-on-dark-blue text).
+    area.setCursorColor(Color("#102030"));
+    buffer = frame(area);
+    QCOMPARE(buffer.cellAt(0, 0).fgColor, 0xff102030u);
+    QCOMPARE(buffer.cellAt(0, 0).bgColor, 0u);
+    QVERIFY((buffer.cellAt(0, 0).attributes & TextAttribute::Reversed) != TextAttribute::None);
 
     // Cursor inside selection: toggles Reversed so cursor remains distinct
     area.setCursorColor(Color("default"));
@@ -727,7 +735,68 @@ void TestTextAreaHighlighting::largeDocumentLineIndexScaling() {
     QCOMPARE(area.cursorPosition(), line4997Start);
 }
 
-void TestTextAreaHighlighting::performance() {
+void TestTextAreaHighlighting::placeholderColorTabStopsAltKeysAndResize() {
+    // 1. Explicit placeholderColor paints empty TextArea placeholder.
+    TextArea area;
+    area.setPlaceholderText(QStringLiteral("Hint"));
+    area.setPlaceholderColor(Color("#336699"));
+    auto buf = frame(area, 20, 4);
+    QCOMPARE(buf.cellAt(0, 0).character(), QByteArrayView("H"));
+    QCOMPARE(buf.cellAt(0, 0).fgColor, 0xff336699u);
+
+    // 2. Literal '\t' expands to the configured tabStopDistance.
+    area.setTabStopDistance(4);
+    area.setText(QStringLiteral("a\tb\nc\td"));
+    buf = frame(area, 20, 4);
+    QCOMPARE(buf.cellAt(0, 0).character(), QByteArrayView("a"));
+    QCOMPARE(buf.cellAt(4, 0).character(), QByteArrayView("b"));
+
+    // 3. Alt+Left/Right move by word, Ctrl+E jumps to line end, and readOnly blocks editing
+    // shortcuts (Ctrl+K, Ctrl+W, Ctrl+U).
+    area.setActiveFocus(true);
+    area.setText(QStringLiteral("alpha beta gamma"));
+    area.setCursorPosition(area.text().size());
+    KeyEvent altLeft(Qt::Key_Left, QString(), Qt::AltModifier);
+    area.keyPressEvent(&altLeft);
+    QVERIFY(altLeft.isAccepted());
+    QCOMPARE(area.cursorPosition(), 11); // start of "gamma"
+
+    KeyEvent home(Qt::Key_Home, QString(), Qt::NoModifier);
+    area.keyPressEvent(&home);
+    QCOMPARE(area.cursorPosition(), 0);
+
+    KeyEvent altRight(Qt::Key_Right, QString(), Qt::AltModifier);
+    area.keyPressEvent(&altRight);
+    QVERIFY(altRight.isAccepted());
+    QCOMPARE(area.cursorPosition(), 6); // start of "beta"
+
+    KeyEvent ctrlE(Qt::Key_E, QString(), Qt::ControlModifier);
+    area.keyPressEvent(&ctrlE);
+    QVERIFY(ctrlE.isAccepted());
+    QCOMPARE(area.cursorPosition(), area.text().size());
+
+    area.setReadOnly(true);
+    KeyEvent ctrlW(Qt::Key_W, QString(), Qt::ControlModifier);
+    area.keyPressEvent(&ctrlW);
+    KeyEvent ctrlU(Qt::Key_U, QString(), Qt::ControlModifier);
+    area.keyPressEvent(&ctrlU);
+    KeyEvent ctrlK(Qt::Key_K, QString(), Qt::ControlModifier);
+    area.keyPressEvent(&ctrlK);
+    QCOMPARE(area.text(), QStringLiteral("alpha beta gamma"));
+    area.setReadOnly(false);
+
+    // 4. Shrinking viewport height keeps the cursor line inside the visible window.
+    area.setWidth(20);
+    area.setHeight(6);
+    area.setContentY(0);
+    area.setText(QStringLiteral("L0\nL1\nL2\nL3\nL4\nL5"));
+    area.setCursorPosition(area.text().size()); // on L5 (line 5)
+    QCOMPARE(area.contentY(), 0);
+    area.setHeight(2);
+    QVERIFY2(area.contentY() >= 4, qPrintable(QString::number(area.contentY())));
+}
+
+void TestTextAreaHighlighting::cachedRepaintConsistencyAndTiming() {
     TextArea area;
     QString longText;
     for (int i = 0; i < 500; ++i) {
@@ -765,11 +834,16 @@ void TestTextAreaHighlighting::performance() {
     QCOMPARE(first.cellAt(6, 0).bgColor, yellow);
     QVERIFY((first.cellAt(6, 0).attributes & TextAttribute::Bold) != TextAttribute::None);
 
-    // Repeated repaints reusing the composed cache must produce byte-identical frames.
+    // Repeated repaints reusing the composed cache must produce byte-identical frames promptly.
     const std::string expectedAnsi = first.toAnsiString();
+    QElapsedTimer repaintTimer;
+    repaintTimer.start();
     for (int frameCount = 0; frameCount < 20; ++frameCount) {
         QCOMPARE(frame(area).toAnsiString(), expectedAnsi);
     }
+    QVERIFY2(
+        repaintTimer.elapsed() < 2000,
+        qPrintable(QStringLiteral("20 cached repaints took %1 ms").arg(repaintTimer.elapsed())));
 }
 
 QTEST_GUILESS_MAIN(TestTextAreaHighlighting)

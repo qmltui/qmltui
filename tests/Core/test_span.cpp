@@ -289,7 +289,9 @@ void TestSpan::gradient() {
     QVERIFY2(object, qPrintable(component.errorString()));
     auto* text = qobject_cast<Text*>(object.get());
     QVERIFY(text);
-    QCOMPARE(frame(*text).cellAt(0, 0).fgColor, 0xffff0000u);
+    const TextGridBuffer painted = frame(*text);
+    QCOMPARE(painted.cellAt(0, 0).fgColor, 0xffff0000u);
+    QCOMPARE(painted.cellAt(1, 0).fgColor, 0xff0000ffu);
 }
 
 void TestSpan::extractListAndPlainText() {

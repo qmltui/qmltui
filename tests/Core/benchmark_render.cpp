@@ -687,24 +687,46 @@ int main(int argc, char** argv) {
     bool ok = true;
     for (const QSize size : {QSize(80, 24), QSize(240, 70)}) {
         const int visibleTextRows = std::min(50, size.height());
-        const Mutation editOneRow = [visibleTextRows](qmltui::Item* item, int frame) {
+        // Cache child row pointers on the untimed initial call (frame 0) so
+        // QObject::findChild lookup cost is excluded from per-frame update timing.
+        const Mutation editOneRow = [visibleTextRows,
+                                     cachedRoot = static_cast<qmltui::Item*>(nullptr),
+                                     cachedRows = std::vector<QObject*>{}](qmltui::Item* item,
+                                                                           int frame) mutable {
+            if (cachedRoot != item) {
+                cachedRoot = item;
+                cachedRows.clear();
+                cachedRows.reserve(static_cast<size_t>(visibleTextRows));
+                for (int i = 0; i < visibleTextRows; ++i)
+                    cachedRows.push_back(item->findChild<QObject*>(QStringLiteral("row%1").arg(i)));
+            }
             const int rowIdx = frame % visibleTextRows;
-            if (QObject* row = item->findChild<QObject*>(QStringLiteral("row%1").arg(rowIdx)))
+            if (QObject* row = cachedRows[static_cast<size_t>(rowIdx)])
                 row->setProperty("text", QStringLiteral("<b>Row %1</b> \u001b[33mBUSY\u001b[0m "
                                                         "frame %2 lorem ipsum dolor sit amet, "
                                                         "consectetur")
                                              .arg(rowIdx)
                                              .arg(frame));
         };
-        const Mutation editUnicodeRow = [visibleTextRows](qmltui::Item* item, int frame) {
-            const int rowIdx = frame % visibleTextRows;
-            if (QObject* row = item->findChild<QObject*>(QStringLiteral("urow%1").arg(rowIdx)))
-                row->setProperty("text",
-                                 QStringLiteral("Row %1 日本語フレーム#%2 cafe\u0301 "
-                                                "🇯🇵 👨‍👩‍👧‍👦 status=SYNC")
-                                     .arg(rowIdx)
-                                     .arg(frame));
-        };
+        const Mutation editUnicodeRow =
+            [visibleTextRows, cachedRoot = static_cast<qmltui::Item*>(nullptr),
+             cachedRows = std::vector<QObject*>{}](qmltui::Item* item, int frame) mutable {
+                if (cachedRoot != item) {
+                    cachedRoot = item;
+                    cachedRows.clear();
+                    cachedRows.reserve(static_cast<size_t>(visibleTextRows));
+                    for (int i = 0; i < visibleTextRows; ++i)
+                        cachedRows.push_back(
+                            item->findChild<QObject*>(QStringLiteral("urow%1").arg(i)));
+                }
+                const int rowIdx = frame % visibleTextRows;
+                if (QObject* row = cachedRows[static_cast<size_t>(rowIdx)])
+                    row->setProperty(
+                        "text", QStringLiteral("Row %1 日本語フレーム#%2 cafe\u0301 "
+                                               "🇯🇵 👨‍👩‍👧‍👦 status=SYNC")
+                                    .arg(rowIdx)
+                                    .arg(frame));
+            };
         const Mutation reflowGrid = [size](qmltui::Item* item, int frame) {
             item->setProperty("frame", frame);
             item->setWidth(size.width() - (frame % 2) * 4);

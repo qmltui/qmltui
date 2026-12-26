@@ -3,11 +3,13 @@
 #include <QQmlComponent>
 #include <QQmlContext>
 #include <QAbstractListModel>
+#include <QMutex>
 #include <QSignalSpy>
 #include <QScopeGuard>
 #include <QCoreApplication>
 #include <QEventLoop>
 #include <QThread>
+#include <QWaitCondition>
 #include <QtLogging>
 #include <algorithm>
 #include <atomic>
@@ -29,12 +31,13 @@
 #include <QmlTui/Core/Engine/KeyEvent.h>
 #include <QmlTui/Core/Items/ListView.h>
 #include <QmlTui/Core/Items/TreeView.h>
+#include "../TestHelpers.h"
 #include "../TestPaint.h"
 
 #include <QmlTui/Core/Engine/TerminalEngine.h>
-#include <QmlTui/Core/Engine/QtMessageRouting.h>
 
 using namespace qmltui;
+using qmltui::testing::cellSlice;
 using qmltui::testing::paintItem;
 
 namespace {
@@ -168,9 +171,6 @@ private slots:
     void terminalVisibleChildrenAndAutoImplicitHeight();
     void destroyedTreeModelIsCleared();
     void keyHandlingImprovements();
-    void alternateScreenDefersMessages();
-    void nestedAlternateScreensDelayFlush();
-    void normalScreenForwardsMessagesImmediately();
     void testSessionOutputModeTransitions();
     void terminalTitle();
     void terminalBackgroundColor();
@@ -188,12 +188,12 @@ void TestTerminalFramework::testSessionOutputModeTransitions() {
     bool quietAgain = false;
     {
         Terminal terminal;
-        TerminalEngine engine(&terminal);
-        quietByDefault = !engine.terminalOutputEnabled();
-        engine.setTerminalOutputEnabled(true);
-        enabledOnRequest = engine.terminalOutputEnabled();
-        engine.setTerminalOutputEnabled(false);
-        quietAgain = !engine.terminalOutputEnabled();
+        TerminalEngine* engine = terminal.engine();
+        quietByDefault = !engine->terminalOutputEnabled();
+        engine->setTerminalOutputEnabled(true);
+        enabledOnRequest = engine->terminalOutputEnabled();
+        engine->setTerminalOutputEnabled(false);
+        quietAgain = !engine->terminalOutputEnabled();
     }
 
     if (previousScript.isNull())
@@ -251,8 +251,8 @@ void TestTerminalFramework::disabledAndModalFocus() {
     second.setFocusPolicy(Qt::StrongFocus);
     first.setEnabled(false);
 
-    TerminalEngine engine(&terminal);
-    engine.handleKeyInput(Qt::Key_Tab, {}, 0);
+    TerminalEngine* engine = terminal.engine();
+    engine->handleKeyInput(Qt::Key_Tab, {}, 0);
     QCOMPARE(terminal.focusedItem(), &second);
 
     Popup popup(&terminal);
@@ -263,9 +263,9 @@ void TestTerminalFramework::disabledAndModalFocus() {
     dialogSecond.setFocusPolicy(Qt::StrongFocus);
     popup.open();
     QCOMPARE(terminal.focusedItem(), &dialogFirst);
-    engine.handleKeyInput(Qt::Key_Tab, {}, 0);
+    engine->handleKeyInput(Qt::Key_Tab, {}, 0);
     QCOMPARE(terminal.focusedItem(), &dialogSecond);
-    engine.handleKeyInput(Qt::Key_Backtab, {}, Qt::ShiftModifier);
+    engine->handleKeyInput(Qt::Key_Backtab, {}, Qt::ShiftModifier);
     QCOMPARE(terminal.focusedItem(), &dialogFirst);
     popup.close();
     QCOMPARE(terminal.focusedItem(), &second);
@@ -319,17 +319,17 @@ void TestTerminalFramework::dialogDefaultAndCancelActions() {
     auto* terminal = qobject_cast<Terminal*>(object.get());
     auto* dialog = terminal ? terminal->findChild<Popup*>(QStringLiteral("dialog")) : nullptr;
     QVERIFY(dialog);
-    TerminalEngine engine(terminal);
+    TerminalEngine* engine = terminal->engine();
 
     QSignalSpy acceptedSpy(dialog, &Popup::accepted);
     dialog->open();
-    engine.handleKeyInput(Qt::Key_Return, QStringLiteral("\n"), 0);
+    engine->handleKeyInput(Qt::Key_Return, QStringLiteral("\n"), 0);
     QCOMPARE(acceptedSpy.count(), 1);
     QVERIFY(!dialog->visible());
 
     QSignalSpy rejectedSpy(dialog, &Popup::rejected);
     dialog->open();
-    engine.handleKeyInput(Qt::Key_Escape, {}, 0);
+    engine->handleKeyInput(Qt::Key_Escape, {}, 0);
     QCOMPARE(rejectedSpy.count(), 1);
     QVERIFY(!dialog->visible());
 }
@@ -435,45 +435,45 @@ void TestTerminalFramework::mouseDragSelection() {
     area.setWidth(10);
     area.setHeight(2);
     area.setText(QStringLiteral("abcdef"));
-    TerminalEngine engine(&terminal);
-    engine.handleMouseInput(0, 0, 0, false);
-    engine.handleMouseInput(3, 5, 0, false, true);
+    TerminalEngine* engine = terminal.engine();
+    engine->handleMouseInput(0, 0, 0, false);
+    engine->handleMouseInput(3, 5, 0, false, true);
     QVERIFY(area.selectedText().isEmpty());
-    engine.handleMouseInput(0, 3, 0, false, true);
-    engine.handleMouseInput(0, 3, 0, true);
+    engine->handleMouseInput(0, 3, 0, false, true);
+    engine->handleMouseInput(0, 3, 0, true);
     QCOMPARE(area.selectedText(), QStringLiteral("abc"));
 }
 
 void TestTerminalFramework::mouseMotionIsDemandDriven() {
     Terminal terminal;
     terminal.engine()->setTestViewportSize(QSize(20, 4));
-    TerminalEngine engine(&terminal);
+    TerminalEngine* engine = terminal.engine();
     MouseArea first(&terminal);
     first.setWidth(10);
     first.setHeight(2);
     MouseArea second(&terminal);
 
     QVERIFY(!terminal.hasMouseMotionRequests());
-    QVERIFY(!engine.m_mouseMotionReportingEnabled);
+    QVERIFY(!engine->m_mouseMotionReportingEnabled);
 
-    engine.handleMouseInput(3, 4, 1, false, true);
+    engine->handleMouseInput(3, 4, 1, false, true);
     QCOMPARE(first.mouseX(), 0);
     QCOMPARE(first.mouseY(), 0);
 
     first.setHoverEnabled(true);
     QVERIFY(terminal.hasMouseMotionRequests());
-    QVERIFY(engine.m_mouseMotionReportingEnabled);
-    engine.handleMouseInput(3, 4, 1, false, true);
+    QVERIFY(engine->m_mouseMotionReportingEnabled);
+    engine->handleMouseInput(3, 4, 1, false, true);
     QCOMPARE(first.mouseX(), 4);
     QCOMPARE(first.mouseY(), 1);
 
     second.setHoverEnabled(true);
     first.setHoverEnabled(false);
     QVERIFY(terminal.hasMouseMotionRequests());
-    QVERIFY(engine.m_mouseMotionReportingEnabled);
+    QVERIFY(engine->m_mouseMotionReportingEnabled);
     second.setHoverEnabled(false);
     QVERIFY(!terminal.hasMouseMotionRequests());
-    QVERIFY(!engine.m_mouseMotionReportingEnabled);
+    QVERIFY(!engine->m_mouseMotionReportingEnabled);
 
     auto* transient = new MouseArea(&terminal);
     transient->setHoverEnabled(true);
@@ -1191,6 +1191,11 @@ void TestTerminalFramework::scrollbackImperativeMethods() {
 
     const TextGridBuffer loaderRows = loaderTerminal->engine()->committedScrollback();
     QCOMPARE(loaderRows.height(), 2);
+    QCOMPARE(cellSlice(loaderRows, 0).trimmed(), QStringLiteral("loader-row-1"));
+    QCOMPARE(cellSlice(loaderRows, 1).trimmed(), QStringLiteral("loader-row-2"));
+
+    // Scrollback must not append its temporary render delegates into Terminal::childItems().
+    QVERIFY(terminal.childItems().isEmpty());
 }
 
 void TestTerminalFramework::terminalVisibleChildrenAndAutoImplicitHeight() {
@@ -1332,32 +1337,32 @@ void TestTerminalFramework::keyHandlingImprovements() {
     std::unique_ptr<QObject> object(component.create());
     auto* terminal = qobject_cast<Terminal*>(object.get());
     QVERIFY(terminal);
-    TerminalEngine engine(terminal);
+    TerminalEngine* engine = terminal->engine();
 
     // 1. Test specific key signals
-    engine.handleKeyInput(Qt::Key_Return, QStringLiteral("\n"), 0);
+    engine->handleKeyInput(Qt::Key_Return, QStringLiteral("\n"), 0);
     QCOMPARE(terminal->property("returnPressedFired").toBool(), true);
 
-    engine.handleKeyInput(Qt::Key_Escape, {}, 0);
+    engine->handleKeyInput(Qt::Key_Escape, {}, 0);
     QCOMPARE(terminal->property("escapePressedFired").toBool(), true);
 
-    engine.handleKeyInput(Qt::Key_Tab, {}, 0);
+    engine->handleKeyInput(Qt::Key_Tab, {}, 0);
     QCOMPARE(terminal->property("tabPressedFired").toBool(), true);
 
     // 2. Test generic onPressed
-    engine.handleKeyInput(Qt::Key_A, QStringLiteral("A"), 0);
+    engine->handleKeyInput(Qt::Key_A, QStringLiteral("A"), 0);
     QCOMPARE(terminal->property("genericPressedFired").toBool(), true);
     QCOMPARE(terminal->property("lastGenericKey").toInt(), (int)Qt::Key_A);
 
     // 3. Test forwardTo
-    engine.handleKeyInput(Qt::Key_B, QStringLiteral("B"), 0);
+    engine->handleKeyInput(Qt::Key_B, QStringLiteral("B"), 0);
     QCOMPARE(terminal->property("childPressedFired").toBool(), true);
 
     // 4. Test priority: BeforeItem
     auto* textInputBefore = terminal->findChild<Item*>(QStringLiteral("textInputBefore"));
     QVERIFY(textInputBefore);
     textInputBefore->setFocus(true);
-    engine.handleKeyInput(Qt::Key_Left, {}, 0);
+    engine->handleKeyInput(Qt::Key_Left, {}, 0);
     QCOMPARE(terminal->property("textInputLeftFired").toBool(), true);
 
     // Reset and test AfterItem
@@ -1365,79 +1370,12 @@ void TestTerminalFramework::keyHandlingImprovements() {
     auto* textInputAfter = terminal->findChild<Item*>(QStringLiteral("textInputAfter"));
     QVERIFY(textInputAfter);
     textInputAfter->setFocus(true);
-    engine.handleKeyInput(Qt::Key_Left, {}, 0);
+    engine->handleKeyInput(Qt::Key_Left, {}, 0);
     QCOMPARE(terminal->property("textInputLeftFired").toBool(), false); // C++ consumed it first
 
     // 5. Test Shortcut
-    engine.handleKeyInput(Qt::Key_Q, {}, 0);
+    engine->handleKeyInput(Qt::Key_Q, {}, 0);
     QCOMPARE(terminal->property("shortcutFired").toBool(), true);
-}
-
-void TestTerminalFramework::alternateScreenDefersMessages() {
-    ScopedMessageCapture capture;
-    const QString deferred = QStringLiteral("qmltui-deferred-message");
-    const QString afterStop = QStringLiteral("qmltui-message-after-stop");
-    const QString afterDestroy = QStringLiteral("qmltui-message-after-destroy");
-
-    {
-        QStringList presented;
-        auto routing = QtMessageRouting::install(
-            [](const QtMessage&) {}, [&](const QtMessage& msg) { presented.append(msg.message); });
-
-        Terminal terminal;
-        terminal.engine()->setTestViewportSize(QSize(10, 3));
-        terminal.engine()->renderFrame();
-
-        qInfo().noquote() << deferred;
-        QVERIFY(!presented.contains(deferred));
-
-        terminal.engine()->stop();
-        QVERIFY(presented.contains(deferred));
-
-        qInfo().noquote() << afterStop;
-        QVERIFY(presented.contains(afterStop));
-    }
-
-    qInfo().noquote() << afterDestroy;
-    QVERIFY(capture.messages.contains(afterDestroy));
-}
-
-void TestTerminalFramework::nestedAlternateScreensDelayFlush() {
-    const QString deferred = QStringLiteral("qmltui-nested-deferred-message");
-    QStringList presented;
-    auto routing = QtMessageRouting::install(
-        [](const QtMessage&) {}, [&](const QtMessage& msg) { presented.append(msg.message); });
-
-    Terminal first;
-    Terminal second;
-    first.engine()->setTestViewportSize(QSize(10, 3));
-    second.engine()->setTestViewportSize(QSize(10, 3));
-    first.engine()->renderFrame();
-    second.engine()->renderFrame();
-
-    qInfo().noquote() << deferred;
-    QVERIFY(!presented.contains(deferred));
-
-    first.engine()->stop();
-    QVERIFY(!presented.contains(deferred));
-
-    second.engine()->stop();
-    QVERIFY(presented.contains(deferred));
-}
-
-void TestTerminalFramework::normalScreenForwardsMessagesImmediately() {
-    const QString immediate = QStringLiteral("qmltui-immediate-message");
-    QStringList presented;
-    auto routing = QtMessageRouting::install(
-        [](const QtMessage&) {}, [&](const QtMessage& msg) { presented.append(msg.message); });
-
-    Terminal terminal;
-    terminal.setMode(Terminal::Mode::Inline);
-    terminal.engine()->setTestViewportSize(QSize(10, 3));
-    terminal.engine()->renderFrame();
-
-    qInfo().noquote() << immediate;
-    QVERIFY(presented.contains(immediate));
 }
 
 void TestTerminalFramework::terminalTitle() {
@@ -1623,9 +1561,11 @@ void TestTerminalFramework::concurrentMultiThreadTerminals() {
     });
 
     std::mutex qmlMetaMutex;
-    std::atomic<int> readyWorkers{0};
-    std::atomic<int> finishedWorkers{0};
-    std::atomic<bool> startGate{false};
+    QMutex barrierMutex;
+    QWaitCondition barrierCond;
+    int readyWorkers = 0;
+    int finishedWorkers = 0;
+    bool startGate = false;
     std::vector<QString> errors(kWorkerCount);
     std::vector<std::unique_ptr<QThread>> threads;
     threads.reserve(kWorkerCount);
@@ -1710,8 +1650,10 @@ void TestTerminalFramework::concurrentMultiThreadTerminals() {
             }
 
             if (!terminal) {
-                readyWorkers.fetch_add(1);
-                finishedWorkers.fetch_add(1);
+                QMutexLocker lock(&barrierMutex);
+                ++readyWorkers;
+                ++finishedWorkers;
+                barrierCond.wakeAll();
                 return;
             }
 
@@ -1719,9 +1661,13 @@ void TestTerminalFramework::concurrentMultiThreadTerminals() {
             terminal->engine()->setTestViewportSize(QSize(20, 4));
             terminal->engine()->renderFrame();
 
-            readyWorkers.fetch_add(1);
-            while (!startGate.load(std::memory_order_acquire)) {
-                QThread::yieldCurrentThread();
+            {
+                QMutexLocker lock(&barrierMutex);
+                ++readyWorkers;
+                barrierCond.wakeAll();
+                while (!startGate) {
+                    barrierCond.wait(&barrierMutex);
+                }
             }
 
             for (int iter = 0; iter < kIterations; ++iter) {
@@ -1756,9 +1702,13 @@ void TestTerminalFramework::concurrentMultiThreadTerminals() {
                 }
             }
 
-            finishedWorkers.fetch_add(1, std::memory_order_acq_rel);
-            while (finishedWorkers.load(std::memory_order_acquire) < kWorkerCount) {
-                QThread::yieldCurrentThread();
+            {
+                QMutexLocker lock(&barrierMutex);
+                ++finishedWorkers;
+                barrierCond.wakeAll();
+                while (finishedWorkers < kWorkerCount) {
+                    barrierCond.wait(&barrierMutex);
+                }
             }
 
             QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
@@ -1773,10 +1723,14 @@ void TestTerminalFramework::concurrentMultiThreadTerminals() {
         threads.push_back(std::move(thread));
     }
 
-    while (readyWorkers.load(std::memory_order_acquire) < kWorkerCount) {
-        QThread::msleep(1);
+    {
+        QMutexLocker lock(&barrierMutex);
+        while (readyWorkers < kWorkerCount) {
+            barrierCond.wait(&barrierMutex);
+        }
+        startGate = true;
+        barrierCond.wakeAll();
     }
-    startGate.store(true, std::memory_order_release);
 
     for (auto& thread : threads) {
         QVERIFY(thread->wait(15000));

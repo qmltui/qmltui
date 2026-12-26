@@ -11,10 +11,12 @@
 #include <QmlTui/Core/Items/TreeView.h>
 #include <QmlTui/Core/Engine/KeyEvent.h>
 #include <QmlTui/Core/Primitives/TextGridBuffer.h>
+#include "../TestHelpers.h"
 #include "../TestPaint.h"
 #include <memory>
 
 using namespace qmltui;
+using qmltui::testing::cellSlice;
 
 namespace {
 
@@ -70,12 +72,7 @@ struct TreeFixture {
         buffer.clear();
         testing::paintItem(tree, buffer, 0, 0);
     }
-    QString line(int y) const {
-        QString result;
-        for (int x = 0; x < 40; ++x)
-            result += QString::fromUtf8(buffer.cellAt(x, y).character());
-        return result.trimmed();
-    }
+    QString line(int y) const { return cellSlice(buffer, y).trimmed(); }
     QString text() const {
         QStringList lines;
         for (int y = 0; y < 8; ++y)
@@ -428,6 +425,34 @@ private slots:
             QVERIFY(f.tree->isExpanded(0));
             QCOMPARE(actSpy.count(), 1);
         }
+    }
+
+    void defaultFocusFalseAndModelDestruction() {
+        // TreeView does not steal focus unconditionally on construction.
+        TreeView standalone;
+        QCOMPARE(standalone.focus(), false);
+
+        // Destroying an active QAbstractItemModel resets TreeView cleanly without crash.
+        auto model = makeTree(2, 2);
+        TreeFixture f;
+        QVERIFY2(f.create(model.get(), builtinQml), qPrintable(f.component.errorString()));
+        f.tree->expand(0);
+        f.tree->setCurrentIndex(1);
+        f.paint();
+        QCOMPARE(f.line(1), QStringLiteral("leaf 0.0"));
+
+        model.reset();
+        QCOMPARE(qvariant_cast<QObject*>(f.tree->model()), nullptr);
+        QCOMPARE(f.tree->currentIndex(), -1);
+        f.paint();
+        QCOMPARE(f.line(0), QString());
+
+        // Direct C++ setModel clears model() to invalid on QObject::destroyed.
+        auto directModel = makeTree(1, 1);
+        standalone.setModel(QVariant::fromValue(directModel.get()));
+        QVERIFY(standalone.model().isValid());
+        directModel.reset();
+        QVERIFY(!standalone.model().isValid());
     }
 };
 

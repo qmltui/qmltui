@@ -241,7 +241,11 @@ void TestUnicodeText::testIteratorSanitizesControls() {
 void TestUnicodeText::testEncodeUtf8Capacity() {
     const QString family = fromCodePoints({0x1F468, 0x200D, 0x1F469, 0x200D, 0x1F467});
     char small[8];
+    std::memset(small, 0x5A, sizeof small);
     QCOMPARE(UnicodeText::encodeUtf8(family, small, sizeof small), -1);
+    // On overflow (-1), the output buffer must not receive partial writes.
+    for (char byte : small)
+        QCOMPARE(byte, char(0x5A));
     char exact[18];
     QCOMPARE(UnicodeText::encodeUtf8(family, exact, sizeof exact), 18);
     QCOMPARE(QByteArray(exact, 18), family.toUtf8());

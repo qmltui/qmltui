@@ -16,9 +16,12 @@
 #include <QQmlEngine>
 #include <QQmlComponent>
 #include <QAbstractItemModel>
+#include "../TestHelpers.h"
 #include "../TestPaint.h"
 
 using namespace qmltui;
+using qmltui::testing::addQmlTuiImportPath;
+using qmltui::testing::cellSlice;
 using qmltui::testing::paintItem;
 
 class HierarchicalTestModel : public QAbstractItemModel {
@@ -109,10 +112,24 @@ private slots:
         buffer.resize(10, 1);
         paintItem(sparkline, buffer, 0, 0);
 
+        const QStringList blocks = {QStringLiteral("▁"), QStringLiteral("▂"), QStringLiteral("▃"),
+                                    QStringLiteral("▄"), QStringLiteral("▅"), QStringLiteral("▆"),
+                                    QStringLiteral("▇"), QStringLiteral("█")};
         for (int x = 0; x < 5; ++x)
             QCOMPARE(buffer.cellAt(x, 0).character(), QByteArray(" "));
-        for (int x = 5; x < 10; ++x)
-            QVERIFY(buffer.cellAt(x, 0).character() != QByteArray(" "));
+        int prevLevel = -1;
+        for (int x = 5; x < 10; ++x) {
+            const QString glyph = QString::fromUtf8(buffer.cellAt(x, 0).character().toByteArray());
+            const int level = blocks.indexOf(glyph);
+            QVERIFY2(level >= 0,
+                     qPrintable(QStringLiteral("Unexpected glyph at x=%1: %2").arg(x).arg(glyph)));
+            QVERIFY(level >= prevLevel);
+            prevLevel = level;
+        }
+        QCOMPARE(QString::fromUtf8(buffer.cellAt(5, 0).character().toByteArray()),
+                 QStringLiteral("▁"));
+        QCOMPARE(QString::fromUtf8(buffer.cellAt(9, 0).character().toByteArray()),
+                 QStringLiteral("█"));
     }
 
     void testTableView() {
@@ -129,16 +146,14 @@ private slots:
         buffer.resize(40, 6);
         paintItem(table, buffer, 0, 0);
 
-        auto rowString = [&buffer](int y) {
-            QString row;
-            for (int x = 0; x < buffer.width(); ++x)
-                row += QString::fromUtf8(buffer.cellAt(x, y).character());
-            return row;
-        };
-        QVERIFY2(rowString(0).contains(QStringLiteral("ID")), qPrintable(rowString(0)));
-        QVERIFY2(rowString(0).contains(QStringLiteral("NAME")), qPrintable(rowString(0)));
-        QVERIFY2(rowString(2).contains(QStringLiteral("Alice")), qPrintable(rowString(2)));
-        QVERIFY2(rowString(3).contains(QStringLiteral("Bob")), qPrintable(rowString(3)));
+        QVERIFY2(cellSlice(buffer, 0).contains(QStringLiteral("ID")),
+                 qPrintable(cellSlice(buffer, 0)));
+        QVERIFY2(cellSlice(buffer, 0).contains(QStringLiteral("NAME")),
+                 qPrintable(cellSlice(buffer, 0)));
+        QVERIFY2(cellSlice(buffer, 2).contains(QStringLiteral("Alice")),
+                 qPrintable(cellSlice(buffer, 2)));
+        QVERIFY2(cellSlice(buffer, 3).contains(QStringLiteral("Bob")),
+                 qPrintable(cellSlice(buffer, 3)));
 
         QCOMPARE(table.selectedRow(), -1);
         table.setSelectedRow(1);
@@ -162,14 +177,10 @@ private slots:
         buffer.resize(30, 5);
         paintItem(tree, buffer, 0, 0);
 
-        auto rowString = [&buffer](int y) {
-            QString row;
-            for (int x = 0; x < buffer.width(); ++x)
-                row += QString::fromUtf8(buffer.cellAt(x, y).character());
-            return row;
-        };
-        QVERIFY2(rowString(0).contains(QStringLiteral("root")), qPrintable(rowString(0)));
-        QVERIFY2(rowString(1).contains(QStringLiteral("child1")), qPrintable(rowString(1)));
+        QVERIFY2(cellSlice(buffer, 0).contains(QStringLiteral("root")),
+                 qPrintable(cellSlice(buffer, 0)));
+        QVERIFY2(cellSlice(buffer, 1).contains(QStringLiteral("child1")),
+                 qPrintable(cellSlice(buffer, 1)));
 
         QCOMPARE(tree.currentIndex(), 0);
 
@@ -184,8 +195,10 @@ private slots:
         QVERIFY(!tree.isExpanded(0));
         buffer.clear();
         paintItem(tree, buffer, 0, 0);
-        QVERIFY2(rowString(0).contains(QStringLiteral("root")), qPrintable(rowString(0)));
-        QVERIFY2(!rowString(1).contains(QStringLiteral("child1")), qPrintable(rowString(1)));
+        QVERIFY2(cellSlice(buffer, 0).contains(QStringLiteral("root")),
+                 qPrintable(cellSlice(buffer, 0)));
+        QVERIFY2(!cellSlice(buffer, 1).contains(QStringLiteral("child1")),
+                 qPrintable(cellSlice(buffer, 1)));
 
         // Click again toggles collapsed -> expanded
         tree.mousePressEvent(&mouseEv);
@@ -296,23 +309,16 @@ private slots:
         buffer.resize(20, 5);
         paintItem(p, buffer, 0, 0);
 
-        auto rowString = [&buffer](int y) {
-            QString row;
-            for (int x = 0; x < buffer.width(); ++x)
-                row += QString::fromUtf8(buffer.cellAt(x, y).character());
-            return row.trimmed();
-        };
-        QCOMPARE(rowString(0), QStringLiteral("QmlTui is a modern"));
-        QCOMPARE(rowString(1), QStringLiteral("reactive QML"));
-        QCOMPARE(rowString(2), QStringLiteral("Terminal UI"));
-        QCOMPARE(rowString(3), QStringLiteral("framework."));
+        QCOMPARE(cellSlice(buffer, 0).trimmed(), QStringLiteral("QmlTui is a modern"));
+        QCOMPARE(cellSlice(buffer, 1).trimmed(), QStringLiteral("reactive QML"));
+        QCOMPARE(cellSlice(buffer, 2).trimmed(), QStringLiteral("Terminal UI"));
+        QCOMPARE(cellSlice(buffer, 3).trimmed(), QStringLiteral("framework."));
         QCOMPARE(p.implicitHeight(), 4);
     }
 
     void testRequiredProperties() {
         QQmlEngine engine;
-        engine.addImportPath(QCoreApplication::applicationDirPath() + QStringLiteral("/.."));
-        engine.addImportPath(QCoreApplication::applicationDirPath() + QStringLiteral("/../QmlTui"));
+        addQmlTuiImportPath(engine);
 
         QQmlComponent component(&engine);
         component.setData(QByteArray("import QtQml\n"

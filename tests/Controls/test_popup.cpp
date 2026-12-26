@@ -138,16 +138,14 @@ void TestPopup::testModalInputBlocking() {
     bool popupClicked = false;
     connect(popupMouseArea, &MouseArea::clicked, [&]() { popupClicked = true; });
 
-    // Instantiate engine (m_notifier will be null/skipped if stdin is not raw, but constructor
-    // works)
-    TerminalEngine engine(&terminal);
+    TerminalEngine* engine = terminal.engine();
 
     // Open popup
     popup->open();
 
     // 1. Simulate mouse click inside popup MouseArea (at absolute 20, 5)
-    engine.handleMouseInput(0, 21, 6, false); // press
-    engine.handleMouseInput(0, 21, 6, true);  // release
+    engine->handleMouseInput(0, 21, 6, false); // press
+    engine->handleMouseInput(0, 21, 6, true);  // release
 
     QVERIFY(popupClicked);
     QVERIFY(!bgClicked); // modal blocks background
@@ -159,8 +157,8 @@ void TestPopup::testModalInputBlocking() {
     // 2. Simulate mouse click outside popup (at 2, 2)
     // Click outside should close the popup due to CloseOnOutsideClick policy (default)
     // and should NOT trigger the background click (since it's blocked by the modal popup)
-    engine.handleMouseInput(0, 2, 2, false);
-    engine.handleMouseInput(0, 2, 2, true);
+    engine->handleMouseInput(0, 2, 2, false);
+    engine->handleMouseInput(0, 2, 2, true);
 
     QVERIFY(!popupClicked);
     QVERIFY(!bgClicked);
@@ -173,11 +171,11 @@ void TestPopup::testClosePolicies() {
     popup->setModal(true);
     popup->open();
 
-    TerminalEngine engine(&terminal);
+    TerminalEngine* engine = terminal.engine();
 
     // Test Escape key closes popup
     QVERIFY(popup->visible());
-    engine.handleKeyInput(Qt::Key_Escape, "", 0);
+    engine->handleKeyInput(Qt::Key_Escape, "", 0);
     QVERIFY(!popup->visible()); // closed!
 
     // Reset
@@ -185,7 +183,7 @@ void TestPopup::testClosePolicies() {
     popup->open();
 
     // Escape should NOT close it now
-    engine.handleKeyInput(Qt::Key_Escape, "", 0);
+    engine->handleKeyInput(Qt::Key_Escape, "", 0);
     QVERIFY(popup->visible());
 }
 
@@ -454,28 +452,28 @@ void TestPopup::testTransparentInteriorClickAndOutsideDismissal() {
     modal.open();
     QVERIFY(modal.visible());
 
-    TerminalEngine engine(&terminal);
+    TerminalEngine* engine = terminal.engine();
 
     // 1. Click on transparent interior of modal popup: absolute (30, 10)
     // Within popup bounds (20..40, 5..15), but outside innerArea (22..26, 7..9).
-    engine.handleMouseInput(0, 30, 10, false);
-    engine.handleMouseInput(0, 30, 10, true);
+    engine->handleMouseInput(0, 30, 10, false);
+    engine->handleMouseInput(0, 30, 10, true);
 
     QCOMPARE(innerClicks, 0);
     QCOMPARE(bgClicks, 0);    // Blocked by modal popup!
     QVERIFY(modal.visible()); // Not dismissed, click was inside popup bounds!
 
     // 2. Click on child item inside popup: absolute (23, 8)
-    engine.handleMouseInput(0, 23, 8, false);
-    engine.handleMouseInput(0, 23, 8, true);
+    engine->handleMouseInput(0, 23, 8, false);
+    engine->handleMouseInput(0, 23, 8, true);
 
     QCOMPARE(innerClicks, 1);
     QCOMPARE(bgClicks, 0);
     QVERIFY(modal.visible());
 
     // 3. Click outside popup: absolute (5, 5)
-    engine.handleMouseInput(0, 5, 5, false);
-    engine.handleMouseInput(0, 5, 5, true);
+    engine->handleMouseInput(0, 5, 5, false);
+    engine->handleMouseInput(0, 5, 5, true);
 
     QCOMPARE(bgClicks, 0);     // Swallowed by modal outside-click dismissal
     QVERIFY(!modal.visible()); // Dismissed by outside click!

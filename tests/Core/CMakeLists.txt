@@ -77,6 +77,7 @@ if(QMLTUI_BUILD_BENCHMARKS)
             COMMAND benchmark_table_view --rows 200 --steps 5)
         set_tests_properties(test_benchmark_table_view_smoke PROPERTIES
             ENVIRONMENT "QML2_IMPORT_PATH=${QT_QML_OUTPUT_DIRECTORY};QML_IMPORT_PATH=${QT_QML_OUTPUT_DIRECTORY}"
+            LABELS Unit
         )
     endif()
 
@@ -90,12 +91,9 @@ if(QMLTUI_BUILD_BENCHMARKS)
             COMMAND benchmark_view_phases --rows 200 --steps 5)
         set_tests_properties(test_benchmark_view_phases_smoke PROPERTIES
             ENVIRONMENT "QML2_IMPORT_PATH=${QT_QML_OUTPUT_DIRECTORY};QML_IMPORT_PATH=${QT_QML_OUTPUT_DIRECTORY}"
+            LABELS Unit
         )
     endif()
-
-    add_executable(benchmark_views benchmark_views.cpp)
-    target_link_libraries(benchmark_views PRIVATE
-        Qt6::Core Qt6::Qml QmlTui::Core QmlTui::Controls)
 
     # Side-by-side model/view comparison against Qt Quick and Qt Widgets when
     # those optional Qt modules are installed on the host.
@@ -117,6 +115,7 @@ if(QMLTUI_BUILD_BENCHMARKS)
                 COMMAND benchmark_view_compare --rows 1000 --steps 10)
             set_tests_properties(test_benchmark_view_compare_smoke PROPERTIES
                 ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QML2_IMPORT_PATH=${QT_QML_OUTPUT_DIRECTORY};QML_IMPORT_PATH=${QT_QML_OUTPUT_DIRECTORY}"
+                LABELS Unit
             )
         endif()
     endif()
@@ -130,6 +129,7 @@ if(QMLTUI_BUILD_BENCHMARKS)
         add_test(NAME test_benchmark_render_smoke COMMAND benchmark_render --strict --frames 2)
         set_tests_properties(test_benchmark_render_smoke PROPERTIES
             ENVIRONMENT "QML2_IMPORT_PATH=${QT_QML_OUTPUT_DIRECTORY};QML_IMPORT_PATH=${QT_QML_OUTPUT_DIRECTORY}"
+            LABELS Unit
         )
     endif()
 
@@ -141,6 +141,7 @@ if(QMLTUI_BUILD_BENCHMARKS)
         add_test(NAME test_benchmark_runtime_smoke COMMAND benchmark_runtime --steps 5)
         set_tests_properties(test_benchmark_runtime_smoke PROPERTIES
             ENVIRONMENT "QML2_IMPORT_PATH=${QT_QML_OUTPUT_DIRECTORY};QML_IMPORT_PATH=${QT_QML_OUTPUT_DIRECTORY}"
+            LABELS Unit
         )
     endif()
 
@@ -152,6 +153,7 @@ if(QMLTUI_BUILD_BENCHMARKS)
         add_test(NAME test_benchmark_startup_qmltui_smoke COMMAND benchmark_startup_qmltui)
         set_tests_properties(test_benchmark_startup_qmltui_smoke PROPERTIES
             ENVIRONMENT "QML2_IMPORT_PATH=${QT_QML_OUTPUT_DIRECTORY};QML_IMPORT_PATH=${QT_QML_OUTPUT_DIRECTORY}"
+            LABELS Unit
         )
     endif()
     if(TARGET Qt6::Quick)
@@ -162,6 +164,7 @@ if(QMLTUI_BUILD_BENCHMARKS)
             add_test(NAME test_benchmark_startup_qtquick_smoke COMMAND benchmark_startup_qtquick)
             set_tests_properties(test_benchmark_startup_qtquick_smoke PROPERTIES
                 ENVIRONMENT "QT_QPA_PLATFORM=offscreen"
+                LABELS Unit
             )
         endif()
     endif()

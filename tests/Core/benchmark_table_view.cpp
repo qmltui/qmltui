@@ -217,11 +217,22 @@ bool benchmarkCase(QQmlEngine& engine, int rows, bool complex, bool useProxy, in
         });
     }
 
+    bool zeroChurn = true;
+    for (const OperationResult& op : caseRes.operations) {
+        if (op.created != 0 || op.destroyed != 0) {
+            qCritical().noquote() << "Delegate churn detected:" << rows
+                                  << (complex ? "complex" : "text")
+                                  << (useProxy ? "proxy" : "direct") << op.operation
+                                  << "created=" << op.created << "destroyed=" << op.destroyed;
+            zeroChurn = false;
+        }
+    }
+
     // Disconnect counters before their stack storage is destroyed.
     for (auto* item : table->childItems())
         QObject::disconnect(item, nullptr, table, nullptr);
     outResults.push_back(std::move(caseRes));
-    return true;
+    return zeroChurn;
 }
 
 void printResults(const std::vector<CaseResult>& results) {

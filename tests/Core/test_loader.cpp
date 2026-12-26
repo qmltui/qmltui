@@ -12,9 +12,12 @@
 #include <QmlTui/Core/Items/Loader.h>
 #include <QmlTui/Core/Items/Text.h>
 #include <QmlTui/Core/Primitives/TextGridBuffer.h>
+#include "../TestHelpers.h"
 #include "../TestPaint.h"
 
 using namespace qmltui;
+using qmltui::testing::addQmlTuiImportPath;
+using qmltui::testing::cellSlice;
 using qmltui::testing::paintItem;
 
 class TestLoader : public QObject {
@@ -31,10 +34,6 @@ private slots:
     void propagatesExplicitSize();
     void reportsErrorOnInvalidSource();
 };
-
-static void addQmlTuiImportPath(QQmlEngine& engine) {
-    engine.addImportPath(QCoreApplication::applicationDirPath() + QStringLiteral("/../QmlTui"));
-}
 
 void TestLoader::loadsInlineComponent() {
     QQmlEngine engine;
@@ -68,10 +67,7 @@ void TestLoader::loadsInlineComponent() {
     TextGridBuffer buffer;
     buffer.resize(10, 1);
     paintItem(loader, buffer, 0, 0);
-    QString rendered;
-    for (int x = 0; x < 6; ++x)
-        rendered += QString::fromUtf8(buffer.cellAt(x, 0).character());
-    QCOMPARE(rendered, QStringLiteral("loaded"));
+    QCOMPARE(cellSlice(buffer, 0, 0, 6), QStringLiteral("loaded"));
 }
 
 void TestLoader::loadsRelativeUrl() {

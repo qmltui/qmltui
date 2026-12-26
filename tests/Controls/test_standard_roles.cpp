@@ -15,10 +15,13 @@
 #include <QmlTui/Core/Items/TreeView.h>
 #include <QmlTui/Core/Primitives/TextGridBuffer.h>
 #include <QmlTui/Core/Primitives/Color.h>
+#include "../TestHelpers.h"
 #include "../TestPaint.h"
 #include <memory>
 
 using namespace qmltui;
+using qmltui::testing::addQmlTuiImportPath;
+using qmltui::testing::cellSlice;
 
 namespace {
 
@@ -84,7 +87,7 @@ struct Fixture {
 
     bool create(QObject* model, const QString& qml, int w = 20, int h = 8) {
         width = w;
-        engine.addImportPath(QCoreApplication::applicationDirPath() + QStringLiteral("/../qml"));
+        addQmlTuiImportPath(engine);
         engine.rootContext()->setContextProperty("testModel", model);
         component.setData(qml.toUtf8(), QUrl());
         if (!component.isReady()) return false;
@@ -98,12 +101,7 @@ struct Fixture {
         buffer.clear();
         testing::paintItem(root, buffer, 0, 0);
     }
-    QString line(int y) const {
-        QString result;
-        for (int x = 0; x < width; ++x)
-            result += QString::fromUtf8(buffer.cellAt(x, y).character());
-        return result;
-    }
+    QString line(int y) const { return cellSlice(buffer, y, 0, width); }
 };
 
 const uint32_t red = Color::resolve(QStringLiteral("#ff0000"), 1);

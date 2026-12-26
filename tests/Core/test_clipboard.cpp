@@ -8,6 +8,7 @@
 #include <QmlTui/Core/Engine/Clock_p.h>
 #include <QmlTui/Core/Engine/TerminalEngine.h>
 #include <QmlTui/Runner/MemoryTerminalBackend.h>
+#include "../TestHelpers.h"
 
 using namespace qmltui;
 
@@ -52,18 +53,7 @@ Terminal {
                 "result.isError = error instanceof Error; }); return result; })"))
             .call({promise});
     }
-    QString frame(Terminal* terminal) {
-        const auto grid = terminal->engine()->currentFrame();
-        if (!grid) return {};
-        QString result;
-        for (int y = 0; y < grid->height(); ++y) {
-            for (int x = 0; x < grid->width(); ++x)
-                if (!grid->cellAt(x, y).continuation)
-                    result += QString::fromUtf8(grid->cellAt(x, y).character().toByteArray());
-            result += '\n';
-        }
-        return result;
-    }
+    QString frame(Terminal* terminal) { return qmltui::testing::frameText(terminal->engine()); }
 
 private slots:
     void initTestCase() { Clock::setVirtual(); }

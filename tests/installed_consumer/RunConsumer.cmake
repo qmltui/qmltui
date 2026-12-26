@@ -62,9 +62,11 @@ if(NOT build_result EQUAL 0)
     message(FATAL_ERROR "Consumer build failed:\n${build_output}\n${build_error}")
 endif()
 
-get_filename_component(qt_prefix "${Qt6_DIR}/../../.." ABSOLUTE)
+if(NOT DEFINED INSTALL_LIBDIR OR "${INSTALL_LIBDIR}" STREQUAL "")
+    set(INSTALL_LIBDIR "lib")
+endif()
 set(runtime_library_path
-    "${INSTALL_PREFIX}/lib:${qt_prefix}/lib:$ENV{LD_LIBRARY_PATH}")
+    "${INSTALL_PREFIX}/${INSTALL_LIBDIR}:${consumer_qt_prefix}/lib:$ENV{LD_LIBRARY_PATH}")
 
 set(consumer_executable "${CONSUMER_BINARY_DIR}/qmltui_installed_custom_item_consumer")
 if(WIN32)
@@ -79,7 +81,7 @@ if(WIN32)
         list(APPEND consumer_dll_dirs "${dll_dir}")
     endforeach()
     list(REMOVE_DUPLICATES consumer_dll_dirs)
-    file(TO_NATIVE_PATH "${qt_prefix}/bin" consumer_path)
+    file(TO_NATIVE_PATH "${consumer_qt_prefix}/bin" consumer_path)
     foreach(dir IN LISTS consumer_dll_dirs)
         file(TO_NATIVE_PATH "${dir}" dir_native)
         string(APPEND consumer_path ";${dir_native}")
@@ -95,7 +97,7 @@ else()
     execute_process(
         COMMAND "${CMAKE_COMMAND}" -E env
                 "LD_LIBRARY_PATH=${runtime_library_path}"
-                "DYLD_LIBRARY_PATH=${INSTALL_PREFIX}/lib:${qt_prefix}/lib:$ENV{DYLD_LIBRARY_PATH}"
+                "DYLD_LIBRARY_PATH=${INSTALL_PREFIX}/${INSTALL_LIBDIR}:${consumer_qt_prefix}/lib:$ENV{DYLD_LIBRARY_PATH}"
                 "${consumer_executable}"
         RESULT_VARIABLE run_result
         OUTPUT_VARIABLE run_output

@@ -662,19 +662,24 @@ qmltui_add_scenario(
 )
 
 if(TARGET qmltui-runner)
+    function(configure_runner_cli_test target_name timeout_secs)
+        target_compile_definitions(${target_name} PRIVATE
+            QMLTUI_DEFAULT_TEST_LAUNCHER="$<TARGET_FILE:qmltui-runner>"
+            QMLTUI_DEFAULT_TEST_FIXTURE="$<TARGET_FILE:qmltui_runner_fixture>"
+            QMLTUI_DEFAULT_QML_IMPORT_PATH="${QT_QML_OUTPUT_DIRECTORY}")
+        add_dependencies(${target_name} qmltui-runner qmltui_runner_fixture)
+        add_test(NAME ${target_name} COMMAND ${target_name})
+        set_tests_properties(${target_name} PROPERTIES
+            LABELS "Runner;Unit"
+            TIMEOUT ${timeout_secs}
+            ENVIRONMENT "QMLTUI_TEST_LAUNCHER=$<TARGET_FILE:qmltui-runner>;QMLTUI_TEST_FIXTURE=$<TARGET_FILE:qmltui_runner_fixture>;QML_IMPORT_PATH=${QT_QML_OUTPUT_DIRECTORY};QML2_IMPORT_PATH=${QT_QML_OUTPUT_DIRECTORY}")
+    endfunction()
+
     qt_add_executable(test_runner_launcher test_runner_launcher.cpp)
     target_link_libraries(test_runner_launcher PRIVATE Qt6::Core Qt6::Test)
     target_compile_definitions(test_runner_launcher PRIVATE
-        QMLTUI_SCENARIOS="${CMAKE_CURRENT_SOURCE_DIR}/scenarios"
-        QMLTUI_DEFAULT_TEST_LAUNCHER="$<TARGET_FILE:qmltui-runner>"
-        QMLTUI_DEFAULT_TEST_FIXTURE="$<TARGET_FILE:qmltui_runner_fixture>"
-        QMLTUI_DEFAULT_QML_IMPORT_PATH="${QT_QML_OUTPUT_DIRECTORY}")
-    add_dependencies(test_runner_launcher qmltui-runner qmltui_runner_fixture)
-    add_test(NAME test_runner_launcher COMMAND test_runner_launcher)
-    set_tests_properties(test_runner_launcher PROPERTIES
-        LABELS "Runner;Unit"
-        TIMEOUT 90
-        ENVIRONMENT "QMLTUI_TEST_LAUNCHER=$<TARGET_FILE:qmltui-runner>;QMLTUI_TEST_FIXTURE=$<TARGET_FILE:qmltui_runner_fixture>;QML_IMPORT_PATH=${QT_QML_OUTPUT_DIRECTORY};QML2_IMPORT_PATH=${QT_QML_OUTPUT_DIRECTORY}")
+        QMLTUI_SCENARIOS="${CMAKE_CURRENT_SOURCE_DIR}/scenarios")
+    configure_runner_cli_test(test_runner_launcher 90)
 
     qt_add_executable(test_runner_session
         test_runner_session.cpp
@@ -683,22 +688,14 @@ if(TARGET qmltui-runner)
     target_include_directories(test_runner_session PRIVATE
         "${qmltui_SOURCE_DIR}/tools/qmltui-runner"
     )
-    target_link_libraries(test_runner_session PRIVATE Qt6::Core Qt6::Test)
+    target_link_libraries(test_runner_session PRIVATE Qt6::Core Qt6::Test utf8proc)
     set(_qmltui_has_session_daemon 0)
     if(TARGET Qt6::Network)
         set(_qmltui_has_session_daemon 1)
     endif()
     target_compile_definitions(test_runner_session PRIVATE
         QMLTUI_RUNNER_HAS_SESSION_DAEMON=${_qmltui_has_session_daemon}
-        QMLTUI_CMAKE_COMMAND="${CMAKE_COMMAND}"
-        QMLTUI_DEFAULT_TEST_LAUNCHER="$<TARGET_FILE:qmltui-runner>"
-        QMLTUI_DEFAULT_TEST_FIXTURE="$<TARGET_FILE:qmltui_runner_fixture>"
-        QMLTUI_DEFAULT_QML_IMPORT_PATH="${QT_QML_OUTPUT_DIRECTORY}")
+        QMLTUI_CMAKE_COMMAND="${CMAKE_COMMAND}")
     unset(_qmltui_has_session_daemon)
-    add_dependencies(test_runner_session qmltui-runner qmltui_runner_fixture)
-    add_test(NAME test_runner_session COMMAND test_runner_session)
-    set_tests_properties(test_runner_session PROPERTIES
-        LABELS "Runner;Unit"
-        TIMEOUT 120
-        ENVIRONMENT "QMLTUI_TEST_LAUNCHER=$<TARGET_FILE:qmltui-runner>;QMLTUI_TEST_FIXTURE=$<TARGET_FILE:qmltui_runner_fixture>;QML_IMPORT_PATH=${QT_QML_OUTPUT_DIRECTORY};QML2_IMPORT_PATH=${QT_QML_OUTPUT_DIRECTORY}")
+    configure_runner_cli_test(test_runner_session 120)
 endif()

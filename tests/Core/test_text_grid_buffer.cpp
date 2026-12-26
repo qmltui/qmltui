@@ -388,10 +388,10 @@ void TestTextGridBuffer::testDrawingHelpers() {
     TextGridBuffer boxBuf;
     boxBuf.resize(4, 4);
     boxBuf.drawBox(0, 0, 4, 4);
-    QCOMPARE(boxBuf.cellAt(0, 0).character()[0], '\xE2'); // ┌ (UTF-8 3-byte char)
-    QCOMPARE(boxBuf.cellAt(3, 0).character()[0], '\xE2'); // ┐
-    QCOMPARE(boxBuf.cellAt(0, 3).character()[0], '\xE2'); // └
-    QCOMPARE(boxBuf.cellAt(3, 3).character()[0], '\xE2'); // ┘
+    QCOMPARE(boxBuf.cellAt(0, 0).character().toByteArray(), QByteArray("┌"));
+    QCOMPARE(boxBuf.cellAt(3, 0).character().toByteArray(), QByteArray("┐"));
+    QCOMPARE(boxBuf.cellAt(0, 3).character().toByteArray(), QByteArray("└"));
+    QCOMPARE(boxBuf.cellAt(3, 3).character().toByteArray(), QByteArray("┘"));
 }
 
 void TestTextGridBuffer::testInvalidResize() {

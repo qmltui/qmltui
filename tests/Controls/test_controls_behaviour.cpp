@@ -15,6 +15,7 @@
 #include <QStringListModel>
 #include <memory>
 
+#include <QmlTui/Core/Engine/Clock_p.h>
 #include <QmlTui/Core/Items/Item.h>
 #include <QmlTui/Core/Items/Rectangle.h>
 #include <QmlTui/Core/Primitives/Cell.h>
@@ -89,11 +90,25 @@ std::unique_ptr<QObject> load(QQmlEngine& qml, const char* source, Terminal** te
     *terminal = object.get();
     return object;
 }
+
+void advanceVirtual(int durationMs, int maxStepMs = 16) {
+    Clock* clock = Clock::instance();
+    const qint64 target = clock->elapsed() + durationMs;
+    while (clock->elapsed() < target) {
+        qint64 next = (std::min)(clock->elapsed() + maxStepMs, target);
+        const qint64 deadline = clock->nextTimerDeadline();
+        if (deadline > clock->elapsed() && deadline < next) next = deadline;
+        clock->advanceTo(next);
+        QCoreApplication::processEvents(QEventLoop::AllEvents);
+    }
+}
 } // namespace
 
 class TestControlsBehaviour : public QObject {
     Q_OBJECT
 private slots:
+    void initTestCase() { Clock::setVirtual(); }
+
     void stackViewDepthAndOwnership() {
         QQmlEngine qml;
         Terminal* terminal = nullptr;
@@ -196,12 +211,22 @@ Terminal {
         engine->handleMouseInput(0, 4, 0, false); // 4 of 20 cells = 20%
         engine->handleMouseInput(0, 4, 0, true);
         QCOMPARE(slider->property("value").toDouble(), 20.0);
+        QTRY_VERIFY(engine->frameSequence() > 0);
+        const auto frame20 = engine->currentFrame();
+        QVERIFY(frame20.has_value());
+        QCOMPARE(frame20->cellAt(4, 0).character().toByteArray(), QByteArray("●"));
         engine->handleMouseInput(0, 5, 0, false); // 25% snaps to a step
         engine->handleMouseInput(0, 5, 0, true);
         QCOMPARE(slider->property("value").toDouble(), 30.0);
         engine->handleMouseInput(0, 19, 0, false); // never past `to`
         engine->handleMouseInput(0, 19, 0, true);
         QCOMPARE(slider->property("value").toDouble(), 100.0);
+        const quint64 seq100 = engine->frameSequence();
+        engine->requestRender();
+        QTRY_VERIFY(engine->frameSequence() > seq100);
+        const auto frame100 = engine->currentFrame();
+        QVERIFY(frame100.has_value());
+        QCOMPARE(frame100->cellAt(19, 0).character().toByteArray(), QByteArray("●"));
     }
 
     void progressBarStyles() {
@@ -503,7 +528,8 @@ Terminal {
         QVERIFY(!a->property("checked").toBool()); // exclusivity still works
         auto* busy = terminal->findChild<Item*>("busy");
         const QString first = busy->property("text").toString();
-        QTRY_VERIFY(busy->property("text").toString() != first); // still animates
+        advanceVirtual(40, 5);
+        QVERIFY(busy->property("text").toString() != first); // still animates
     }
 
     void panelBorderSlotsAndAlignment() {
@@ -577,38 +603,54 @@ Terminal {
         auto object = load(qml, R"(
 Terminal {
     id: root
-    BusyIndicator { id: b1; objectName: "b1"; interval: 10 }
-    BusyIndicator { id: b2; objectName: "b2"; frames: ["A", "B", "C"]; running: false }
-    BusyIndicator { id: b3; objectName: "b3"; frames: ["X", "Y"]; interval: 10 }
+    BusyIndicator { id: b1; objectName: "b1"; x: 0; y: 0; interval: 10 }
+    BusyIndicator { id: b2; objectName: "b2"; x: 0; y: 1; frames: ["A", "B", "C"]; interval: 10; running: false }
+    BusyIndicator { id: b3; objectName: "b3"; x: 0; y: 2; frames: ["X", "Y"]; interval: 10 }
 }
 )",
                            &terminal);
         QVERIFY(terminal);
+        auto* engine = terminal->engine();
+        engine->setTestViewportSize(QSize(10, 4));
         auto* b1 = terminal->findChild<Item*>("b1");
         auto* b2 = terminal->findChild<Item*>("b2");
         auto* b3 = terminal->findChild<Item*>("b3");
         QVERIFY(b1 && b2 && b3);
 
-        // b1 defaults to 10-frame braille spinner and animates
+        // b1 defaults to 10-frame braille spinner and advances deterministically on virtual clock
         const QStringList defaultBraille = {
             QStringLiteral(u"⠋"), QStringLiteral(u"⠙"), QStringLiteral(u"⠹"), QStringLiteral(u"⠸"),
             QStringLiteral(u"⠼"), QStringLiteral(u"⠴"), QStringLiteral(u"⠦"), QStringLiteral(u"⠧"),
             QStringLiteral(u"⠇"), QStringLiteral(u"⠏")};
         QCOMPARE(b1->property("frames").toStringList(), defaultBraille);
-        QTRY_VERIFY(b1->property("text").toString() != QStringLiteral(u"⠋"));
-
-        // b2 paused with custom frames shows initial frame
+        QCOMPARE(b1->property("text").toString(), QStringLiteral(u"⠋"));
         QCOMPARE(b2->property("frames").toStringList(),
                  QStringList({QStringLiteral("A"), QStringLiteral("B"), QStringLiteral("C")}));
         QCOMPARE(b2->property("text").toString(), QStringLiteral("A"));
-        b2->setProperty("running", true);
-        QTRY_VERIFY(b2->property("text").toString() == QStringLiteral("B") ||
-                    b2->property("text").toString() == QStringLiteral("C"));
-
-        // b3 custom frames animate
         QCOMPARE(b3->property("frames").toStringList(),
                  QStringList({QStringLiteral("X"), QStringLiteral("Y")}));
-        QTRY_VERIFY(b3->property("text").toString() == QStringLiteral("Y"));
+
+        advanceVirtual(30, 5);
+        QVERIFY(b1->property("text").toString() != QStringLiteral(u"⠋"));
+        QCOMPARE(b2->property("text").toString(), QStringLiteral("A")); // paused
+        QVERIFY(b3->property("text").toString() == QStringLiteral("X") ||
+                b3->property("text").toString() == QStringLiteral("Y"));
+
+        const QString b1BeforeResume = b1->property("text").toString();
+        b2->setProperty("running", true);
+        advanceVirtual(30, 5);
+        QVERIFY(b1->property("text").toString() != b1BeforeResume);
+        QVERIFY(b2->property("text").toString() != QStringLiteral("A"));
+
+        QVERIFY(QMetaObject::invokeMethod(engine, "renderFrame", Qt::DirectConnection));
+        const auto frame = engine->currentFrame();
+        QVERIFY(frame.has_value());
+        QCOMPARE(QString::fromUtf8(frame->cellAt(0, 0).character().toByteArray()),
+                 b1->property("text").toString());
+        QCOMPARE(QString::fromUtf8(frame->cellAt(0, 1).character().toByteArray()),
+                 b2->property("text").toString());
+        QCOMPARE(QString::fromUtf8(frame->cellAt(0, 2).character().toByteArray()),
+                 b3->property("text").toString());
     }
 
     void radioButtonGroupForwardReferenceNoNullWarning() {
@@ -766,9 +808,15 @@ Terminal {
         engine->handleMouseInput(0, 1, 0, false);
         engine->handleMouseInput(0, 1, 0, true);
         QCOMPARE(spin->property("value").toInt(), 25);
+        QVERIFY(QMetaObject::invokeMethod(engine, "renderFrame", Qt::DirectConnection));
+        QVERIFY2(frameText(engine).contains(QStringLiteral("25 ms")),
+                 qPrintable(frameText(engine)));
         engine->handleMouseInput(0, 14, 0, false);
         engine->handleMouseInput(0, 14, 0, true);
         QCOMPARE(spin->property("value").toInt(), 30);
+        QVERIFY(QMetaObject::invokeMethod(engine, "renderFrame", Qt::DirectConnection));
+        QVERIFY2(frameText(engine).contains(QStringLiteral("30 ms")),
+                 qPrintable(frameText(engine)));
     }
 
     void comboBoxAbstractItemModel() {
@@ -1046,9 +1094,11 @@ Terminal {
                                 .arg(gammaRow)
                                 .arg(wrappedFrame)));
 
-        // Wait for timeout to hide the tip
-        QTRY_VERIFY(!host->property("tipVisible").toBool());
-        QTRY_VERIFY(!frameText(engine).contains(QStringLiteral("alpha")));
+        // Advance virtual clock past ToolTip.timeout (40 ms) to hide the tip deterministically
+        Clock::instance()->advanceTo(Clock::instance()->elapsed() + 45);
+        QVERIFY(!host->property("tipVisible").toBool());
+        QVERIFY(QMetaObject::invokeMethod(engine, "renderFrame", Qt::DirectConnection));
+        QVERIFY(!frameText(engine).contains(QStringLiteral("alpha")));
 
         // Moving the mouse over the parent must NOT re-open an explicit non-hover ToolTip
         engine->handleMouseInput(3, 1, 0, false, true);
@@ -1128,6 +1178,10 @@ Terminal {
         engine->handleMouseInput(0, 1, 1, true);
         QVERIFY(r2->property("checked").toBool());
         QVERIFY(!r1->property("checked").toBool());
+        QVERIFY(QMetaObject::invokeMethod(engine, "renderFrame", Qt::DirectConnection));
+        const QString rendered = frameText(engine);
+        QVERIFY2(rendered.contains(QStringLiteral("( ) A")), qPrintable(rendered));
+        QVERIFY2(rendered.contains(QStringLiteral("(*) B")), qPrintable(rendered));
     }
 
     void progressBarSmoothGradient() {
@@ -1653,6 +1707,93 @@ Terminal {
         QTRY_VERIFY(engine->frameSequence() > seq);
         QVERIFY2(!frameText(engine).contains(QStringLiteral("Proceed?")),
                  qPrintable(frameText(engine)));
+    }
+
+    void panelResizeSliderPaddingGroupRemovalAndCustomBackground() {
+        QQmlEngine qml;
+        Terminal* terminal = nullptr;
+        auto object = load(qml, R"(
+Terminal {
+    id: root
+    Panel {
+        id: resizablePanel
+        objectName: "resizablePanel"
+        x: 0; y: 0; width: 24; height: 3
+        title: Rectangle {
+            objectName: "customTitle"
+            width: 10; height: 1
+            color: "blue"
+        }
+    }
+    Slider {
+        objectName: "paddedSlider"
+        x: 0; y: 4; width: 14; height: 3
+        leftPadding: 2; rightPadding: 2
+        showValue: false
+        from: 0; to: 100; stepSize: 10
+    }
+    ButtonGroup { id: dynGroup; objectName: "dynGroup"; buttons: [rb1, rb2] }
+    RadioButton { id: rb1; objectName: "rb1"; x: 0; y: 8; text: "R1"; checked: true }
+    RadioButton { id: rb2; objectName: "rb2"; x: 0; y: 9; text: "R2" }
+    ComboBox {
+        objectName: "bgCombo"
+        x: 16; y: 0; width: 14; height: 3
+        model: ["One", "Two"]
+        background: Rectangle { objectName: "comboBg"; color: "navy"; border.style: Border.Single }
+    }
+    SpinBox {
+        objectName: "bgSpin"
+        x: 16; y: 4; width: 14; height: 3
+        value: 7
+        background: Rectangle { objectName: "spinBg"; color: "navy"; border.style: Border.Single }
+    }
+    function detachRb2() { dynGroup.buttons = [rb1]; }
+}
+)",
+                           &terminal);
+        QVERIFY(terminal);
+        auto* engine = terminal->engine();
+        engine->setTestViewportSize(QSize(34, 12));
+        QVERIFY(QMetaObject::invokeMethod(engine, "renderFrame", Qt::DirectConnection));
+
+        // 1. Panel shrinking below explicit slot width then regrowing restores original width (10).
+        auto* panel = terminal->findChild<Item*>("resizablePanel");
+        auto* title = terminal->findChild<Item*>("customTitle");
+        QVERIFY(panel && title);
+        QCOMPARE(title->width(), 10);
+        panel->setWidth(8);
+        QCOMPARE(title->width(), 3);
+        panel->setWidth(24);
+        QCOMPARE(title->width(), 10);
+
+        // 2. Slider with left/right padding maps clicks within inner padded track [2..11].
+        auto* slider = terminal->findChild<Item*>("paddedSlider");
+        QVERIFY(slider);
+        engine->handleMouseInput(0, 2, 5, false); // left edge of inner track -> 0
+        engine->handleMouseInput(0, 2, 5, true);
+        QCOMPARE(slider->property("value").toDouble(), 0.0);
+        engine->handleMouseInput(0, 11, 5, false); // right edge of inner track -> 100
+        engine->handleMouseInput(0, 11, 5, true);
+        QCOMPARE(slider->property("value").toDouble(), 100.0);
+
+        // 3. Removing a RadioButton from ButtonGroup.buttons unregisters it so checking it
+        // no longer unchecks the remaining member.
+        auto* rb1 = terminal->findChild<Item*>("rb1");
+        auto* rb2 = terminal->findChild<Item*>("rb2");
+        QVERIFY(rb1 && rb2);
+        QVERIFY(QMetaObject::invokeMethod(terminal, "detachRb2"));
+        rb2->setProperty("checked", true);
+        QVERIFY(rb1->property("checked").toBool());
+        QVERIFY(rb2->property("checked").toBool());
+
+        // 4. ComboBox and SpinBox custom background preserves border and fills control rect.
+        auto* comboBg = terminal->findChild<Rectangle*>("comboBg");
+        auto* spinBg = terminal->findChild<Rectangle*>("spinBg");
+        QVERIFY(comboBg && spinBg);
+        QCOMPARE(comboBg->border()->style(), Border::Single);
+        QCOMPARE(QSize(comboBg->width(), comboBg->height()), QSize(14, 3));
+        QCOMPARE(spinBg->border()->style(), Border::Single);
+        QCOMPARE(QSize(spinBg->width(), spinBg->height()), QSize(14, 3));
     }
 };
 

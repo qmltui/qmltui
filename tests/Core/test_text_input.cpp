@@ -286,8 +286,9 @@ void TestTextInput::testTerminalCursorCustomization() {
     paintItem(input, buffer, 0, 0, ClipRect{0, 0, 10, 1});
 
     QCOMPARE(buffer.cellAt(0, 0).character().toByteArray(), QByteArray("h"));
-    QCOMPARE(Color::toArgb(buffer.cellAt(0, 0).bgColor),
-             static_cast<uint32_t>(0xFF00FFFF)); // cyan bg highlight
+    QCOMPARE(Color::toArgb(buffer.cellAt(0, 0).fgColor),
+             static_cast<uint32_t>(0xFF00FFFF)); // cyan cursor via reverse video
+    QVERIFY((buffer.cellAt(0, 0).attributes & TextAttribute::Reversed) != TextAttribute::None);
 
     // Test cursor at position 5 (end of text) - delegate glyph "▋" rendered at empty position
     input.setCursorPosition(5);

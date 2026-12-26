@@ -245,6 +245,40 @@ void TestLayout::testGridLayout() {
     QCOMPARE(field1->y(), 0);
     QCOMPARE(label2->y(), 4);
     QCOMPARE(field2->y(), 4);
+
+    // Column/row spans contribute their spanned width/height to GridLayout implicit size.
+    GridLayout spanned;
+    spanned.setColumns(2);
+    spanned.setColumnSpacing(2);
+    spanned.setRowSpacing(1);
+
+    Item* wideHeader = new Item(&spanned);
+    wideHeader->setImplicitWidth(30);
+    wideHeader->setImplicitHeight(2);
+    auto* wideInfo =
+        qobject_cast<LayoutAttached*>(qmlAttachedPropertiesObject<Layout>(wideHeader, true));
+    QVERIFY(wideInfo);
+    wideInfo->columnSpan = 2;
+
+    Item* tallSide = new Item(&spanned);
+    tallSide->setImplicitWidth(5);
+    tallSide->setImplicitHeight(9);
+    auto* tallInfo =
+        qobject_cast<LayoutAttached*>(qmlAttachedPropertiesObject<Layout>(tallSide, true));
+    QVERIFY(tallInfo);
+    tallInfo->rowSpan = 2;
+
+    Item* rightTop = new Item(&spanned);
+    rightTop->setImplicitWidth(5);
+    rightTop->setImplicitHeight(2);
+    Item* rightBottom = new Item(&spanned);
+    rightBottom->setImplicitWidth(5);
+    rightBottom->setImplicitHeight(2);
+
+    paintItem(spanned, buffer, 0, 0);
+    QVERIFY2(spanned.implicitWidth() >= 30, qPrintable(QString::number(spanned.implicitWidth())));
+    QVERIFY2(spanned.implicitHeight() >= 2 + 1 + 9,
+             qPrintable(QString::number(spanned.implicitHeight())));
 }
 
 void TestLayout::testDirtyFlagsBubbling() {

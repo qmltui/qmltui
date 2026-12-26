@@ -1748,6 +1748,36 @@ private slots:
         QCOMPARE(f.table->hasHiddenLeftColumns(), false);
         QCOMPARE(f.table->hasHiddenRightColumns(), false);
     }
+
+    void alternatingRowsAndProviderImplicitWidth() {
+        QStandardItemModel model;
+        for (int r = 0; r < 4; ++r)
+            model.appendRow({new QStandardItem(QStringLiteral("r%1c0").arg(r)),
+                             new QStandardItem(QStringLiteral("r%1c1").arg(r))});
+
+        TableFixture f;
+        QVERIFY2(
+            f.createBody(&model,
+                         QStringLiteral("alternatingRows: true; "
+                                        "rowBackgroundColor: 'black'; "
+                                        "alternatingRowBackgroundColor: 'navy'; "
+                                        "columnWidthProvider: column => column === 0 ? 11 : 13"),
+                         8),
+            qPrintable(f.component.errorString()));
+
+        // Implicit width reflects columnWidthProvider widths (11 + 13 = 24) after layout.
+        QCOMPARE(f.table->implicitWidth(), 24);
+        // Even data row (row 0 at y=2) gets rowBackgroundColor; odd data row (row 1 at y=3) gets
+        // alternatingRowBackgroundColor.
+        QCOMPARE(f.buffer.cellAt(0, 2).bgColor, Color(QStringLiteral("black")).argb32());
+        QCOMPARE(f.buffer.cellAt(0, 3).bgColor, Color(QStringLiteral("navy")).argb32());
+
+        // Explicit Color::defaultColor() clears alternating row background to terminal default
+        // (0u).
+        f.table->setAlternatingRowBackgroundColor(Color::defaultColor());
+        f.paint();
+        QCOMPARE(f.buffer.cellAt(0, 3).bgColor, 0u);
+    }
 };
 
 QTEST_MAIN(TestTableViewHardening)

@@ -64,6 +64,7 @@ private slots:
     void testBaseStyleAndSgrReset();
     void testDeferredWrapConnections();
     void testPartialClipAndTrailingZeroWidth();
+    void testTransparentBackgroundPreservesUnderlying();
 };
 
 void TestTextLayout::testRepaintMatchesFreshItem() {
@@ -461,6 +462,24 @@ void TestTextLayout::testPartialClipAndTrailingZeroWidth() {
     TextGridBuffer emptyBuf = paintToBuffer(emptyAvail, 4, 1);
     for (int x = 0; x < 4; ++x)
         QCOMPARE(emptyBuf.cellAt(x, 0), blank);
+}
+
+void TestTextLayout::testTransparentBackgroundPreservesUnderlying() {
+    Text text;
+    text.setWidth(10);
+    text.setHeight(1);
+    text.setText(QStringLiteral("Hi"));
+    text.setBackgroundColor(Color::transparent());
+
+    TextGridBuffer buffer;
+    buffer.resize(10, 1);
+    buffer.fillRect(0, 0, 10, 1, " ", 0u, 0xff224466u);
+    paintItem(text, buffer, 0, 0);
+
+    // Transparent backgroundColor must leave underlying cell backgrounds intact across all columns.
+    QCOMPARE(buffer.cellAt(0, 0).character(), QByteArrayView("H"));
+    QCOMPARE(buffer.cellAt(0, 0).bgColor, 0xff224466u);
+    QCOMPARE(buffer.cellAt(5, 0).bgColor, 0xff224466u);
 }
 
 QTEST_MAIN(TestTextLayout)

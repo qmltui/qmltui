@@ -50,8 +50,16 @@ private slots:
     void testLegacyMapProperties();
     void testLegacyMapActiveKeyRemoval();
     void testLegacyMapTargetChange();
+    void testObjectDestruction();
+    void testNonBasicPropertyChangesAndTargetEviction();
+    void testTransitionTargetDestroyedMidTransition();
+    void testColorTransitionStringLiteralsAndZeroDelta();
+    void testReverseTransitionToBaseAndInterruption();
+    void testReverseColorEndpointsAndMidRevertOwnership();
+    void testAnimationFiniteLoopsAndZeroDuration();
 
-    // Advanced features
+#if defined(QMLTUI_ENABLE_PRIVATE_QT)
+    // Advanced Private-Qt features
     void testDirectSyntaxAndGroupedPaths();
     void testBindingLifecycleAndRestoration();
     void testAToBToBaseChainedRestoration();
@@ -61,21 +69,17 @@ private slots:
     void testAtomicOverlapRejection();
     void testAliasCollisionRejection();
     void testReentrantStateRequests();
-    void testObjectDestruction();
-    void testNonBasicPropertyChangesAndTargetEviction();
     void testZeroDurationTransition();
     void testInterruptedTransitionFromDisplayedValue();
     void testDuplicateWriteSuppression();
     void testBehaviorInteraction();
     void testInvalidDeclarationsRejection();
-    void testTransitionTargetDestroyedMidTransition();
     void testTransitionStateBindingDetachedBeforeLiteralState();
     void testDecodedBindingTeardownWithoutEngine();
-    void testColorTransitionStringLiteralsAndZeroDelta();
-    void testReverseTransitionToBaseAndInterruption();
-    void testReverseColorEndpointsAndMidRevertOwnership();
     void testCustomBindingsDynamicRetargetAndAttachedOmittedTarget();
+#else
     void testDisabledFeaturesAvailability();
+#endif
 };
 
 void TestStates::testLegacyMapProperties() {
@@ -381,12 +385,23 @@ void TestStates::testDirectSyntaxAndGroupedPaths() {
     QCOMPARE(card->border()->color(), QStringLiteral("blue"));
     QCOMPARE(label->text(), QStringLiteral("idle"));
 
+    // Verify rendered frame reflects updated border color and label text.
+    TextGridBuffer frame;
+    QVERIFY(frame.resize(20, 5));
+    testing::paintItem(card, frame, 0, 0);
+    QCOMPARE(frame.cellAt(0, 0).fgColor, Color(QStringLiteral("blue")).argb32());
+    QVERIFY(qmltui::testing::bufferText(frame).contains(QStringLiteral("idle")));
+
     // Verify alias access reflects change
     QCOMPARE(root->property("labelAlias").toString(), QStringLiteral("idle"));
 
     root->setState("");
     QCOMPARE(card->border()->color(), QStringLiteral("white"));
     QCOMPARE(label->text(), QStringLiteral("initial"));
+    frame.clear();
+    testing::paintItem(card, frame, 0, 0);
+    QCOMPARE(frame.cellAt(0, 0).fgColor, Color(QStringLiteral("white")).argb32());
+    QVERIFY(qmltui::testing::bufferText(frame).contains(QStringLiteral("initial")));
 }
 
 void TestStates::testBindingLifecycleAndRestoration() {
@@ -1376,61 +1391,56 @@ void TestStates::testCustomBindingsDynamicRetargetAndAttachedOmittedTarget() {
     }
 }
 
-#else
-
-void TestStates::testDirectSyntaxAndGroupedPaths() {
-    QSKIP("Advanced states disabled");
-}
-void TestStates::testBindingLifecycleAndRestoration() {
-    QSKIP("Advanced states disabled");
-}
-void TestStates::testAToBToBaseChainedRestoration() {
-    QSKIP("Advanced states disabled");
-}
-void TestStates::testExplicitTrueVsFalse() {
-    QSKIP("Advanced states disabled");
-}
-void TestStates::testRestoreEntryValuesFalse() {
-    QSKIP("Advanced states disabled");
-}
-void TestStates::testIndependentStateGroups() {
-    QSKIP("Advanced states disabled");
-}
-void TestStates::testAtomicOverlapRejection() {
-    QSKIP("Advanced states disabled");
-}
-void TestStates::testAliasCollisionRejection() {
-    QSKIP("Advanced states disabled");
-}
-void TestStates::testReentrantStateRequests() {
-    QSKIP("Advanced states disabled");
-}
-void TestStates::testZeroDurationTransition() {
-    QSKIP("Advanced states disabled");
-}
-void TestStates::testInterruptedTransitionFromDisplayedValue() {
-    QSKIP("Advanced states disabled");
-}
-void TestStates::testDuplicateWriteSuppression() {
-    QSKIP("Advanced states disabled");
-}
-void TestStates::testBehaviorInteraction() {
-    QSKIP("Advanced states disabled");
-}
-void TestStates::testInvalidDeclarationsRejection() {
-    QSKIP("Advanced states disabled");
-}
-void TestStates::testTransitionStateBindingDetachedBeforeLiteralState() {
-    QSKIP("Advanced states disabled");
-}
-void TestStates::testDecodedBindingTeardownWithoutEngine() {
-    QSKIP("Advanced states disabled");
-}
-void TestStates::testCustomBindingsDynamicRetargetAndAttachedOmittedTarget() {
-    QSKIP("Advanced states disabled");
-}
-
 #endif
+
+void TestStates::testAnimationFiniteLoopsAndZeroDuration() {
+    // 1. Finite loops > 1 run exactly N iterations and finish at `to`.
+    Item target;
+    target.setX(0);
+    PropertyAnimation anim;
+    anim.setTarget(&target);
+    anim.setProperty(QStringLiteral("x"));
+    anim.setFrom(0);
+    anim.setTo(10);
+    anim.setDuration(100);
+    anim.setLoops(3);
+    QSignalSpy finishedSpy(&anim, &PropertyAnimation::finished);
+
+    anim.start();
+    QVERIFY(anim.running());
+    anim.tick(0);
+    anim.tick(50);
+    QCOMPARE(target.x(), 5);
+    QVERIFY(anim.running());
+    // End of loop 1 -> wraps into loop 2
+    anim.tick(50);
+    QVERIFY(anim.running());
+    QCOMPARE(finishedSpy.count(), 0);
+    // End of loop 2 -> wraps into loop 3
+    anim.tick(100);
+    QVERIFY(anim.running());
+    QCOMPARE(finishedSpy.count(), 0);
+    // End of loop 3 -> completes at final target
+    anim.tick(100);
+    QVERIFY(!anim.running());
+    QCOMPARE(target.x(), 10);
+    QCOMPARE(finishedSpy.count(), 1);
+
+    // 2. duration == 0 completes synchronously on start() without staying running.
+    target.setX(0);
+    PropertyAnimation instant;
+    instant.setTarget(&target);
+    instant.setProperty(QStringLiteral("x"));
+    instant.setFrom(0);
+    instant.setTo(42);
+    instant.setDuration(0);
+    instant.setLoops(3);
+    QSignalSpy instantFinished(&instant, &PropertyAnimation::finished);
+    instant.start();
+    QVERIFY(!instant.running());
+    QCOMPARE(target.x(), 42);
+    QCOMPARE(instantFinished.count(), 1);
+}
 
 void TestStates::testTransitionTargetDestroyedMidTransition() {
     QQmlEngine engine;
@@ -1745,6 +1755,11 @@ void TestStates::testReverseColorEndpointsAndMidRevertOwnership() {
     enterAnim->tick(100);
     QCOMPARE(box->color(), Color::fromString(QStringLiteral("ansi:red")));
 
+    TextGridBuffer frame;
+    QVERIFY(frame.resize(10, 3));
+    testing::paintItem(box, frame, 0, 0);
+    QCOMPARE(frame.cellAt(0, 0).bgColor, Color::fromString(QStringLiteral("ansi:red")).argb32());
+
     // Exit to base state "": ownership stays held while reverse transition is active.
     box->setState(QString());
     PropertyAnimation* exitAnim = findRunningAnim(box);
@@ -1761,17 +1776,21 @@ void TestStates::testReverseColorEndpointsAndMidRevertOwnership() {
     // Finish reverse transition: Color::Transparent is restored exactly (not Color::Default).
     exitAnim->tick(50);
     QVERIFY(box->color().isTransparent());
+    frame.fillRect(0, 0, 10, 3, " ", 0u, 0xff112233u);
+    testing::paintItem(box, frame, 0, 0);
+    QCOMPARE(frame.cellAt(0, 0).bgColor, 0xff112233u);
 
     // Once reverse transition finishes, ownership is released and rival succeeds.
     rival->setState(QStringLiteral("blue"));
     QCOMPARE(rival->state(), QStringLiteral("blue"));
     QCOMPARE(box->color(), Color::fromString(QStringLiteral("#0000ff")));
+    frame.clear();
+    testing::paintItem(box, frame, 0, 0);
+    QCOMPARE(frame.cellAt(0, 0).bgColor, 0xff0000ffu);
 }
 
+#if !defined(QMLTUI_ENABLE_PRIVATE_QT)
 void TestStates::testDisabledFeaturesAvailability() {
-#if defined(QMLTUI_ENABLE_PRIVATE_QT)
-    QSKIP("Private Qt features are enabled in this build");
-#else
     QQmlEngine engine;
     addQmlTuiImportPath(engine);
 
@@ -1802,8 +1821,8 @@ void TestStates::testDisabledFeaturesAvailability() {
                           QUrl());
         QVERIFY(!component.isReady());
     }
-#endif
 }
+#endif
 
 QTEST_GUILESS_MAIN(TestStates)
 #include "test_states.moc"

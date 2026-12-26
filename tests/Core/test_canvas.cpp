@@ -36,6 +36,7 @@ private slots:
     void testBrailleGradient();
     void testCanvasAndShapeAttributes();
     void testCustomCanvasShapeExportsCanvasPainter();
+    void testFillColorDefaultWideSplitAndDisabledDim();
 };
 
 void TestCanvas::testBrailleMode() {
@@ -349,10 +350,10 @@ void TestCanvas::testQmlCanvasHalfBlock() {
     )",
                       QUrl());
 
-    QObject* obj = component.create();
+    std::unique_ptr<QObject> obj(component.create());
     QVERIFY2(obj != nullptr, qPrintable(component.errorString()));
 
-    Canvas* canvas = qobject_cast<Canvas*>(obj);
+    Canvas* canvas = qobject_cast<Canvas*>(obj.get());
     QVERIFY(canvas != nullptr);
 
     TextGridBuffer buffer;
@@ -364,45 +365,63 @@ void TestCanvas::testQmlCanvasHalfBlock() {
     QCOMPARE(c00.character().toByteArray(), QByteArray("\xE2\x96\x80"));
     QCOMPARE(Color::toArgb(c00.fgColor), 0xFFFF0000u);
     QCOMPARE(Color::toArgb(c00.bgColor), 0xFFFF0000u);
-
-    delete obj;
 }
 
 void TestCanvas::testHalfBlockDemoRendering() {
     QQmlEngine engine;
     engine.addImportPath(QCoreApplication::applicationDirPath() + "/..");
-    engine.addImportPath(QCoreApplication::applicationDirPath() + "/../..");
 
-    QQmlComponent component(
-        &engine, QUrl::fromLocalFile(
-                     QStringLiteral(QMLTUI_SOURCE_DIR "/examples/gallery/examples/Canvas.qml")));
+    QQmlComponent component(&engine);
+    component.setData(R"(
+        import QtQml
+        import QmlTui
 
-    QObject* obj = component.create();
+        Item {
+            width: 40
+            height: 12
+
+            Canvas {
+                x: 0; y: 0; width: 20; height: 12
+                renderMode: Canvas.Braille
+                color: "cyan"
+                Circle { cx: 20; cy: 24; radius: 14; fill: false }
+                Line { x1: 0; y1: 0; x2: 39; y2: 47 }
+            }
+
+            Canvas {
+                x: 20; y: 0; width: 20; height: 12
+                renderMode: Canvas.HalfBlock
+                color: "yellow"
+                CanvasRectangle { x: 2; y: 2; width: 10; height: 10; fill: true }
+            }
+        }
+    )",
+                      QUrl());
+
+    std::unique_ptr<QObject> obj(component.create());
     QVERIFY2(obj != nullptr, qPrintable(component.errorString()));
 
-    Item* item = qobject_cast<Item*>(obj);
+    Item* item = qobject_cast<Item*>(obj.get());
     QVERIFY(item != nullptr);
-    item->setWidth(80);
-    item->setHeight(30);
 
     TextGridBuffer buffer;
-    buffer.resize(80, 30);
+    buffer.resize(40, 12);
     paintItem(item, buffer, 0, 0);
 
-    int canvasCharCount = 0;
-    for (int y = 0; y < 30; ++y) {
-        for (int x = 0; x < 80; ++x) {
-            Cell c = buffer.cellAt(x, y);
-            if (c.character().startsWith("\xE2\xA0") ||
-                c.character().toByteArray() == "\xE2\x96\x80" ||
-                c.character().toByteArray() == "\xE2\x96\x84") {
-                canvasCharCount++;
+    int brailleCount = 0;
+    int halfBlockCount = 0;
+    for (int y = 0; y < 12; ++y) {
+        for (int x = 0; x < 40; ++x) {
+            const QString ch = QString::fromUtf8(buffer.cellAt(x, y).character().toByteArray());
+            if (!ch.isEmpty()) {
+                const ushort u = ch.at(0).unicode();
+                if (u >= 0x2800 && u <= 0x28FF) ++brailleCount;
+                if (u == 0x2580 || u == 0x2584 || u == 0x2588) ++halfBlockCount;
             }
         }
     }
-    QVERIFY(canvasCharCount > 0);
-
-    delete obj;
+    QVERIFY(brailleCount > 10);
+    QVERIFY(halfBlockCount > 10);
 }
 
 void TestCanvas::testShapesDoNotInvalidateWhilePainting() {
@@ -791,6 +810,39 @@ void TestCanvas::testCustomCanvasShapeExportsCanvasPainter() {
     QCOMPARE(Color::toArgb(buffer.cellAt(0, 0).fgColor), 0xFFFFFF00u);
     QCOMPARE(buffer.cellAt(1, 0).character().toByteArray(), QStringLiteral("▄").toUtf8());
     QCOMPARE(Color::toArgb(buffer.cellAt(1, 0).fgColor), 0xFF00FFFFu);
+}
+
+void TestCanvas::testFillColorDefaultWideSplitAndDisabledDim() {
+    // 1. fillColor: "default" paints terminal-default background cells instead of leaving holes.
+    Canvas canvas;
+    canvas.setRenderMode(Canvas::RenderMode::HalfBlock);
+    canvas.setWidth(2);
+    canvas.setHeight(1);
+    canvas.setFillColor(Color::defaultColor());
+
+    TextGridBuffer buffer;
+    buffer.resize(4, 1);
+    buffer.writeText(0, 0, QStringLiteral("中中"), 0xFFFFFFFFu, 0xFF112233u);
+    paintItem(canvas, buffer, 1, 0);
+
+    // Wide glyph at x=0..1 was split cleanly when Canvas painted over x=1, and fillColor:default
+    // cleared x=1..2 to terminal default background (0u).
+    QCOMPARE(buffer.cellAt(0, 0).character().toByteArray(), QByteArray(" "));
+    QCOMPARE(buffer.cellAt(0, 0).displayWidth, uint8_t(1));
+    QVERIFY(!buffer.cellAt(1, 0).continuation);
+    QCOMPARE(buffer.cellAt(1, 0).bgColor, 0u);
+    QCOMPARE(buffer.cellAt(2, 0).bgColor, 0u);
+    QCOMPARE(buffer.cellAt(3, 0).character().toByteArray(), QByteArray(" "));
+
+    // 2. Disabled Canvas applies TextAttribute::Dim to painted cells.
+    canvas.setAutoClear(false);
+    canvas.setRenderMode(Canvas::RenderMode::Braille);
+    canvas.setFillColor(Color::transparent());
+    canvas.setEnabled(false);
+    canvas.setPixel(0, 0, true);
+    buffer.clear();
+    paintItem(canvas, buffer, 0, 0);
+    QVERIFY((buffer.cellAt(0, 0).attributes & TextAttribute::Dim) != TextAttribute::None);
 }
 
 QTEST_MAIN(TestCanvas)

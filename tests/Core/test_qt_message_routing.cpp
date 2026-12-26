@@ -1,6 +1,7 @@
 #include <QCoreApplication>
 #include <QDateTime>
 #include <QFile>
+#include <QMutex>
 #include <QProcess>
 #include <QProcessEnvironment>
 #include <QSignalSpy>
@@ -8,6 +9,7 @@
 #include <QTemporaryDir>
 #include <QTest>
 #include <QThread>
+#include <QWaitCondition>
 
 #include <QmlTui/Core/Engine/QtMessageRouting.h>
 #include <QmlTui/Core/Engine/TerminalEngine.h>
@@ -85,12 +87,31 @@ void TestQtMessageRouting::defaultDeferredStderr() {
     QtMessageSink sink = QtMessageRouting::stderrPresentationSink();
     QVERIFY(static_cast<bool>(sink));
 
-    // Default mode (no explicit registration) operates without crash
+    class InteractiveStderrBackend final : public OrderTrackingBackend {
+    public:
+        InteractiveStderrBackend() : OrderTrackingBackend(nullptr) {}
+        bool isStderrInteractive() const override { return true; }
+    };
+
+    static QStringList s_delivered;
+    s_delivered.clear();
+    const QtMessageHandler prevHandler = qInstallMessageHandler(
+        [](QtMsgType, const QMessageLogContext&, const QString& msg) { s_delivered.append(msg); });
+    TerminalBackend::setFactory([](int) { return std::make_unique<InteractiveStderrBackend>(); });
+    const auto restore = qScopeGuard([&] {
+        TerminalBackend::setFactory(nullptr);
+        qInstallMessageHandler(prevHandler);
+        s_delivered.clear();
+    });
+
+    // Default unconfigured mode defers messages while AltScreen is active and replays on stop().
     Terminal terminal;
     terminal.engine()->setTestViewportSize(QSize(10, 3));
     terminal.engine()->renderFrame();
     qInfo("default-deferred-stderr-test");
+    QVERIFY(!s_delivered.contains(QStringLiteral("default-deferred-stderr-test")));
     terminal.engine()->stop();
+    QVERIFY(s_delivered.contains(QStringLiteral("default-deferred-stderr-test")));
 }
 
 void TestQtMessageRouting::immediateInlinePresentation() {
@@ -257,9 +278,15 @@ void TestQtMessageRouting::duplicateAndRetiringRejection() {
 void TestQtMessageRouting::concurrentWorkerLoggingAndUnregister() {
     std::atomic<bool> running{true};
     std::atomic<int> loggedCount{0};
+    QMutex readyMutex;
+    QWaitCondition readyCond;
 
-    auto routing = QtMessageRouting::install(
-        [&](const QtMessage&) { loggedCount.fetch_add(1, std::memory_order_relaxed); });
+    auto routing = QtMessageRouting::install([&](const QtMessage&) {
+        if (loggedCount.fetch_add(1, std::memory_order_acq_rel) + 1 == 16) {
+            QMutexLocker lock(&readyMutex);
+            readyCond.wakeAll();
+        }
+    });
     QVERIFY(routing != nullptr);
 
     std::vector<QThread*> threads;
@@ -272,7 +299,12 @@ void TestQtMessageRouting::concurrentWorkerLoggingAndUnregister() {
         threads.back()->start();
     }
 
-    QTest::qWait(20);
+    {
+        QMutexLocker lock(&readyMutex);
+        if (loggedCount.load(std::memory_order_acquire) < 16) {
+            readyCond.wait(&readyMutex, 5000);
+        }
+    }
     routing->reset();
     running.store(false, std::memory_order_relaxed);
 
@@ -281,7 +313,7 @@ void TestQtMessageRouting::concurrentWorkerLoggingAndUnregister() {
         delete thread;
     }
 
-    QVERIFY(loggedCount.load() > 0);
+    QVERIFY(loggedCount.load(std::memory_order_acquire) >= 16);
 }
 
 void TestQtMessageRouting::independentExceptions() {
@@ -297,16 +329,20 @@ void TestQtMessageRouting::independentExceptions() {
 
 void TestQtMessageRouting::recursionDetection() {
     std::atomic<int> outerCount{0};
+    std::atomic<int> innerCount{0};
     auto routing = QtMessageRouting::install([&](const QtMessage& msg) {
         if (msg.message.contains(QLatin1String("outer"))) {
             outerCount.fetch_add(1, std::memory_order_relaxed);
-            // Recursive logging within callback
+            // Recursive logging within callback must not re-enter the sink.
             qWarning("inner-recursive-log");
+        } else if (msg.message.contains(QLatin1String("inner"))) {
+            innerCount.fetch_add(1, std::memory_order_relaxed);
         }
     });
 
     qInfo("outer-log");
     QCOMPARE(outerCount.load(), 1);
+    QCOMPARE(innerCount.load(), 0);
 }
 
 void TestQtMessageRouting::unfilteredWarnings() {

@@ -28,12 +28,12 @@
 #include <sys/prctl.h>
 #endif
 
+#include <QmlTui/Core/Engine/ItemPaintTraversal_p.h>
 #include <QmlTui/Core/Items/GridView.h>
 #include <QmlTui/Core/Items/ListView.h>
 #include <QmlTui/Core/Items/Repeater.h>
 #include <QmlTui/Core/Items/TableView.h>
 #include <QmlTui/Core/Items/TreeView.h>
-#include "../TestPaint.h"
 #include "BenchmarkModels.h"
 
 namespace {
@@ -107,6 +107,7 @@ struct Phase {
     QString view;
     QString delegate;
     bool bound = false;
+    bool ok = false;
     int delegatesCreated = 0;
     double createUs = 0.0;
     double perDelegateUs = 0.0;
@@ -226,6 +227,7 @@ Phase measure(QQmlEngine& engine, const QString& view, const QString& delegateNa
 
     object.reset();
     engine.collectGarbage();
+    result.ok = true;
     return result;
 }
 
@@ -335,6 +337,10 @@ int main(int argc, char** argv) {
         }
         std::unique_ptr<QObject> object(component.create());
         auto* root = qobject_cast<qmltui::Item*>(object.get());
+        if (!root) {
+            qCritical("benchmark_view_phases --loop: failed to create root Item");
+            return 1;
+        }
         qmltui::TextGridBuffer buffer;
         buffer.resize(80, 24);
         QElapsedTimer clock;
@@ -384,7 +390,7 @@ int main(int argc, char** argv) {
                .arg("reads/step", 10);
 
     // Warm the engine once so the first row does not pay for type compilation.
-    (void)measure(engine, QStringLiteral("ListView"), QStringLiteral("text"), false, 10);
+    bool ok = measure(engine, QStringLiteral("ListView"), QStringLiteral("text"), false, 10).ok;
 
     std::vector<Phase> phases;
     for (const QString& view : {QStringLiteral("ListView"), QStringLiteral("GridView"),
@@ -403,6 +409,7 @@ int main(int argc, char** argv) {
                     continue;
                 if (!bound && delegate == QLatin1String("dlg-span")) continue;
                 const Phase p = measure(engine, view, delegate, bound, steps);
+                ok &= p.ok;
                 phases.push_back(p);
                 out << QStringLiteral("%1 %2 %3 %4 %5 %6 %7 %8 %9 %10\n")
                            .arg(p.view, -9)
@@ -425,11 +432,12 @@ int main(int argc, char** argv) {
     for (const QString& delegate : {QStringLiteral("text"), QStringLiteral("rect"),
                                     QStringLiteral("standard"), QStringLiteral("dlg-span")}) {
         const double bytes = bytesPerDelegate(delegate, memCount);
+        if (bytes < 0.0) ok = false;
         memResults.append({delegate, bytes});
         out << QStringLiteral("  %1 %2\n").arg(delegate, -9).arg(bytes, 8, 'f', 0);
     }
     out.flush();
 
     if (!jsonPath.isEmpty() && !writeJson(jsonPath, g_rows, steps, phases, memResults)) return 1;
-    return 0;
+    return ok ? 0 : 1;
 }

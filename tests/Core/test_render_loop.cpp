@@ -25,9 +25,11 @@
 #include <QmlTui/Core/Engine/TerminalEngine.h>
 #include <QmlTui/Core/Primitives/TextGridBuffer.h>
 #include <QmlTui/Core/Items/TreeView.h>
+#include "../TestHelpers.h"
 #include "../TestPaint.h"
 
 using namespace qmltui;
+using qmltui::testing::frameText;
 
 namespace {
 
@@ -96,20 +98,6 @@ Session createSession(QQmlEngine& qmlEngine, const char* qml) {
         session.engine->setTestViewportSize(QSize(80, 24));
     }
     return session;
-}
-
-QString frameText(TerminalEngine* engine) {
-    const std::optional<TextGridBuffer> frame = engine->currentFrame();
-    if (!frame) return {};
-    QString text;
-    for (int y = 0; y < frame->height(); ++y) {
-        for (int x = 0; x < frame->width(); ++x) {
-            const Cell& cell = frame->cellAt(x, y);
-            if (!cell.continuation) text += QString::fromUtf8(cell.character().toByteArray());
-        }
-        text += QLatin1Char('\n');
-    }
-    return text;
 }
 
 class CountingProbe final : public Item {
@@ -551,8 +539,6 @@ void TestRenderLoop::framePacingCoalescesBursts() {
         QTest::qWait(1);
     }
     QTRY_VERIFY_WITH_TIMEOUT(session.engine->frameSequence() - before >= 10, 500);
-    const quint64 uncapped = session.engine->frameSequence() - before;
-    QVERIFY(uncapped >= 10);
 
     // Capped at 50 fps a ~20 ms burst collapses to a handful of frames while
     // the final state is still rendered.

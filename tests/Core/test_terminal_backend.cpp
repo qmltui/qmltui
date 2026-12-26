@@ -106,9 +106,11 @@ void TestTerminalBackend::inputBytesReachKeyHandlers() {
     Session session = createSession(m_qmlEngine, "import QtQml\nimport QmlTui\n"
                                                  "Terminal {\n"
                                                  "    property int presses: 0\n"
+                                                 "    property int lastKey: 0\n"
                                                  "    property string lastText\n"
                                                  "    focus: true\n"
                                                  "    Keys.onPressed: (event) => { presses++; "
+                                                 "lastKey = event.key; "
                                                  "lastText = event.text; event.accepted = true }\n"
                                                  "}");
     QVERIFY(session.terminal);
@@ -117,11 +119,13 @@ void TestTerminalBackend::inputBytesReachKeyHandlers() {
 
     session.backend->feedInput(QByteArrayLiteral("q"));
     QTRY_COMPARE(session.terminal->property("presses").toInt(), 1);
+    QCOMPARE(session.terminal->property("lastKey").toInt(), int(Qt::Key_Q));
     QCOMPARE(session.terminal->property("lastText").toString(), QStringLiteral("q"));
 
     // A CSI sequence goes through the decoder like any terminal byte stream.
     session.backend->feedInput(QByteArrayLiteral("\033[A"));
     QTRY_COMPARE(session.terminal->property("presses").toInt(), 2);
+    QCOMPARE(session.terminal->property("lastKey").toInt(), int(Qt::Key_Up));
 }
 
 void TestTerminalBackend::resizeUpdatesTerminalSize() {

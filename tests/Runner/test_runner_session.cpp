@@ -2186,6 +2186,131 @@ private slots:
         QVERIFY2(earlyExit.err.contains("exitCode=42"),
                  qPrintable(QString::fromUtf8(earlyExit.err)));
     }
+
+    void sessionCliHardeningRegressions() {
+        QTemporaryDir temp;
+        QVERIFY(temp.isValid());
+        const QString sessionDir = temp.filePath(QStringLiteral("sessions"));
+        bool stopped = false;
+        const auto cleanup = qScopeGuard([&] {
+            if (!stopped) {
+                (void)runLauncher(
+                    {QStringLiteral("s"), QStringLiteral("stop"), QStringLiteral("--all")},
+                    sessionDir);
+            }
+        });
+
+        // 1. Boolean flags reject `--flag=value` forms across verbs.
+        QCOMPARE(runLauncher({QStringLiteral("s"), QStringLiteral("press"), QStringLiteral("k"),
+                              QStringLiteral("--quiet=false")},
+                             sessionDir)
+                     .code,
+                 2);
+        QCOMPARE(runLauncher({QStringLiteral("s"), QStringLiteral("frame"),
+                              QStringLiteral("--styled=true")},
+                             sessionDir)
+                     .code,
+                 2);
+        QCOMPARE(runLauncher({QStringLiteral("s"), QStringLiteral("tree"),
+                              QStringLiteral("--include-hidden=1")},
+                             sessionDir)
+                     .code,
+                 2);
+
+        // 2. Irrelevant output flags are rejected on `frame --no-frame` and `logs --styled`.
+        QCOMPARE(runLauncher(
+                     {QStringLiteral("s"), QStringLiteral("frame"), QStringLiteral("--no-frame")},
+                     sessionDir)
+                     .code,
+                 2);
+        QCOMPARE(
+            runLauncher({QStringLiteral("s"), QStringLiteral("logs"), QStringLiteral("--styled")},
+                        sessionDir)
+                .code,
+            2);
+
+        // 3. `connect --session x strayPos` rejects stray positional argument alongside --session.
+        QCOMPARE(runLauncher({QStringLiteral("s"), QStringLiteral("connect"),
+                              QStringLiteral("--session"), QStringLiteral("missing"),
+                              QStringLiteral("extra")},
+                             sessionDir)
+                     .code,
+                 2);
+
+        // 4. `export -o <path>` failing on missing session must NOT clobber an existing file.
+        const QString sentinelPath = temp.filePath(QStringLiteral("keep.js"));
+        {
+            QFile sentinel(sentinelPath);
+            QVERIFY(sentinel.open(QIODevice::WriteOnly | QIODevice::Text));
+            sentinel.write("/* original */\n");
+        }
+        const auto badExport =
+            runLauncher({QStringLiteral("s"), QStringLiteral("export"), QStringLiteral("--session"),
+                         QStringLiteral("nonexistent"), QStringLiteral("-o"), sentinelPath},
+                        sessionDir);
+        QVERIFY(badExport.code != 0);
+        {
+            QFile sentinel(sentinelPath);
+            QVERIFY(sentinel.open(QIODevice::ReadOnly | QIODevice::Text));
+            QCOMPARE(sentinel.readAll(), QByteArray("/* original */\n"));
+        }
+
+        // Start a real-clock session to verify wait-text timeout preservation, batch --quiet +
+        // per-command --json, and buildArguments(undefined).
+        QCOMPARE(
+            runLauncher({QStringLiteral("s"), QStringLiteral("start"), QStringLiteral("--name"),
+                         QStringLiteral("hard"), QStringLiteral("--clock"), QStringLiteral("real"),
+                         QStringLiteral("--"), fixtureBinary()},
+                        sessionDir)
+                .code,
+            0);
+
+        // 5. `wait-text --timeout 100` surfaces the inner timeout error (not watchdog interrupt).
+        const auto waitFail = runLauncher(
+            {QStringLiteral("s"), QStringLiteral("wait-text"), QStringLiteral("NEVER_PRESENT"),
+             QStringLiteral("--timeout"), QStringLiteral("100"), QStringLiteral("--json")},
+            sessionDir);
+        QCOMPARE(waitFail.code, 1);
+        const QJsonObject waitObj = parseLastJsonLine(waitFail.out);
+        QCOMPARE(waitObj.value(QStringLiteral("ok")).toBool(true), false);
+        const QString waitErr = waitObj.value(QStringLiteral("error")).toString();
+        QVERIFY2(waitErr.contains(QStringLiteral("Timed out")) &&
+                     !waitErr.contains(QStringLiteral("interrupted")),
+                 qPrintable(waitErr));
+
+        // 6. `batch --quiet` allows a per-command `--json` override without conflicting.
+        QProcess batchJson;
+        batchJson.setProcessEnvironment(baseEnv(sessionDir));
+        batchJson.start(launcherBinary(), {QStringLiteral("s"), QStringLiteral("batch"),
+                                           QStringLiteral("hard"), QStringLiteral("--quiet")});
+        QVERIFY(batchJson.waitForStarted(5000));
+        batchJson.write("stats --json\n");
+        batchJson.closeWriteChannel();
+        QVERIFY(batchJson.waitForFinished(10000));
+        QCOMPARE(batchJson.exitCode(), 0);
+        const QJsonObject statsObj = parseLastJsonLine(batchJson.readAllStandardOutput());
+        QVERIFY(statsObj.value(QStringLiteral("ok")).toBool());
+        QVERIFY(statsObj.contains(QStringLiteral("frameStats")));
+
+        // 7. JS facade `buildArguments` accepts explicit `undefined` trailing optional args.
+        const auto undefEval = runLauncher(
+            {QStringLiteral("s"), QStringLiteral("eval"),
+             QStringLiteral("app.expectText(\"TESTRUNNER FIXTURE\", undefined); return 123;"),
+             QStringLiteral("--no-record"), QStringLiteral("--json")},
+            sessionDir);
+        QCOMPARE(undefEval.code, 0);
+        QCOMPARE(parseLastJsonLine(undefEval.out).value(QStringLiteral("result")).toInt(), 123);
+
+        // 8. `--no-record` works even on a command that cleanly exits the app.
+        const auto quitNoRec =
+            runLauncher({QStringLiteral("s"), QStringLiteral("press"), QStringLiteral("q"),
+                         QStringLiteral("--no-record"), QStringLiteral("--json")},
+                        sessionDir);
+        QCOMPARE(quitNoRec.code, 0);
+        QVERIFY(parseLastJsonLine(quitNoRec.out).value(QStringLiteral("exited")).toBool());
+        stopped = true;
+        QVERIFY(waitForSessionCount(sessionDir, 0));
+    }
 #endif
 
     void rawInteractivePipelinedStdin() {

@@ -6,26 +6,17 @@
 #include <QmlTui/Core/Items/Terminal.h>
 #include <QmlTui/Core/Items/MouseArea.h>
 #include <QmlTui/Core/Items/Text.h>
+#include <QmlTui/Core/Engine/Clock_p.h>
 #include <QmlTui/Core/Engine/MouseEvent.h>
 #include <QmlTui/Core/Engine/TerminalEngine.h>
 #include <QmlTui/Core/Engine/InlineRenderer.h>
+#include "../TestHelpers.h"
 
 using namespace qmltui;
+using qmltui::testing::frameText;
 
 namespace {
 MemoryTerminalBackend* backend = nullptr;
-QString frameText(TerminalEngine* engine) {
-    const auto frame = engine->currentFrame();
-    if (!frame) return {};
-    QString text;
-    for (int y = 0; y < frame->height(); ++y) {
-        for (int x = 0; x < frame->width(); ++x)
-            if (!frame->cellAt(x, y).continuation)
-                text += QString::fromUtf8(frame->cellAt(x, y).character().toByteArray());
-        text += '\n';
-    }
-    return text;
-}
 class FaultBackend : public TerminalBackend {
 public:
     MemoryTerminalBackend memory{QSize(30, 4)};
@@ -72,6 +63,7 @@ public:
 class TestTerminalQueries : public QObject {
     Q_OBJECT
 private slots:
+    void initTestCase() { Clock::setVirtual(); }
     void init() {
         for (const char* name :
              {"QMLTUI_SYNC_OUTPUT", "QMLTUI_KITTY_KEYBOARD", "QMLTUI_KITTY_GRAPHICS",
@@ -887,15 +879,17 @@ Terminal {
         QTRY_VERIFY(frameText(engine).contains("ESC0 UP0"));
         backend->feedInput("\033");
         QCOMPARE(terminal->property("escapes").toInt(), 0); // held back for the window
+        Clock::instance()->advanceTo(Clock::instance()->elapsed() + 10);
         QTRY_VERIFY(frameText(engine).contains("ESC1 UP0"));
         // The rest of a split sequence arriving inside the window wins.
         backend->feedInput("\033");
         backend->feedInput("[A");
         QTRY_VERIFY(frameText(engine).contains("ESC1 UP1"));
-        QTest::qWait(30);
+        Clock::instance()->advanceTo(Clock::instance()->elapsed() + 30);
         QCOMPARE(terminal->property("escapes").toInt(), 1);
         // A second lone ESC after the first was consumed still gets its own timer.
         backend->feedInput("\033");
+        Clock::instance()->advanceTo(Clock::instance()->elapsed() + 10);
         QTRY_VERIFY(frameText(engine).contains("ESC2 UP1"));
     }
     void disabledStartupDoesNotProbe() {

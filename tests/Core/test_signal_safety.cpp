@@ -192,7 +192,7 @@ private slots:
         // pushed on, then restores the terminal before yielding.
         child.output.clear();
         QCOMPARE(::kill(child.pid, SIGTSTP), 0);
-        child.drain(200);
+        QVERIFY2(child.readUntil(kCursorShow, 2000), "cursor not shown on stop");
         QVERIFY2(child.output.find(kAltScreenOff) != std::string::npos,
                  "normal screen not restored on stop");
         QVERIFY2(child.output.find("\033[?1004l") != std::string::npos,

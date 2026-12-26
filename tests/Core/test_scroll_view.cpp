@@ -21,6 +21,7 @@ private slots:
     void testBounds();
     void testMouseWheel();
     void testScrollHitTesting();
+    void testClampedViewportScrollbarColorAndWideSplit();
 };
 
 void TestScrollView::testScrollKeys() {
@@ -118,14 +119,14 @@ void TestScrollView::testScrollHitTesting() {
     bool clicked = false;
     QObject::connect(targetMouseArea, &MouseArea::clicked, [&]() { clicked = true; });
 
-    TerminalEngine engine(&terminal);
+    TerminalEngine* engine = terminal.engine();
 
     // 1. Click at absolute coordinates where the child would be if not clipped:
     // Screen coordinates: x = 7, y = 17 (2 + 15).
     // Because scrollview is clipped and contentY is 0, this click is outside the scrollview's
     // viewport (y bounds 2 to 12). It should not trigger targetMouseArea.
-    engine.handleMouseInput(0, 7, 17, false);
-    engine.handleMouseInput(0, 7, 17, true);
+    engine->handleMouseInput(0, 7, 17, false);
+    engine->handleMouseInput(0, 7, 17, true);
     QVERIFY(!clicked);
 
     // 2. Scroll content by 10 lines. Now targetMouseArea is inside viewport.
@@ -135,8 +136,8 @@ void TestScrollView::testScrollHitTesting() {
     scrollView->setContentY(10);
 
     // Click at screen x = 7, y = 7 (which is inside targetMouseArea visually).
-    engine.handleMouseInput(0, 7, 7, false);
-    engine.handleMouseInput(0, 7, 7, true);
+    engine->handleMouseInput(0, 7, 7, false);
+    engine->handleMouseInput(0, 7, 7, true);
     QVERIFY(clicked);
 
     // Verify local mouse coordinates in MouseArea:
@@ -144,6 +145,40 @@ void TestScrollView::testScrollHitTesting() {
     // Click coordinates are (7, 7), so local mouse coordinates should be (2, 0).
     QCOMPARE(targetMouseArea->mouseX(), 2);
     QCOMPARE(targetMouseArea->mouseY(), 0);
+}
+
+void TestScrollView::testClampedViewportScrollbarColorAndWideSplit() {
+    // 1. Padding larger than height clamps viewportH safely to 0 without crashing or negative
+    // scroll.
+    ScrollView tiny;
+    tiny.setWidth(10);
+    tiny.setHeight(2);
+    tiny.setTopPadding(2);
+    tiny.setBottomPadding(2);
+    tiny.setContentHeight(20);
+    tiny.setContentY(5);
+    TextGridBuffer tinyBuf;
+    tinyBuf.resize(10, 4);
+    paintItem(tiny, tinyBuf, 0, 0);
+    QCOMPARE(tiny.contentY(), 5);
+
+    // 2. Scrollbar uses terminal default foreground (0u) and cleanly splits wide glyphs underneath.
+    // With rightPadding == 0, the scrollbar overhangs at absX + width (col 5).
+    ScrollView view;
+    view.setWidth(5);
+    view.setHeight(4);
+    view.setContentHeight(20);
+
+    TextGridBuffer buf;
+    buf.resize(6, 4);
+    buf.writeText(0, 0, QStringLiteral("中中中"), 0xFFFFFFFFu, 0u); // wide glyph spans cols 4..5
+    paintItem(view, buf, 0, 0);
+    // Scrollbar at col 5 must have default foreground (0u) and must split col 4..5's wide glyph
+    // so col 4 becomes a space instead of an orphaned wide lead cell.
+    QCOMPARE(buf.cellAt(5, 0).fgColor, 0u);
+    QVERIFY(!buf.cellAt(5, 0).continuation);
+    QCOMPARE(buf.cellAt(4, 0).character().toByteArray(), QByteArray(" "));
+    QCOMPARE(buf.cellAt(4, 0).displayWidth, uint8_t(1));
 }
 
 QTEST_MAIN(TestScrollView)

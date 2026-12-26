@@ -28,7 +28,7 @@ Popup {
 
     Keys.onPressed: event => {
         if ((event.key === Qt.Key_Return || event.key === Qt.Key_Enter) && control.enabled && acceptButton.visible && acceptButton.enabled && !rejectButton.activeFocus) {
-            acceptButton.clicked();
+            control.accept();
             event.accepted = true;
         }
     }

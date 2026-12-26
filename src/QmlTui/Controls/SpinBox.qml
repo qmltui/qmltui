@@ -124,16 +124,19 @@ Rectangle {
         }
 
         function layout() {
+            const hasBorder = control.border.style !== Border.None;
+            const bgInset = hasBorder ? 1 : 0;
+
             d.prevBackground = d.syncSlot(control.background, d.prevBackground, null);
             if (control.background) {
-                control.background.x = 0;
-                control.background.y = 0;
-                control.background.width = control.width;
-                control.background.height = control.height;
+                control.background.x = bgInset;
+                control.background.y = bgInset;
+                control.background.width = Math.max(0, control.width - bgInset * 2);
+                control.background.height = Math.max(0, control.height - bgInset * 2);
                 control.background.z = -1;
             }
 
-            const inset = control.border.style !== Border.None ? 2 : 0;
+            const inset = hasBorder ? 2 : 0;
 
             d.prevDownIndicator = d.syncSlot(control.downIndicator, d.prevDownIndicator, defaultDownIndicator);
             if (control.downIndicator) {

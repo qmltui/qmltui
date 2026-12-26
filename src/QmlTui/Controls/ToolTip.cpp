@@ -106,6 +106,7 @@ ToolTip::~ToolTip() {
     if (m_terminal && hasContent()) m_terminal->setMouseMotionRequested(this, false);
     if (m_popup) {
         m_popup->close();
+        detachPopupChildren();
         delete m_popup.data();
     }
 }
@@ -177,12 +178,12 @@ void ToolTip::detachPopupChildren() {
     if (m_background && m_background->parentItem() == m_popup) {
         m_background->setVisible(false);
         m_background->setParentItem(nullptr);
-        m_background->setParent(this);
+        if (m_background == m_defaultBackground) m_background->setParent(this);
     }
     if (m_contentItem && m_contentItem->parentItem() == m_popup) {
         m_contentItem->setVisible(false);
         m_contentItem->setParentItem(nullptr);
-        m_contentItem->setParent(this);
+        if (m_contentItem == m_defaultLabel) m_contentItem->setParent(this);
     }
 }
 
@@ -288,7 +289,7 @@ void ToolTip::setTimeout(int timeout) {
 }
 
 void ToolTip::setZ(qreal z) {
-    if (qFuzzyCompare(m_z, z)) return;
+    if (qFuzzyCompare(m_z + 1.0, z + 1.0)) return;
     m_z = z;
     if (m_popup) m_popup->setZ(z);
     emit zChanged();

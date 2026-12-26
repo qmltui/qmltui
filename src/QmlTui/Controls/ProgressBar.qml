@@ -122,7 +122,7 @@ Item {
         if (emptyLen > 0) {
             segs.push({
                 text: emptyChar.repeat(emptyLen),
-                color: control.trackColor.valid ? control.trackColor : control.color
+                empty: true
             });
         }
 

@@ -19,7 +19,10 @@ Rectangle {
     property color selectionColor: QmlTui.invalidColor
     property color selectedTextColor: QmlTui.invalidColor
     readonly property alias count: popupList.count
-    readonly property string currentText: (d.modelRevision, textAt(currentIndex))
+    readonly property string currentText: {
+        void d.modelRevision;
+        return textAt(currentIndex);
+    }
     property string displayText: currentText
     readonly property alias popup: dropdownPopup
     readonly property bool opened: dropdownPopup.visible
@@ -224,17 +227,18 @@ Rectangle {
         }
 
         function layout() {
+            const hasBorder = control.border.style !== Border.None;
+            const inset = hasBorder ? 1 : 0;
+
             d.prevBackground = d.syncSlot(control.background, d.prevBackground, null);
             if (control.background) {
-                control.background.x = 0;
-                control.background.y = 0;
-                control.background.width = control.width;
-                control.background.height = control.height;
+                control.background.x = inset;
+                control.background.y = inset;
+                control.background.width = Math.max(0, control.width - inset * 2);
+                control.background.height = Math.max(0, control.height - inset * 2);
                 control.background.z = -1;
             }
 
-            const hasBorder = control.border.style !== Border.None;
-            const inset = hasBorder ? 1 : 0;
             const leftBracketWidth = d.showBrackets ? 1 : 0;
             const rightBracketWidth = d.showBrackets ? 1 : 0;
 

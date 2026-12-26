@@ -8,18 +8,48 @@ QtObject {
     id: group
 
     property list<QtObject> buttons
-    property var registeredButtons: []
+    readonly property var registeredButtons: d.registeredButtons
+    readonly property QtObject _private: QtObject {
+        id: d
+
+        property var registeredButtons: []
+        property var prevDeclarativeButtons: []
+
+        function syncDeclarativeButtons() {
+            const current = [];
+            for (let i = 0; i < group.buttons.length; ++i) {
+                const b = group.buttons[i];
+                if (b)
+                    current.push(b);
+            }
+            for (let i = 0; i < d.prevDeclarativeButtons.length; ++i) {
+                const prev = d.prevDeclarativeButtons[i];
+                if (!prev || current.indexOf(prev) !== -1)
+                    continue;
+                group.removeButton(prev);
+                if (prev.buttonGroup === group)
+                    prev.buttonGroup = null;
+            }
+            for (let i = 0; i < current.length; ++i) {
+                const b = current[i];
+                group.addButton(b);
+                if (b.buttonGroup !== undefined && b.buttonGroup !== group)
+                    b.buttonGroup = group;
+            }
+            d.prevDeclarativeButtons = current;
+        }
+    }
 
     function addButton(btn) {
         if (!btn)
             return;
-        for (let i = 0; i < group.registeredButtons.length; ++i) {
-            if (group.registeredButtons[i] === btn)
+        for (let i = 0; i < d.registeredButtons.length; ++i) {
+            if (d.registeredButtons[i] === btn)
                 return;
         }
-        const next = group.registeredButtons.slice();
+        const next = d.registeredButtons.slice();
         next.push(btn);
-        group.registeredButtons = next;
+        d.registeredButtons = next;
     }
 
     function removeButton(btn) {
@@ -27,36 +57,24 @@ QtObject {
             return;
         const next = [];
         let changed = false;
-        for (let i = 0; i < group.registeredButtons.length; ++i) {
-            const cur = group.registeredButtons[i];
+        for (let i = 0; i < d.registeredButtons.length; ++i) {
+            const cur = d.registeredButtons[i];
             if (cur && cur !== btn)
                 next.push(cur);
             else
                 changed = true;
         }
         if (changed)
-            group.registeredButtons = next;
+            d.registeredButtons = next;
     }
 
     function uncheckExcept(activeButton) {
-        for (let i = 0; i < group.registeredButtons.length; ++i) {
-            const b = group.registeredButtons[i];
+        for (let i = 0; i < d.registeredButtons.length; ++i) {
+            const b = d.registeredButtons[i];
             if (b && b !== activeButton && (b.buttonGroup === undefined || b.buttonGroup === group) && b.checked !== undefined)
                 b.checked = false;
         }
     }
 
-    function syncDeclarativeButton(b) {
-        if (!b)
-            return;
-        group.addButton(b);
-        if (b.buttonGroup !== undefined && b.buttonGroup !== group)
-            b.buttonGroup = group;
-    }
-
-    onButtonsChanged: {
-        for (let i = 0; i < group.buttons.length; ++i) {
-            group.syncDeclarativeButton(group.buttons[i]);
-        }
-    }
+    onButtonsChanged: d.syncDeclarativeButtons()
 }

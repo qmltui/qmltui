@@ -12,11 +12,11 @@ Rectangle {
     property real stepSize: 1.0
     property color textColor
     property bool showValue: true
-    readonly property int trackWidth: Math.max(0, control.width - (control.showValue ? valueText.implicitWidth + 1 : 0))
+    readonly property int trackWidth: Math.max(0, control.width - d.insetLeft - d.insetRight - (control.showValue ? valueText.implicitWidth + 1 : 0))
 
     focusPolicy: enabled ? Qt.StrongFocus : Qt.NoFocus
-    implicitWidth: 25
-    implicitHeight: 1
+    implicitWidth: 25 + d.insetLeft + d.insetRight
+    implicitHeight: 1 + d.insetTop + d.insetBottom
 
     Keys.onPressed: event => {
         if (!control.enabled)
@@ -37,9 +37,20 @@ Rectangle {
         }
     }
 
+    QtObject {
+        id: d
+
+        readonly property int borderInset: control.border.style !== Border.None ? 1 : 0
+        readonly property int insetLeft: borderInset + control.leftPadding
+        readonly property int insetRight: borderInset + control.rightPadding
+        readonly property int insetTop: borderInset + control.topPadding
+        readonly property int insetBottom: borderInset + control.bottomPadding
+        readonly property int contentY: insetTop + Math.max(0, Math.floor((control.height - insetTop - insetBottom - 1) / 2))
+    }
+
     Text {
-        anchors.verticalCenter: parent.verticalCenter
-        x: 0
+        x: d.insetLeft
+        y: d.contentY
         text: {
             const tw = control.trackWidth;
             if (tw <= 0)
@@ -69,9 +80,10 @@ Rectangle {
     Text {
         id: valueText
         anchors {
-            verticalCenter: parent.verticalCenter
             right: parent.right
+            rightMargin: d.insetRight
         }
+        y: d.contentY
         visible: control.showValue
         text: "[" + Math.round(control.value) + "]"
         color: control.textColor
@@ -94,10 +106,10 @@ Rectangle {
             control.value = Math.min(control.to, Math.max(control.from, control.from + Math.round((raw - control.from) / step) * step));
         }
 
-        x: 0
-        y: 0
-        width: control.width
-        height: control.height
+        x: d.insetLeft
+        y: d.insetTop
+        width: Math.max(0, control.width - d.insetLeft - d.insetRight)
+        height: Math.max(0, control.height - d.insetTop - d.insetBottom)
         onPressed: event => {
             if (!control.enabled)
                 return;

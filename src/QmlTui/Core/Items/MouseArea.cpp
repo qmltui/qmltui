@@ -1,5 +1,6 @@
 #include <QmlTui/Core/Items/MouseArea.h>
 #include <QmlTui/Core/Items/Terminal.h>
+#include <QmlTui/Core/Engine/Clock_p.h>
 #include <QMetaMethod>
 
 namespace qmltui {
@@ -84,7 +85,19 @@ void MouseArea::setMousePosition(int x, int y) {
 void MouseArea::setAcceptedButtons(Qt::MouseButtons buttons) {
     if (m_acceptedButtons == buttons) return;
     m_acceptedButtons = buttons;
+    m_lastClickTimeMs = -1;
+    m_lastClickButton = Qt::NoButton;
     emit acceptedButtonsChanged();
+}
+
+void MouseArea::setDoubleClickInterval(int intervalMs) {
+    if (m_doubleClickInterval == intervalMs) return;
+    m_doubleClickInterval = intervalMs;
+    if (m_doubleClickInterval <= 0) {
+        m_lastClickTimeMs = -1;
+        m_lastClickButton = Qt::NoButton;
+    }
+    emit doubleClickIntervalChanged();
 }
 
 void MouseArea::setPressedButtons(Qt::MouseButtons buttons) {
@@ -104,19 +117,26 @@ void MouseArea::updateContainsPress(bool inside) {
 
 void MouseArea::resetPressWhenInert() {
     if (isEffectivelyVisible() && isEffectivelyEnabled()) return;
+    m_lastClickTimeMs = -1;
+    m_lastClickButton = Qt::NoButton;
+    m_activePressButton = Qt::NoButton;
+    m_suppressNextClick = false;
     setPressedButtons(Qt::NoButton);
     updateContainsPress(false);
 }
 
 void MouseArea::mousePressEvent(MouseEvent* event) {
-    if (!(m_acceptedButtons & event->button())) {
+    const Qt::MouseButton button = event->button();
+    if (!(m_acceptedButtons & button)) {
         return; // not ours: the event stays unaccepted for items behind
     }
     QPointer<MouseArea> self(this);
-    setMousePosition(event->x(), event->y());
+    const int ex = event->x();
+    const int ey = event->y();
+    setMousePosition(ex, ey);
     if (!self) return;
     const Qt::MouseButtons previousButtons = m_pressedButtons;
-    setPressedButtons(m_pressedButtons | event->button());
+    setPressedButtons(m_pressedButtons | button);
     if (!self) return;
     updateContainsPress(true); // a press is hit-tested, so it is inside
     if (!self) return;
@@ -124,10 +144,34 @@ void MouseArea::mousePressEvent(MouseEvent* event) {
     // to pass the press through to items behind.
     event->setAccepted(true);
     emit pressed(event);
-    if (self && !event->isAccepted()) {
+    if (!self) return;
+    if (!event->isAccepted()) {
         setPressedButtons(previousButtons);
         if (self && !isPressed()) {
             updateContainsPress(false);
+        }
+        return;
+    }
+
+    m_activePressButton = button;
+    m_suppressNextClick = false;
+
+    const qint64 now = Clock::instance()->elapsed();
+    const qint64 delta = m_lastClickTimeMs >= 0 ? (now - m_lastClickTimeMs) : -1;
+    const bool isDoubleClick = m_doubleClickInterval > 0 && m_lastClickTimeMs >= 0 && delta >= 0 &&
+                               delta <= m_doubleClickInterval && button == m_lastClickButton &&
+                               ex == m_lastClickX && ey == m_lastClickY;
+    if (isDoubleClick) {
+        static const QMetaMethod doubleClickedSignal =
+            QMetaMethod::fromSignal(&MouseArea::doubleClicked);
+        if (isSignalConnected(doubleClickedSignal)) {
+            m_lastClickTimeMs = -1;
+            m_lastClickButton = Qt::NoButton;
+            event->setAccepted(true);
+            emit doubleClicked(event);
+            if (self && event->isAccepted()) {
+                m_suppressNextClick = true;
+            }
         }
     }
 }
@@ -139,6 +183,7 @@ void MouseArea::mouseReleaseEvent(MouseEvent* event) {
     if (!endsPress) {
         return;
     }
+    const Qt::MouseButton releasedButton = button != Qt::NoButton ? button : m_activePressButton;
     const int ex = event->x();
     const int ey = event->y();
     QPointer<MouseArea> self(this);
@@ -148,16 +193,31 @@ void MouseArea::mouseReleaseEvent(MouseEvent* event) {
                                              : m_pressedButtons & ~Qt::MouseButtons(button));
     if (!self) return;
     if (!isPressed()) {
+        m_activePressButton = Qt::NoButton;
         updateContainsPress(false);
         if (!self) return;
     }
     event->setAccepted(true);
     emit released(event);
-    if (!self || !event->isAccepted()) {
+    if (!self) return;
+    const bool suppressClick = m_suppressNextClick;
+    m_suppressNextClick = false;
+    if (!event->isAccepted()) {
+        m_lastClickTimeMs = -1;
+        m_lastClickButton = Qt::NoButton;
         return;
     }
     if (ex >= 0 && ex < width() && ey >= 0 && ey < height()) {
-        emit clicked(event);
+        if (!suppressClick) {
+            m_lastClickTimeMs = Clock::instance()->elapsed();
+            m_lastClickButton = releasedButton;
+            m_lastClickX = ex;
+            m_lastClickY = ey;
+            emit clicked(event);
+        }
+    } else {
+        m_lastClickTimeMs = -1;
+        m_lastClickButton = Qt::NoButton;
     }
 }
 

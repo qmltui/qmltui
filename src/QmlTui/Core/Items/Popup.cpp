@@ -36,8 +36,16 @@ bool Popup::modal() const {
 
 void Popup::setModal(bool modal) {
     if (m_d->modal == modal) return;
+    QPointer<Popup> self(this);
     m_d->modal = modal;
     emit modalChanged();
+    if (!self) return;
+    if (visible()) {
+        if (Terminal* term = terminal()) {
+            term->notifyPopupModalChanged(this);
+            if (!self) return;
+        }
+    }
     markDirty();
 }
 

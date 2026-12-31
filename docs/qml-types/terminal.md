@@ -32,6 +32,7 @@ Root element for QmlTui terminal applications, managing session lifecycle, scree
 | `hoveredItem` | `Item` |  | Read-only. Holds the item currently under the mouse pointer. |
 | `terminalWidth` | `int` |  | Read-only. Holds the host terminal screen width in columns. |
 | `terminalHeight` | `int` |  | Read-only. Holds the host terminal screen height in rows. |
+| `activeModalCount` | `int` | `0` | Read-only. Holds the number of currently visible modal [Popup](popup.md) overlays registered on this `Terminal`. |
 | `applicationActive` | `bool` | `true` | Read-only. Whether the terminal window currently holds host focus (updated via DECSET 1004 focus-in/out events). |
 | `progress` | `real` | `0.0` | Progress value (`0.0`–`1.0`) for OSC 9;4 terminal progress reporting. |
 | `progressState` | `ProgressState` | `Terminal.ProgressNone` | Holds the OSC 9;4 progress indicator state (`ProgressNone`, `ProgressNormal`, `ProgressError`, `ProgressIndeterminate`, or `ProgressWarning`). |

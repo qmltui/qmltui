@@ -24,6 +24,8 @@ Controls how `diff()` and `diffRelative()` serialize cell changes into VT/ANSI e
 - `bool resize(int width, int height)` — resizes the buffer in columns and rows and resets all cells to default spaces. Returns `true` for any valid non-negative dimensions within the cell limit (`10,000,000` cells), even if dimensions are unchanged.
 - `void clear()` — resets all cells to default spaces and clears the per-frame OSC 8 hyperlink table.
 - `void clearRect(int x, int y, int width, int height)` — clears cells within the given rectangle to default spaces (breaking any split wide-glyph spans at the edges).
+- `static uint32_t dimArgb32(uint32_t argb)` — attenuates an opaque RGB ARGB32 color to 60% brightness while leaving default, transparent, and ANSI palette index colors unchanged.
+- `void dimRect(int x, int y, int width, int height)` — dims cells in `[x, x + width) × [y, y + height)` by clearing `Bold`, adding `Dim`, and attenuating opaque RGB backgrounds with `dimArgb32()`, skipping 2-column wide glyphs straddling the horizontal edges so glyph pairs stay intact.
 - `void copyFrom(const TextGridBuffer &other)` — copies dimensions, cell contents, and the link table from `other` (reusing storage when dimensions already match).
 - `void splitWideGlyphSpan(int startX, int y, int spanWidth = 1)` — clears any multi-column glyph straddling `[startX, startX + spanWidth)` on row `y` cleanly so partial overwrites do not leave orphaned continuation cells.
 - `void swap(TextGridBuffer &other) noexcept` — swaps contents with `other` in O(1).

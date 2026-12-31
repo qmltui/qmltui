@@ -17,6 +17,7 @@
 | `containsPress` | `bool` | read-only | `containsPressChanged` | `true` while `pressed` is `true` and the pointer remains inside this `MouseArea` (tracks drag out/in without `hoverEnabled`). |
 | `hoverEnabled` | `bool` | read/write | `hoverEnabledChanged` | Requests passive mouse-motion reporting while `true` (`false` by default). |
 | `containsMouse` | `bool` | read-only | `containsMouseChanged` | Whether the mouse pointer is currently inside this `MouseArea` while `hoverEnabled` is `true`. |
+| `doubleClickInterval` | `int` | read/write | `doubleClickIntervalChanged` | Maximum milliseconds between two clicks at the same cell and button to emit `doubleClicked` (`400` ms by default; measured on QmlTui's `Clock`; `<= 0` disables). |
 
 ## Public Methods
 
@@ -29,6 +30,7 @@
 - `void pressed(qmltui::MouseEvent *event)`
 - `void released(qmltui::MouseEvent *event)`
 - `void clicked(qmltui::MouseEvent *event)`
+- `void doubleClicked(qmltui::MouseEvent *event)`
 - `void wheel(qmltui::MouseEvent *event)`
 - `void entered()` / `void exited()`
 

@@ -22,6 +22,7 @@ struct TerminalPrivate {
     QHash<QObject*, QMetaObject::Connection> mouseMotionRequesters;
     QHash<Popup*, QMetaObject::Connection> popupDestroyConnections;
     QList<Popup*> popups;
+    int activeModalCount = 0;
     quint64 popupSerial = 0;
     QString title;
     Color color = Color::Transparent;
@@ -170,6 +171,9 @@ Terminal::~Terminal() {
     for (const QMetaObject::Connection& connection : std::as_const(m_d->mouseMotionRequesters))
         disconnect(connection);
     m_d->mouseMotionRequesters.clear();
+    for (const QMetaObject::Connection& connection : std::as_const(m_d->popupDestroyConnections))
+        disconnect(connection);
+    m_d->popupDestroyConnections.clear();
 }
 
 void Terminal::copyToClipboard(const QString& text) {
@@ -243,16 +247,6 @@ void Terminal::setTitle(const QString& title) {
     }
 }
 
-static uint32_t dimRgbColor(uint32_t argb) {
-    if ((argb >> 24) == 0 || Color::isTransparent(argb) || Color::isAnsiIndex(argb)) {
-        return argb;
-    }
-    const uint32_t r = (((argb >> 16) & 0xFFu) * 3u + 2u) / 5u;
-    const uint32_t g = (((argb >> 8) & 0xFFu) * 3u + 2u) / 5u;
-    const uint32_t b = ((argb & 0xFFu) * 3u + 2u) / 5u;
-    return (argb & 0xFF000000u) | (r << 16) | (g << 8) | b;
-}
-
 Color Terminal::color() const {
     return m_d->color;
 }
@@ -271,20 +265,47 @@ Color Terminal::effectiveBackgroundColor() const {
     quint32 argb = m_d->color.argb32();
     for (Popup* popup : orderedPopups()) {
         if (popup && popup->visible() && popup->modal() && popup->dimBackground()) {
-            argb = dimRgbColor(argb);
+            argb = TextGridBuffer::dimArgb32(argb);
         }
     }
     return Color::fromArgb32(argb);
 }
 
+int Terminal::activeModalCount() const {
+    return m_d->activeModalCount;
+}
+
+void Terminal::updateActiveModalCount() {
+    int count = 0;
+    for (Popup* popup : std::as_const(m_d->popups)) {
+        if (popup && popup->visible() && popup->modal()) ++count;
+    }
+    if (m_d->activeModalCount == count) return;
+    m_d->activeModalCount = count;
+    emit activeModalCountChanged();
+}
+
+void Terminal::notifyPopupModalChanged(Popup* popup) {
+    if (!popup || !m_d->popups.contains(popup)) return;
+    QPointer<Terminal> self(this);
+    updateActiveModalCount();
+    if (!self) return;
+    if (m_d->engine) m_d->engine->markFullDamage();
+    markDirty();
+}
+
 void Terminal::registerPopup(Popup* popup) {
     if (!popup) return;
+    QPointer<Terminal> self(this);
     m_d->popups.removeOne(popup);
     if (!m_d->popupDestroyConnections.contains(popup)) {
         const QMetaObject::Connection conn =
             connect(popup, &QObject::destroyed, this, [this, popup]() {
                 m_d->popupDestroyConnections.remove(popup);
                 if (m_d->popups.removeOne(popup)) {
+                    QPointer<Terminal> selfGuard(this);
+                    updateActiveModalCount();
+                    if (!selfGuard) return;
                     if (m_d->engine) m_d->engine->markFullDamage();
                     markDirty();
                 }
@@ -293,6 +314,8 @@ void Terminal::registerPopup(Popup* popup) {
     }
     popup->setOpenSerial(++m_d->popupSerial);
     m_d->popups.append(popup);
+    updateActiveModalCount();
+    if (!self) return;
     if (m_d->engine) m_d->engine->markFullDamage();
     markDirty();
 }
@@ -321,6 +344,8 @@ void Terminal::unregisterPopup(Popup* popup) {
         m_d->popupDestroyConnections.erase(connIt);
     }
     m_d->popups.removeOne(popup);
+    updateActiveModalCount();
+    if (!self) return;
     if (m_d->engine) m_d->engine->markFullDamage();
     markDirty();
 }
@@ -625,22 +650,6 @@ int Terminal::terminalHeight() const {
     return m_d->engine ? m_d->engine->terminalHeight() : 24;
 }
 
-static void dimBuffer(TextGridBuffer& buffer, const ClipRect& clipRect) {
-    const int left = (std::max)(0, clipRect.x);
-    const int right = (std::min)(buffer.width(), clipRect.x + clipRect.width);
-    const int top = (std::max)(0, clipRect.y);
-    const int bottom = (std::min)(buffer.height(), clipRect.y + clipRect.height);
-    for (int y = top; y < bottom; ++y) {
-        for (int x = left; x < right; ++x) {
-            Cell& cell = buffer.cellAt(x, y);
-            const auto cleared =
-                static_cast<uint8_t>(cell.attributes) & ~static_cast<uint8_t>(TextAttribute::Bold);
-            cell.attributes = static_cast<TextAttribute>(cleared) | TextAttribute::Dim;
-            cell.bgColor = dimRgbColor(cell.bgColor);
-        }
-    }
-}
-
 void Terminal::paint(TextGridBuffer& buffer, int absX, int absY, const ClipRect& clipRect) const {
     if (m_d->engine) m_d->engine->clearHardwareCursorPosition();
     if (!visible()) return;
@@ -671,7 +680,7 @@ void Terminal::paintOverlay(TextGridBuffer& buffer, int absX, int absY,
     for (Popup* popup : orderedPopups()) {
         if (popup && popup->visible()) {
             if (popup->modal() && popup->dimBackground()) {
-                dimBuffer(buffer, clipRect);
+                buffer.dimRect(clipRect.x, clipRect.y, clipRect.width, clipRect.height);
             }
 
             QPoint absPos = popup->absolutePosition();

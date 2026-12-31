@@ -40,6 +40,7 @@ void TreeView::setModel(const QVariant& model) {
     if (m_modelVariant == model) return;
     const bool currentChanged = m_selectedIndex != -1;
     const bool hadRootIndex = m_rootIndex.isValid();
+    const bool scrollChanged = m_scrollTop != 0;
 
     disconnectModelSignals();
     m_cppModel = nullptr;
@@ -71,6 +72,7 @@ void TreeView::setModel(const QVariant& model) {
         ModelSignalConnections::record(
             m_modelConnections, m_cppModel.data(), &QObject::destroyed, this, [this]() {
                 const bool hadCurrent = m_selectedIndex != -1;
+                const bool hadScroll = m_scrollTop != 0;
                 m_modelConnections.clear();
                 m_cppModel.clear();
                 m_modelVariant.clear();
@@ -86,6 +88,7 @@ void TreeView::setModel(const QVariant& model) {
                 m_claimedNames = 0;
                 clearDelegateItems();
                 emit modelChanged();
+                if (hadScroll) emit scrollTopChanged();
                 if (hadCurrent) {
                     emit currentIndexChanged();
                     emit currentItemDataChanged();
@@ -142,6 +145,7 @@ void TreeView::setModel(const QVariant& model) {
     m_treeDirty = true;
     emit modelChanged();
     if (hadRootIndex) emit rootIndexChanged();
+    if (scrollChanged) emit scrollTopChanged();
     if (currentChanged) {
         emit currentIndexChanged();
     }
@@ -203,23 +207,31 @@ Color TreeView::resolveCachedColor(const QString& name) const {
     return detail::resolveCachedColorString(name, m_colorCache);
 }
 
+void TreeView::setScrollTop(int scrollTop) {
+    if (m_scrollTop == scrollTop) return;
+    m_scrollTop = scrollTop;
+    emit scrollTopChanged();
+}
+
 void TreeView::adjustScrollTop() {
     const int total = static_cast<int>(m_visibleNodes.size());
     if (total == 0) {
-        m_scrollTop = 0;
         m_selectedIndex = -1;
+        setScrollTop(0);
         return;
     }
     if (m_selectedIndex >= 0) m_selectedIndex = std::clamp(m_selectedIndex, 0, total - 1);
     int availH = height();
     if (availH <= 0) availH = 10;
 
-    if (m_selectedIndex < m_scrollTop) {
-        m_scrollTop = m_selectedIndex;
-    } else if (m_selectedIndex >= m_scrollTop + availH) {
-        m_scrollTop = m_selectedIndex - availH + 1;
+    int nextScrollTop = m_scrollTop;
+    if (m_selectedIndex < nextScrollTop) {
+        nextScrollTop = m_selectedIndex;
+    } else if (m_selectedIndex >= nextScrollTop + availH) {
+        nextScrollTop = m_selectedIndex - availH + 1;
     }
-    m_scrollTop = std::clamp(m_scrollTop, 0, total - 1);
+    nextScrollTop = std::clamp(nextScrollTop, 0, total - 1);
+    setScrollTop(nextScrollTop);
 }
 
 void TreeView::setCurrentIndex(int index) {
@@ -382,6 +394,27 @@ bool TreeView::isExpanded(int index) const {
 int TreeView::depth(int row) const {
     const_cast<TreeView*>(this)->updateTree();
     return row >= 0 && row < m_visibleNodes.size() ? m_visibleNodes[row].depth : -1;
+}
+
+int TreeView::rowAt(int y) const {
+    if (y < 0 || y >= height()) return -1;
+    const_cast<TreeView*>(this)->updateTree();
+    if (m_delegate && m_delegateStartIndex == m_scrollTop && !m_delegateItems.isEmpty()) {
+        int curY = 0;
+        for (int i = 0; i < m_delegateItems.size(); ++i) {
+            Item* item = m_delegateItems[i];
+            if (!item) continue;
+            const int row = m_delegateStartIndex + i;
+            if (row < 0 || row >= m_visibleNodes.size()) break;
+            const int itemH = item->height() > 0 ? item->height() : 1;
+            if (curY + itemH > height()) break;
+            if (y >= curY && y < curY + itemH) return row;
+            curY += itemH;
+        }
+        return -1;
+    }
+    const int row = m_scrollTop + y;
+    return (row >= 0 && row < m_visibleNodes.size()) ? row : -1;
 }
 
 void TreeView::expandRecursively(int row, int requestedDepth) {
@@ -1578,22 +1611,30 @@ void TreeView::keyPressEvent(KeyEvent* event) {
 }
 
 void TreeView::mousePressEvent(MouseEvent* event) {
-    if (event->button() != Qt::LeftButton || event->x() < 0 || event->x() >= width() ||
-        event->y() < 0 || event->y() >= height())
-        return;
-    setFocus(true);
-    int row = event->y() + m_scrollTop;
-    updateTree();
+    if (event->x() < 0 || event->x() >= width() || event->y() < 0 || event->y() >= height()) return;
+    const Qt::MouseButton button = event->button();
+    if (button != Qt::LeftButton && button != Qt::RightButton) return;
 
-    if (row >= 0 && row < m_visibleNodes.size()) {
-        setCurrentIndex(row);
-        toggleExpanded(row);
-        if (row >= 0 && row < m_visibleNodes.size()) {
-            ensureLoaded(m_visibleNodes[row]);
-            emit nodeActivated(m_visibleNodes[row].payload().path);
-            emit itemActivated(row);
-        }
-        event->setAccepted(true);
+    const int row = rowAt(event->y());
+    if (row < 0 || row >= m_visibleNodes.size()) return;
+
+    QPointer<TreeView> self(this);
+    setFocus(true);
+    if (!self) return;
+    setCurrentIndex(row);
+    if (!self) return;
+    event->setAccepted(true);
+
+    if (button == Qt::RightButton) {
+        emit contextMenuRequested(row, event->x(), event->y());
+        return;
+    }
+
+    toggleExpanded(row);
+    if (self && row >= 0 && row < m_visibleNodes.size()) {
+        ensureLoaded(m_visibleNodes[row]);
+        emit nodeActivated(m_visibleNodes[row].payload().path);
+        if (self) emit itemActivated(row);
     }
 }
 
@@ -1606,7 +1647,7 @@ void TreeView::wheelEvent(MouseEvent* event) {
     const int maxScrollTop = (std::max)(0, total - availH);
     const int nextScrollTop = std::clamp(m_scrollTop - event->wheelDeltaY(), 0, maxScrollTop);
     if (nextScrollTop != m_scrollTop) {
-        m_scrollTop = nextScrollTop;
+        setScrollTop(nextScrollTop);
         if (m_selectedIndex >= 0 && total > 0) {
             const int clampedSelected = std::clamp(m_selectedIndex, m_scrollTop,
                                                    (std::min)(total - 1, m_scrollTop + availH - 1));

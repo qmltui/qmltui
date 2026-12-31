@@ -46,6 +46,7 @@
 | `mouseReporting` | `bool` | read/write | `mouseReportingChanged` | Enables SGR mouse tracking (`?1000h`/`?1002h`/`?1006h`); any-motion (`?1003h`) is added while items request hover. |
 | `hoveredItem` | `qmltui::Item*` | read-only | `hoveredItemChanged` | Item currently under the mouse pointer. |
 | `terminalWidth`, `terminalHeight` | `int` | read-only | `terminalSizeChanged` | Host terminal viewport width and height in cells. |
+| `activeModalCount` | `int` | read-only | `activeModalCountChanged` | Number of currently visible modal `Popup` overlays registered on this `Terminal`. |
 | `applicationActive` | `bool` | read-only | `applicationActiveChanged` | Host terminal focus state reported via DEC mode 1004 (`?1004h`). |
 | `progress` | `qreal` | read/write | `progressChanged` | Progress value in `[0.0, 1.0]` for OSC 9;4 reporting. |
 | `progressState` | `ProgressState` | read/write | `progressStateChanged` | Progress indicator state for OSC 9;4 reporting. |

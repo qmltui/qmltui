@@ -31,6 +31,7 @@ An invisible cell rectangle that reacts to mouse clicks, drags, hover, and the w
 | `mouseY` | `int` | `0` | Read-only. The pointer's last reported row, relative to the area. |
 | `hoverEnabled` | `bool` | `false` | Whether the area tracks the pointer without a button held: it asks the terminal for any-motion reporting, updates `mouseX`/`mouseY` on movement, and drives `containsMouse`. The request takes effect only while [Terminal](terminal.md)`.mouseReporting` is true. |
 | `containsMouse` | `bool` | `false` | Read-only. True while `hoverEnabled` is set and the pointer is over this area or one of its descendants; always false on a terminal that does not report motion, so treat hover as decoration, never as the only path to a feature. |
+| `doubleClickInterval` | `int` | `400` | Maximum milliseconds between two clicks at the same cell with the same accepted button to emit `doubleClicked`, measured on QmlTui's process clock (deterministic under Runner `CLOCK VIRTUAL`). Set `<= 0` to disable double-click detection. |
 
 ## Signals
 
@@ -39,6 +40,7 @@ An invisible cell rectangle that reacts to mouse clicks, drags, hover, and the w
 | `pressed(MouseEvent event)` | An accepted button went down inside the area. The `pressed` property is already true and `event.accepted` starts `true`; setting `event.accepted = false` in a handler rolls back press state and lets an ancestor handle the press. |
 | `released(MouseEvent event)` | The button came up. Delivered to the area that took the press even when the pointer has left it; `event.accepted` starts `true`, and setting `event.accepted = false` suppresses `clicked`. |
 | `clicked(MouseEvent event)` | The button came up inside the area. Follows `released`. |
+| `doubleClicked(MouseEvent event)` | Emitted on the second press at the same cell with the same accepted button within `doubleClickInterval` ms (on QmlTui's clock) when a handler is connected. `event.accepted` starts `true` and suppresses the matching release's `clicked(event)`; set `event.accepted = false` to allow `clicked(event)` as well. |
 | `entered()` | Emitted when `containsMouse` becomes true. |
 | `exited()` | Emitted when `containsMouse` becomes false, including when `hoverEnabled` is switched off or the area is hidden or disabled while hovered. |
 | `wheel(MouseEvent event)` | The scroll wheel moved over the area; read `wheelDeltaY` (positive is up). Connecting a handler consumes the event; set `event.accepted = false` inside it to let a [ScrollView](scrollview.md) behind scroll anyway. With no handler connected the event passes through untouched. |
@@ -71,7 +73,7 @@ terminal user may have no mouse at all.
 ### Differences from Qt Quick
 
 Deliberately absent: `cursorShape` (there is no pointer to shape),
-`doubleClicked` and `pressAndHold` (planned; synthesize with a `Timer` for
+`pressAndHold` (planned; synthesize with a `Timer` for
 now), `positionChanged` (bind to `mouseX`/`mouseY` changes), the `drag`
 attached group (build drags from `pressed` plus `mouseX`/`mouseY`),
 `propagateComposedEvents`/`preventStealing` (QmlTui's propagation is the plain

@@ -36,6 +36,14 @@ public:
     // Resets [x, x + width) x [y, y + height) to blank default cells, splitting
     // any straddled 2-column wide glyphs at the horizontal edges.
     void clearRect(int x, int y, int width, int height);
+    // Attenuates an opaque RGB ARGB32 color to 60% brightness while preserving
+    // default, transparent, and ANSI palette index colors unchanged.
+    static uint32_t dimArgb32(uint32_t argb);
+    // Dims cells in [x, x + width) x [y, y + height): clears Bold, adds Dim,
+    // and attenuates opaque RGB backgrounds via dimArgb32(). Wide 2-column
+    // glyphs straddling the horizontal edges are left untouched so pairs stay
+    // intact.
+    void dimRect(int x, int y, int width, int height);
     // Copies dimensions, cell contents, and link table from other without
     // reallocating cell storage when dimensions already match.
     void copyFrom(const TextGridBuffer& other);

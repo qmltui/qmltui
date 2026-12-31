@@ -30,6 +30,7 @@ Displays expandable hierarchical model data. [More...](#detailed-description)
 | `currentIndex` | `int` | `-1` | Holds the index of the currently active tree row. |
 | `currentColumn` | `int` | `-1` | Read-only. Holds the current column index (`0` when a row is selected, `-1` when no row is selected). |
 | `currentItemData` | `var` |  | Read-only. Holds a dictionary of role data for the currently selected item. |
+| `scrollTop` | `int` | `0` | Read-only. Holds the flattened visible row index currently at the top of the viewport. |
 | `selectionColor` | `color` |  | Holds the background highlight color override for the selected row. |
 | `selectedTextColor` | `color` |  | Holds the foreground text color override for the selected row. |
 | `textColor` | `color` | `"default"` | Holds the default text color for tree items. |
@@ -43,6 +44,7 @@ Displays expandable hierarchical model data. [More...](#detailed-description)
 | :--- | :--- |
 | `nodeActivated(string path)` | Emitted when a tree node is activated with Enter or mouse click. |
 | `itemActivated(int index)` | Emitted when a tree row is activated, passing its flat row index. |
+| `contextMenuRequested(int row, int x, int y)` | Emitted when a visible tree row is right-clicked. Focuses the view and updates `currentIndex` to `row` without toggling expansion or activating the node; `(x, y)` are cell coordinates relative to the `TreeView`. |
 | `expanded(int row, int depth)` | Emitted when a tree node is expanded. |
 | `collapsed(int row, bool recursively)` | Emitted when a tree node is collapsed. |
 
@@ -55,6 +57,7 @@ Displays expandable hierarchical model data. [More...](#detailed-description)
 | `void toggleExpanded(int index)` | Toggles the expansion state of the node at index. |
 | `bool isExpanded(int index)` | Returns whether the node at index is currently expanded. |
 | `int depth(int row)` | Returns the hierarchical indentation depth of the node at row. |
+| `int rowAt(int y)` | Returns the flattened visible row index at local row `y` (supporting custom multi-row delegates), or `-1` when out of bounds or over empty space. |
 | `void expandRecursively(int row, int depth)` | Expands the node at row and its descendants down to the given depth. |
 | `void expandRecursively(int row)` | Recursively expands all descendants of the node at row. |
 | `void expandRecursively()` | Recursively expands all nodes in the tree. |
@@ -73,8 +76,10 @@ or a nested JavaScript object tree.
 
 Keyboard navigation follows standard tree conventions: Up and Down arrow keys move
 the active row; Right arrow expands a collapsed node or enters its first child;
-Left arrow collapses an open node or jumps to its parent. Pressing Enter or clicking
-emits `itemActivated` and `nodeActivated`.
+Left arrow collapses an open node or jumps to its parent. Pressing Enter or left-clicking
+a row toggles expansion and emits `itemActivated` and `nodeActivated`. Right-clicking
+a visible row focuses the tree, selects `row` without toggling expansion, and emits
+`contextMenuRequested(row, x, y)`.
 
 Nodes are indented according to their `depth`. Branch icons and connectors are
 rendered using `branchColor`. In built-in painting (when `delegate` is unset),

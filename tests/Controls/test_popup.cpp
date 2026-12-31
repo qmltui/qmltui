@@ -42,6 +42,7 @@ private slots:
     void testDimBackgroundClearsBoldAndDarkensRgbBg();
     void testDimBackgroundSyncsOsc11();
     void testPopupQmlImportFromCoreModule();
+    void testTerminalActiveModalCount();
 };
 
 void TestPopup::testPopupRegistration() {
@@ -747,6 +748,90 @@ void TestPopup::testPopupQmlImportFromCoreModule() {
     QVERIFY(frame);
     QCOMPARE(frame->cellAt(3, 2).character(), QStringLiteral("C"));
     QCOMPARE(frame->cellAt(10, 2).character(), QStringLiteral("P"));
+}
+
+void TestPopup::testTerminalActiveModalCount() {
+    Terminal terminal;
+    Terminal otherTerminal;
+    terminal.engine()->setTestViewportSize(QSize(20, 6));
+    terminal.setColor(Color("#2a4068"));
+
+    QSignalSpy countSpy(&terminal, &Terminal::activeModalCountChanged);
+    QSignalSpy otherSpy(&otherTerminal, &Terminal::activeModalCountChanged);
+    QCOMPARE(terminal.activeModalCount(), 0);
+
+    // Non-modal popup does not change activeModalCount.
+    Popup nonModal(&terminal);
+    nonModal.setModal(false);
+    nonModal.open();
+    QCOMPARE(terminal.activeModalCount(), 0);
+    QCOMPARE(countSpy.count(), 0);
+    nonModal.close();
+    QCOMPARE(terminal.activeModalCount(), 0);
+    QCOMPARE(countSpy.count(), 0);
+
+    // Opening modal popups increments activeModalCount; raising an open modal does not
+    // double-count.
+    Popup first(&terminal);
+    first.setModal(true);
+    first.setDimBackground(true);
+    first.setX(10);
+    first.setY(1);
+    first.setWidth(6);
+    first.setHeight(3);
+    first.open();
+    QCOMPARE(terminal.activeModalCount(), 1);
+    QCOMPARE(countSpy.count(), 1);
+    first.open();
+    QCOMPARE(terminal.activeModalCount(), 1);
+    QCOMPARE(countSpy.count(), 1);
+
+    // Toggling modal while visible updates activeModalCount and background dimming immediately.
+    first.setModal(false);
+    QCOMPARE(terminal.activeModalCount(), 0);
+    QCOMPARE(countSpy.count(), 2);
+    QVERIFY(QMetaObject::invokeMethod(terminal.engine(), "renderFrame", Qt::DirectConnection));
+    auto frame = terminal.engine()->currentFrame();
+    QVERIFY(frame);
+    QCOMPARE(frame->cellAt(0, 0).bgColor, 0xff2a4068u);
+
+    first.setModal(true);
+    QCOMPARE(terminal.activeModalCount(), 1);
+    QCOMPARE(countSpy.count(), 3);
+    QVERIFY(QMetaObject::invokeMethod(terminal.engine(), "renderFrame", Qt::DirectConnection));
+    frame = terminal.engine()->currentFrame();
+    QVERIFY(frame);
+    QCOMPARE(frame->cellAt(0, 0).bgColor, 0xff19263eu);
+
+    // Stacking a second modal and reparenting it updates both terminals.
+    Popup second(&terminal);
+    second.setModal(true);
+    second.open();
+    QCOMPARE(terminal.activeModalCount(), 2);
+    QCOMPARE(countSpy.count(), 4);
+
+    second.setParentItem(&otherTerminal);
+    QCOMPARE(terminal.activeModalCount(), 1);
+    QCOMPARE(countSpy.count(), 5);
+    QCOMPARE(otherTerminal.activeModalCount(), 1);
+    QCOMPARE(otherSpy.count(), 1);
+    second.close();
+    QCOMPARE(otherTerminal.activeModalCount(), 0);
+    QCOMPARE(otherSpy.count(), 2);
+
+    // Destroying an open modal decrements activeModalCount cleanly.
+    auto* dynamicModal = new Popup(&terminal);
+    dynamicModal->setModal(true);
+    dynamicModal->open();
+    QCOMPARE(terminal.activeModalCount(), 2);
+    QCOMPARE(countSpy.count(), 6);
+    delete dynamicModal;
+    QCOMPARE(terminal.activeModalCount(), 1);
+    QCOMPARE(countSpy.count(), 7);
+
+    first.close();
+    QCOMPARE(terminal.activeModalCount(), 0);
+    QCOMPARE(countSpy.count(), 8);
 }
 
 QTEST_MAIN(TestPopup)

@@ -54,6 +54,7 @@ private slots:
     void testOsc8Hyperlinks();
     void testCellSetCharacterMaxGraphemeCap();
     void testGlyphTableBoundedFallback();
+    void testDimArgb32AndDimRect();
 };
 
 void TestTextGridBuffer::testResize() {
@@ -809,6 +810,74 @@ void TestTextGridBuffer::testGlyphTableBoundedFallback() {
     QCOMPARE(exactBoundary.size(), 14);
     fallbackCell.setCharacter(exactBoundary);
     QCOMPARE(fallbackCell.character().toByteArray(), QByteArrayLiteral("12345678\xE4\xB8\xAD"));
+}
+
+void TestTextGridBuffer::testDimArgb32AndDimRect() {
+    // dimArgb32 attenuates opaque RGB colors to 60% and preserves sentinels and ANSI indices.
+    QCOMPARE(TextGridBuffer::dimArgb32(0xff2a4068u), 0xff19263eu);
+    QCOMPARE(TextGridBuffer::dimArgb32(0xffffffffu), 0xff999999u);
+    QCOMPARE(TextGridBuffer::dimArgb32(0xff000000u), 0xff000000u);
+    QCOMPARE(TextGridBuffer::dimArgb32(Color::DefaultTag), Color::DefaultTag);
+    const uint32_t transparent = Color(Color::Transparent).argb32();
+    QCOMPARE(TextGridBuffer::dimArgb32(transparent), transparent);
+    const uint32_t ansi8 = Color::fromAnsiIndex(8).argb32();
+    QCOMPARE(TextGridBuffer::dimArgb32(ansi8), ansi8);
+
+    TextGridBuffer buffer;
+    QVERIFY(buffer.resize(8, 3));
+
+    // Row 0: three 2-column CJK glyphs at [0..1], [2..3], [4..5] plus ASCII at [6..7].
+    buffer.writeText(0, 0, QString::fromUtf8("中中中AB"), 0xffe6edf5u, 0xff2a4068u,
+                     TextAttribute::Bold | TextAttribute::Italic);
+    // Row 1: ANSI background and terminal-default background.
+    buffer.writeText(0, 1, QStringLiteral("ANSI"), 0xffffffffu, ansi8,
+                     TextAttribute::Bold | TextAttribute::Underline);
+    buffer.writeText(4, 1, QStringLiteral("DEF"), 0xffffffffu, Color::DefaultTag,
+                     TextAttribute::Bold);
+
+    // Zero/negative dimensions and out-of-bounds rectangles are no-ops.
+    buffer.dimRect(0, 0, 0, 1);
+    buffer.dimRect(0, 0, 2, -1);
+    buffer.dimRect(10, 0, 3, 2);
+    QCOMPARE(buffer.cellAt(0, 0).bgColor, 0xff2a4068u);
+
+    // Dim [1, 5) on row 0: straddles wide glyph [0..1] on the left (continuation at x=1)
+    // and [4..5] on the right (base at x=4), while fully enclosing [2..3].
+    buffer.dimRect(1, 0, 4, 1);
+
+    // Left straddled pair [0..1] stays undimmed and intact.
+    QCOMPARE(buffer.cellAt(0, 0).bgColor, 0xff2a4068u);
+    QCOMPARE(buffer.cellAt(1, 0).bgColor, 0xff2a4068u);
+    QVERIFY((buffer.cellAt(0, 0).attributes & TextAttribute::Bold) != TextAttribute::None);
+    QVERIFY((buffer.cellAt(1, 0).attributes & TextAttribute::Dim) == TextAttribute::None);
+    QVERIFY(buffer.cellAt(1, 0).continuation);
+
+    // Fully enclosed wide glyph [2..3]: both cells dimmed, Bold cleared, Italic preserved.
+    for (int cx = 2; cx <= 3; ++cx) {
+        const Cell& c = buffer.cellAt(cx, 0);
+        QCOMPARE(c.bgColor, 0xff19263eu);
+        QCOMPARE(c.fgColor, 0xffe6edf5u);
+        QVERIFY((c.attributes & TextAttribute::Dim) != TextAttribute::None);
+        QVERIFY((c.attributes & TextAttribute::Bold) == TextAttribute::None);
+        QVERIFY((c.attributes & TextAttribute::Italic) != TextAttribute::None);
+    }
+
+    // Right straddled pair [4..5] stays undimmed and intact.
+    QCOMPARE(buffer.cellAt(4, 0).bgColor, 0xff2a4068u);
+    QCOMPARE(buffer.cellAt(5, 0).bgColor, 0xff2a4068u);
+    QVERIFY((buffer.cellAt(4, 0).attributes & TextAttribute::Bold) != TextAttribute::None);
+    QVERIFY((buffer.cellAt(4, 0).attributes & TextAttribute::Dim) == TextAttribute::None);
+    QCOMPARE(buffer.cellAt(4, 0).displayWidth, uint8_t(2));
+
+    // Row 1 with clamped negative x and oversized width preserves ANSI/default bg colors.
+    buffer.dimRect(-2, 1, 20, 1);
+    QCOMPARE(buffer.cellAt(0, 1).bgColor, ansi8);
+    QVERIFY((buffer.cellAt(0, 1).attributes & TextAttribute::Dim) != TextAttribute::None);
+    QVERIFY((buffer.cellAt(0, 1).attributes & TextAttribute::Bold) == TextAttribute::None);
+    QVERIFY((buffer.cellAt(0, 1).attributes & TextAttribute::Underline) != TextAttribute::None);
+    QCOMPARE(buffer.cellAt(4, 1).bgColor, Color::DefaultTag);
+    QVERIFY((buffer.cellAt(4, 1).attributes & TextAttribute::Dim) != TextAttribute::None);
+    QVERIFY((buffer.cellAt(4, 1).attributes & TextAttribute::Bold) == TextAttribute::None);
 }
 
 QTEST_MAIN(TestTextGridBuffer)

@@ -53,6 +53,41 @@ void TextGridBuffer::clearRect(int x, int y, int width, int height) {
     }
 }
 
+uint32_t TextGridBuffer::dimArgb32(uint32_t argb) {
+    if ((argb >> 24) == 0 || Color::isTransparent(argb) || Color::isAnsiIndex(argb)) {
+        return argb;
+    }
+    const uint32_t r = (((argb >> 16) & 0xFFu) * 3u + 2u) / 5u;
+    const uint32_t g = (((argb >> 8) & 0xFFu) * 3u + 2u) / 5u;
+    const uint32_t b = ((argb & 0xFFu) * 3u + 2u) / 5u;
+    return (argb & 0xFF000000u) | (r << 16) | (g << 8) | b;
+}
+
+void TextGridBuffer::dimRect(int x, int y, int width, int height) {
+    if (width <= 0 || height <= 0) return;
+    const int left = (std::max)(x, 0);
+    const int right = (std::min)(x + width, m_width);
+    const int top = (std::max)(y, 0);
+    const int bottom = (std::min)(y + height, m_height);
+    if (left >= right || top >= bottom) return;
+
+    for (int cy = top; cy < bottom; ++cy) {
+        int xStart = left;
+        int xEnd = right;
+        while (xStart < xEnd && cellAt(xStart, cy).continuation)
+            ++xStart;
+        while (xEnd > xStart && cellAt(xEnd - 1, cy).displayWidth > 1)
+            --xEnd;
+        for (int cx = xStart; cx < xEnd; ++cx) {
+            Cell& cell = cellAt(cx, cy);
+            const auto cleared =
+                static_cast<uint8_t>(cell.attributes) & ~static_cast<uint8_t>(TextAttribute::Bold);
+            cell.attributes = static_cast<TextAttribute>(cleared) | TextAttribute::Dim;
+            cell.bgColor = dimArgb32(cell.bgColor);
+        }
+    }
+}
+
 void TextGridBuffer::copyFrom(const TextGridBuffer& other) {
     if (this == &other) return;
     m_width = other.m_width;

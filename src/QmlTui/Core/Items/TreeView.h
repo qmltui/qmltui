@@ -41,6 +41,8 @@ class QMLTUI_CORE_EXPORT TreeView : public Item {
     Q_PROPERTY(int currentIndex READ currentIndex WRITE setCurrentIndex NOTIFY currentIndexChanged)
     Q_PROPERTY(int currentColumn READ currentColumn NOTIFY currentIndexChanged)
     Q_PROPERTY(QVariantMap currentItemData READ currentItemData NOTIFY currentItemDataChanged)
+    // Index of the first flattened visible row currently at the top of the viewport.
+    Q_PROPERTY(int scrollTop READ scrollTop NOTIFY scrollTopChanged FINAL)
 
     Q_PROPERTY(qmltui::Color selectionColor READ selectionColor WRITE setSelectionColor NOTIFY
                    selectionColorChanged)
@@ -75,6 +77,7 @@ public:
 
     int currentColumn() const { return m_selectedIndex >= 0 ? 0 : -1; }
     QVariantMap currentItemData() const;
+    int scrollTop() const { return m_scrollTop; }
 
     Color selectionColor() const { return m_selectionColor; }
     void setSelectionColor(Color color);
@@ -100,6 +103,9 @@ public:
     Q_INVOKABLE void toggleExpanded(int index);
     Q_INVOKABLE bool isExpanded(int index) const;
     Q_INVOKABLE int depth(int row) const;
+    // Returns the flattened visible row index painted at local row y, or -1 if
+    // y is outside the viewport or does not hit a visible row.
+    Q_INVOKABLE int rowAt(int y) const;
     Q_INVOKABLE void expandRecursively(int row = -1, int depth = -1);
     Q_INVOKABLE void collapseRecursively(int row = -1);
     Q_INVOKABLE void expandToIndex(const QModelIndex& index);
@@ -120,6 +126,7 @@ signals:
     void nodeFormatChanged();
     void currentIndexChanged();
     void currentItemDataChanged();
+    void scrollTopChanged();
     void selectionColorChanged();
     void selectedTextColorChanged();
     void textColorChanged();
@@ -128,6 +135,7 @@ signals:
     void collapsedIconChanged();
     void nodeActivated(const QString& path);
     void itemActivated(int index);
+    void contextMenuRequested(int row, int x, int y);
     void expanded(int row, int depth);
     void collapsed(int row, bool recursively);
 
@@ -216,6 +224,7 @@ private:
     void setNodeExpanded(const VisibleNode& node, bool expanded);
     void handleModelDataChanged(const QModelIndex& topLeft, const QModelIndex& bottomRight);
     Item* delegateItemForRow(int row) const;
+    void setScrollTop(int scrollTop);
     void adjustScrollTop();
     void updateTree();
 

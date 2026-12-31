@@ -45,6 +45,8 @@ class QMLTUI_CORE_EXPORT Terminal : public Item, public QQmlParserStatus {
     Q_PROPERTY(qmltui::Item* hoveredItem READ hoveredItem NOTIFY hoveredItemChanged)
     Q_PROPERTY(int terminalWidth READ terminalWidth NOTIFY terminalSizeChanged FINAL)
     Q_PROPERTY(int terminalHeight READ terminalHeight NOTIFY terminalSizeChanged FINAL)
+    // Number of currently visible modal Popups registered on this Terminal.
+    Q_PROPERTY(int activeModalCount READ activeModalCount NOTIFY activeModalCountChanged FINAL)
     // Host terminal window focus state reported via DEC mode 1004 (?1004h).
     Q_PROPERTY(bool applicationActive READ applicationActive NOTIFY applicationActiveChanged)
     // Progress value in [0.0, 1.0] and state for OSC 9;4 terminal progress reporting.
@@ -114,8 +116,10 @@ public:
     void setColor(Color color);
     Color effectiveBackgroundColor() const;
 
+    int activeModalCount() const;
     void registerPopup(Popup* popup);
     void unregisterPopup(Popup* popup);
+    void notifyPopupModalChanged(Popup* popup);
     const QList<Popup*>& activePopups() const;
     QList<Popup*> orderedPopups() const;
     Popup* topModalPopup() const;
@@ -167,6 +171,7 @@ signals:
     void focusedItemChanged();
     void hoveredItemChanged();
     void terminalSizeChanged();
+    void activeModalCountChanged();
     void mouseMotionRequestedChanged(bool requested);
     void applicationActiveChanged();
     void progressChanged();
@@ -174,6 +179,7 @@ signals:
 
 private:
     void initializeEngine();
+    void updateActiveModalCount();
     void paintOverlay(TextGridBuffer& buffer, int absX, int absY,
                       const ClipRect& clipRect) const override;
 

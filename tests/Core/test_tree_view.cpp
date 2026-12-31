@@ -10,6 +10,7 @@
 #include <QSortFilterProxyModel>
 #include <QmlTui/Core/Items/TreeView.h>
 #include <QmlTui/Core/Engine/KeyEvent.h>
+#include <QmlTui/Core/Engine/MouseEvent.h>
 #include <QmlTui/Core/Primitives/TextGridBuffer.h>
 #include "../TestHelpers.h"
 #include "../TestPaint.h"
@@ -453,6 +454,111 @@ private slots:
         QVERIFY(standalone.model().isValid());
         directModel.reset();
         QVERIFY(!standalone.model().isValid());
+    }
+
+    void scrollTopRowAtAndRightClickContextMenu() {
+        auto model = makeTree(12, 2);
+        TreeFixture f;
+        QVERIFY2(f.create(model.get(), builtinQml), qPrintable(f.component.errorString()));
+
+        QCOMPARE(f.tree->scrollTop(), 0);
+        QCOMPARE(f.tree->rowAt(-1), -1);
+        QCOMPARE(f.tree->rowAt(0), 0);
+        QCOMPARE(f.tree->rowAt(7), 7);
+        QCOMPARE(f.tree->rowAt(8), -1);
+
+        QSignalSpy scrollSpy(f.tree, &TreeView::scrollTopChanged);
+        f.tree->setCurrentIndex(10);
+        QCOMPARE(f.tree->scrollTop(), 3);
+        QCOMPARE(scrollSpy.count(), 1);
+        QCOMPARE(f.tree->rowAt(0), 3);
+        QCOMPARE(f.tree->rowAt(7), 10);
+
+        // Wheel scroll updates scrollTop and emits scrollTopChanged().
+        MouseEvent wheelUp(MouseEvent::Type::Wheel, 2, 2, 0, Qt::NoModifier, 0, 2);
+        f.tree->wheelEvent(&wheelUp);
+        QVERIFY(wheelUp.isAccepted());
+        QCOMPARE(f.tree->scrollTop(), 1);
+        QCOMPARE(scrollSpy.count(), 2);
+        QCOMPARE(f.tree->rowAt(0), 1);
+
+        // Right-clicking a valid row focuses, selects without toggling expansion,
+        // does not emit itemActivated/nodeActivated, and emits contextMenuRequested.
+        f.tree->setFocus(false);
+        QSignalSpy menuSpy(f.tree, &TreeView::contextMenuRequested);
+        QSignalSpy actSpy(f.tree, &TreeView::itemActivated);
+        QSignalSpy nodeSpy(f.tree, &TreeView::nodeActivated);
+        MouseEvent rightClick(MouseEvent::Type::Press, 5, 2, 2); // native 2 = Qt::RightButton
+        QCOMPARE(rightClick.button(), Qt::RightButton);
+        f.tree->mousePressEvent(&rightClick);
+        QVERIFY(rightClick.isAccepted());
+        QCOMPARE(f.tree->focus(), true);
+        QCOMPARE(f.tree->currentIndex(), 3); // scrollTop (1) + y (2)
+        QCOMPARE(f.tree->isExpanded(3), false);
+        QCOMPARE(actSpy.count(), 0);
+        QCOMPARE(nodeSpy.count(), 0);
+        QCOMPARE(menuSpy.count(), 1);
+        QCOMPARE(menuSpy.at(0).at(0).toInt(), 3);
+        QCOMPARE(menuSpy.at(0).at(1).toInt(), 5);
+        QCOMPARE(menuSpy.at(0).at(2).toInt(), 2);
+
+        // Left-clicking the same row expands and activates it.
+        MouseEvent leftClick(MouseEvent::Type::Press, 5, 2, 0); // native 0 = Qt::LeftButton
+        QCOMPARE(leftClick.button(), Qt::LeftButton);
+        f.tree->mousePressEvent(&leftClick);
+        QVERIFY(leftClick.isAccepted());
+        QCOMPARE(f.tree->isExpanded(3), true);
+        QCOMPARE(actSpy.count(), 1);
+        QCOMPARE(nodeSpy.count(), 1);
+        QCOMPARE(menuSpy.count(), 1);
+
+        // Right-clicking empty space below the last row leaves the event unaccepted.
+        auto smallModel = makeTree(2, 0);
+        f.tree->setModel(QVariant::fromValue(smallModel.get()));
+        QCOMPARE(f.tree->scrollTop(), 0);
+        QCOMPARE(scrollSpy.count(), 3);
+        QCOMPARE(f.tree->rowAt(0), 0);
+        QCOMPARE(f.tree->rowAt(1), 1);
+        QCOMPARE(f.tree->rowAt(2), -1);
+
+        MouseEvent emptyRight(MouseEvent::Type::Press, 4, 4, 2);
+        f.tree->mousePressEvent(&emptyRight);
+        QVERIFY(!emptyRight.isAccepted());
+        QCOMPARE(menuSpy.count(), 1);
+
+        // Custom multi-row delegates hit-test according to each delegate's height.
+        auto multiModel = makeTree(4, 1);
+        TreeFixture df;
+        QVERIFY2(df.create(multiModel.get(), QStringLiteral(R"(
+            import QmlTui
+            TreeView {
+                width: 40; height: 5
+                model: testModel
+                delegate: Text {
+                    height: 2
+                    required property string display
+                    text: display
+                }
+            }
+        )")),
+                 qPrintable(df.component.errorString()));
+        QCOMPARE(df.tree->rowAt(0), 0);
+        QCOMPARE(df.tree->rowAt(1), 0);
+        QCOMPARE(df.tree->rowAt(2), 1);
+        QCOMPARE(df.tree->rowAt(3), 1);
+        // Row 2 would need y=4..5, which exceeds height 5 so layoutChildren hides it.
+        QCOMPARE(df.tree->rowAt(4), -1);
+
+        QSignalSpy delegateMenuSpy(df.tree, &TreeView::contextMenuRequested);
+        MouseEvent delegateRight(MouseEvent::Type::Press, 6, 3, 2);
+        df.tree->mousePressEvent(&delegateRight);
+        QVERIFY(delegateRight.isAccepted());
+        QCOMPARE(df.tree->currentIndex(), 1);
+        QCOMPARE(df.tree->isExpanded(1), false);
+        QCOMPARE(delegateMenuSpy.count(), 1);
+        QCOMPARE(delegateMenuSpy.at(0).at(0).toInt(), 1);
+        QCOMPARE(delegateMenuSpy.at(0).at(1).toInt(), 6);
+        QCOMPARE(delegateMenuSpy.at(0).at(2).toInt(), 3);
     }
 };
 

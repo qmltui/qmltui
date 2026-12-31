@@ -33,6 +33,10 @@ class QMLTUI_CORE_EXPORT MouseArea : public Item {
     // reporting, which the engine turns on while any area asks for it;
     // terminals without it never report hover, so treat it as decoration.
     Q_PROPERTY(bool containsMouse READ containsMouse NOTIFY containsMouseChanged)
+    // Maximum milliseconds between two clicks at the same cell to emit
+    // doubleClicked (measured on QmlTui's Clock). Set <= 0 to disable.
+    Q_PROPERTY(int doubleClickInterval READ doubleClickInterval WRITE setDoubleClickInterval NOTIFY
+                   doubleClickIntervalChanged FINAL)
 
 public:
     explicit MouseArea(QObject* parent = nullptr);
@@ -48,6 +52,8 @@ public:
     bool hoverEnabled() const { return m_hoverEnabled; }
     void setHoverEnabled(bool enabled);
     bool containsMouse() const { return m_containsMouse; }
+    int doubleClickInterval() const { return m_doubleClickInterval; }
+    void setDoubleClickInterval(int intervalMs);
 
     void setMousePosition(int x, int y);
 
@@ -65,6 +71,7 @@ signals:
     void containsPressChanged();
     void hoverEnabledChanged();
     void containsMouseChanged();
+    void doubleClickIntervalChanged();
     void entered();
     void exited();
     // The signal shares its name with the bool property, as in Qt Quick:
@@ -72,6 +79,10 @@ signals:
     void pressed(qmltui::MouseEvent* event);
     void released(qmltui::MouseEvent* event);
     void clicked(qmltui::MouseEvent* event);
+    // Emitted on the second press at the same cell within doubleClickInterval
+    // when a handler is connected; leaving event.accepted true suppresses the
+    // matching release's clicked() signal (Qt Quick semantics).
+    void doubleClicked(qmltui::MouseEvent* event);
     // Emitted only while a handler is connected; otherwise the event stays
     // unaccepted so a ScrollView behind keeps scrolling.
     void wheel(qmltui::MouseEvent* event);
@@ -91,6 +102,13 @@ private:
     bool m_containsPress = false;
     bool m_hoverEnabled = false;
     bool m_containsMouse = false;
+    int m_doubleClickInterval = 400;
+    qint64 m_lastClickTimeMs = -1;
+    Qt::MouseButton m_lastClickButton = Qt::NoButton;
+    Qt::MouseButton m_activePressButton = Qt::NoButton;
+    int m_lastClickX = -1;
+    int m_lastClickY = -1;
+    bool m_suppressNextClick = false;
     QPointer<Terminal> m_motionTerminal;
     QMetaObject::Connection m_hoverConnection;
 };

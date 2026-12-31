@@ -660,6 +660,27 @@ qmltui_add_scenario(
     TARGET qmltui_runner_fixture
     SCRIPT "$<IF:1,${CMAKE_CURRENT_SOURCE_DIR}/scenarios/success.js,invalid.js>"
 )
+qmltui_add_scenario(
+    NAME test_runner_add_scenario_env_and_dirs
+    TARGET qmltui_runner_fixture
+    SCRIPT scenarios/success.js
+    MAKE_DIRECTORIES
+        profile
+        "nested/<NAME>/cache"
+    ENVIRONMENT
+        "QMLTUI_TEST_PROFILE_DIR=<ARTIFACT_DIR>/profile"
+        "QMLTUI_TEST_CACHE_DIR=<ARTIFACT_DIR>/nested/<NAME>/cache"
+        "QMLTUI_TEST_SCENARIO=<NAME>"
+        "--unset=QMLTUI_TEST_SHOULD_BE_UNSET"
+    ARGUMENTS
+        --require-dir-env=QMLTUI_TEST_PROFILE_DIR
+        --require-dir-env=QMLTUI_TEST_CACHE_DIR
+        --require-env=QMLTUI_TEST_SCENARIO=test_runner_add_scenario_env_and_dirs
+        --require-unset=QMLTUI_TEST_SHOULD_BE_UNSET
+)
+set_tests_properties(test_runner_add_scenario_env_and_dirs PROPERTIES
+    ENVIRONMENT "QMLTUI_TEST_SHOULD_BE_UNSET=leaked_from_parent"
+)
 
 if(TARGET qmltui-runner)
     function(configure_runner_cli_test target_name timeout_secs)

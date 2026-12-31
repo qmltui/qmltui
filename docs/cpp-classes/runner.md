@@ -522,6 +522,8 @@ endif()
 | `ARTIFACT_DIR <path>` | `<binary-dir>/RunnerArtifacts/<NAME>` | Directory for `result.json`, frame captures, and recordings. |
 | `QML_IMPORT_PATH <path>` | `${QT_QML_OUTPUT_DIRECTORY}` or `${QmlTui_QML_IMPORT_PATH}` | QML module import path passed to the scenario driver. |
 | `ARGUMENTS <arg>...` | None | Command-line arguments forwarded to `TARGET`. |
+| `ENVIRONMENT <entry>...` | None | Extra environment variables passed to `TARGET` as `KEY=VALUE` or `--unset=KEY` (applied before Runner's own `QMLTUI_RUNNER_*` variables). Expands `<ARTIFACT_DIR>` and `<NAME>`. |
+| `MAKE_DIRECTORIES <dir>...` | None | Directories created cleanly after `ARTIFACT_DIR` is recreated (relative paths resolve under `ARTIFACT_DIR`). Expands `<ARTIFACT_DIR>` and `<NAME>`. |
 | `POST_COMMAND <cmd> [args...]` | `${QMLTUI_RECORD_POST_COMMAND}` when `RECORD` is set, else None | Post-processing command executed in `ARTIFACT_DIR` after the scenario succeeds. Expands `<CAST>`, `<CAST_STEM>` (`<CAST>` without `.cast`), `<ARTIFACT_DIR>`, and `<NAME>`. |
 | `LABELS <label>...` | `Demo` when `RECORD` is set, else `Runner` | CTest labels attached to the test. |
 

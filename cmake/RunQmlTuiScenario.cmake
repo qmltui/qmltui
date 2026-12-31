@@ -121,6 +121,19 @@ endif()
 
 file(REMOVE_RECURSE "${ARTIFACT_DIR}")
 file(MAKE_DIRECTORY "${ARTIFACT_DIR}")
+if(DEFINED MAKE_DIRECTORIES AND NOT "${MAKE_DIRECTORIES}" STREQUAL "")
+    foreach(dir_entry IN LISTS MAKE_DIRECTORIES)
+        string(REPLACE "<ARTIFACT_DIR>" "${ARTIFACT_DIR}" dir_entry "${dir_entry}")
+        string(REPLACE "<NAME>" "${SCENARIO_NAME}" dir_entry "${dir_entry}")
+        if("${dir_entry}" STREQUAL "")
+            message(FATAL_ERROR "MAKE_DIRECTORIES entry must not be empty")
+        endif()
+        if(NOT IS_ABSOLUTE "${dir_entry}")
+            set(dir_entry "${ARTIFACT_DIR}/${dir_entry}")
+        endif()
+        file(MAKE_DIRECTORY "${dir_entry}")
+    endforeach()
+endif()
 if(DEFINED FORBIDDEN_ARTIFACT)
     file(REMOVE "${FORBIDDEN_ARTIFACT}")
 endif()
@@ -150,6 +163,19 @@ if(DEFINED SYMLINK_TRAP AND NOT "${SYMLINK_TRAP}" STREQUAL "")
     endif()
 endif()
 
+set(extra_environment)
+if(DEFINED EXTRA_ENVIRONMENT AND NOT "${EXTRA_ENVIRONMENT}" STREQUAL "")
+    foreach(env_entry IN LISTS EXTRA_ENVIRONMENT)
+        if(NOT env_entry MATCHES "^(--unset=[A-Za-z_][A-Za-z0-9_]*|[A-Za-z_][A-Za-z0-9_]*=.*)$")
+            message(FATAL_ERROR
+                "Invalid ENVIRONMENT entry '${env_entry}': expected KEY=VALUE or --unset=KEY")
+        endif()
+        string(REPLACE "<ARTIFACT_DIR>" "${ARTIFACT_DIR}" env_entry "${env_entry}")
+        string(REPLACE "<NAME>" "${SCENARIO_NAME}" env_entry "${env_entry}")
+        list(APPEND extra_environment "${env_entry}")
+    endforeach()
+endif()
+
 # An empty QML_IMPORT_PATH would blank out a value the caller exported, so only
 # pass the import path through when we actually have one.
 set(import_path_environment)
@@ -161,6 +187,7 @@ endif()
 
 execute_process(
     COMMAND "${CMAKE_COMMAND}" -E env
+        ${extra_environment}
         ${scenario_environment}
         "QMLTUI_RUNNER_ARTIFACT_DIR=${ARTIFACT_DIR}"
         "QMLTUI_RUNNER_COLUMNS=${COLUMNS}"

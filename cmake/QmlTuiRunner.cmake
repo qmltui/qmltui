@@ -10,7 +10,7 @@ function(qmltui_add_scenario)
     cmake_parse_arguments(QMLTUI_SCENARIO
         "EMBEDDED;LIVE;UPDATE_SNAPSHOTS;NO_UPDATE_SNAPSHOTS"
         "NAME;TARGET;SCRIPT;COLUMNS;ROWS;OPERATION_TIMEOUT_MS;SCENARIO_TIMEOUT_MS;ARTIFACT_DIR;QML_IMPORT_PATH;CLOCK;RECORD"
-        "LABELS;ARGUMENTS;POST_COMMAND"
+        "LABELS;ARGUMENTS;POST_COMMAND;ENVIRONMENT;MAKE_DIRECTORIES"
         ${ARGN}
     )
     if(QMLTUI_SCENARIO_UNPARSED_ARGUMENTS)
@@ -139,6 +139,19 @@ function(qmltui_add_scenario)
         # list inside the driver script.
         string(REPLACE ";" "\\;" scenario_arguments "${QMLTUI_SCENARIO_ARGUMENTS}")
         list(APPEND command "-DTEST_ARGUMENTS=${scenario_arguments}")
+    endif()
+    # ENVIRONMENT accepts KEY=VALUE and --unset=KEY entries, expanding
+    # <ARTIFACT_DIR> and <NAME> inside the driver script.
+    if(QMLTUI_SCENARIO_ENVIRONMENT)
+        string(REPLACE ";" "\\;" scenario_environment "${QMLTUI_SCENARIO_ENVIRONMENT}")
+        list(APPEND command "-DEXTRA_ENVIRONMENT=${scenario_environment}")
+    endif()
+    # MAKE_DIRECTORIES creates subdirectories (relative to ARTIFACT_DIR unless
+    # absolute) after ARTIFACT_DIR is recreated cleanly, expanding <ARTIFACT_DIR>
+    # and <NAME>.
+    if(QMLTUI_SCENARIO_MAKE_DIRECTORIES)
+        string(REPLACE ";" "\\;" scenario_make_directories "${QMLTUI_SCENARIO_MAKE_DIRECTORIES}")
+        list(APPEND command "-DMAKE_DIRECTORIES=${scenario_make_directories}")
     endif()
     # POST_COMMAND (or the directory/project default QMLTUI_RECORD_POST_COMMAND
     # when RECORD is set) runs after the scenario and result validation succeed.

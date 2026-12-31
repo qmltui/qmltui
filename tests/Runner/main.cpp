@@ -59,6 +59,39 @@ int main(int argc, char* argv[]) {
             updateSnapshots = true;
         } else if (argument == "--no-update-snapshots") {
             updateSnapshots = false;
+        } else if (argument.startsWith("--require-dir-env=")) {
+            const QByteArray var = argument.mid(int(strlen("--require-dir-env=")));
+            if (!qEnvironmentVariableIsSet(var.constData())) {
+                qCritical() << "Required directory env var is not set:" << var;
+                return 2;
+            }
+            const QString dirPath = qEnvironmentVariable(var.constData());
+            if (dirPath.isEmpty() || !QDir(dirPath).exists()) {
+                qCritical() << "Required directory does not exist for" << var << ":" << dirPath;
+                return 2;
+            }
+        } else if (argument.startsWith("--require-env=")) {
+            const QByteArray spec = argument.mid(int(strlen("--require-env=")));
+            const qsizetype eq = spec.indexOf('=');
+            if (eq <= 0) {
+                qCritical() << "Invalid --require-env argument:" << argument;
+                return 2;
+            }
+            const QByteArray var = spec.left(eq);
+            const QString expected = QString::fromUtf8(spec.mid(eq + 1));
+            const QString actual = qEnvironmentVariable(var.constData());
+            if (!qEnvironmentVariableIsSet(var.constData()) || actual != expected) {
+                qCritical() << "Env var" << var << "mismatch: expected" << expected << "got"
+                            << actual;
+                return 2;
+            }
+        } else if (argument.startsWith("--require-unset=")) {
+            const QByteArray var = argument.mid(int(strlen("--require-unset=")));
+            if (qEnvironmentVariableIsSet(var.constData())) {
+                qCritical() << "Env var should be unset:" << var << "="
+                            << qEnvironmentVariable(var.constData());
+                return 2;
+            }
         } else {
             qCritical() << "Unknown Runner fixture argument" << argument;
             return 2;

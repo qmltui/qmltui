@@ -93,6 +93,8 @@ int main(int argc, char* argv[]) {
 | `RECORD <rel.cast>` | None | Records asciicast v2 into `${QMLTUI_RECORD_DIR}` (or `ARTIFACT_DIR`) and defaults CTest label to `Demo`. |
 | `POST_COMMAND <cmd>...` | `${QMLTUI_RECORD_POST_COMMAND}` when `RECORD` set | Post-processing command; expands `<CAST>`, `<CAST_STEM>`, `<ARTIFACT_DIR>`, `<NAME>`. |
 | `ARGUMENTS <arg>...` | None | Extra CLI arguments forwarded to `TARGET`. |
+| `ENVIRONMENT <entry>...` | None | Extra `KEY=VALUE` or `--unset=KEY` environment entries for `TARGET`; expands `<ARTIFACT_DIR>` and `<NAME>`. |
+| `MAKE_DIRECTORIES <dir>...` | None | Subdirectories created after `ARTIFACT_DIR` is recreated (relative to `ARTIFACT_DIR` unless absolute); expands `<ARTIFACT_DIR>` and `<NAME>`. |
 | `OPERATION_TIMEOUT_MS <ms>` | `2000` | Per-operation timeout (`1..30000` ms). |
 | `SCENARIO_TIMEOUT_MS <ms>` | `30000` | Overall watchdog timeout (`1..300000` ms). |
 | `UPDATE_SNAPSHOTS` / `NO_UPDATE_SNAPSHOTS` | Env-inherited | Pin snapshot baseline updating on or off (for negative mismatch tests). |
